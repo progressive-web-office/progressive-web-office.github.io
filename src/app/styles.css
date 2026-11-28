@@ -2341,3 +2341,9 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
   .calc-history { max-height: 30vh; }
   .calc-bits { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
+
+/* GIT-019..GIT-022: signing in to a forge without typing a token. */
+.git-sign-in { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.git-sign-in-button { align-self: flex-start; }
+.git-one-click { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.git-device-code { font: 600 2rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-align: center; margin: 12px 0; user-select: all; }

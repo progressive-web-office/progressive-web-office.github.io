@@ -10,6 +10,20 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Signing in to forges without typing a token** (GIT-019..GIT-022):
+  - **Sign in with GitLab** and **Sign in with Codeberg**, in the window of
+    the forge (authorisation code with PKCE: no secret, no server), the
+    token renewed by itself;
+  - a self-managed GitLab, Forgejo or Gitea the same way, its application's
+    identifier given once;
+  - **Sign in with GitHub** with a code typed on github.com, through a small
+    relay that keeps nothing
+    ([github-relay](https://github.com/progressive-web-office/github-relay));
+  - GitHub's page of a new token opened already filled in, then the token
+    pasted.
+
+  The public identifiers of the applications are in
+  `src/config/forge-apps.json`.
 - **Calculator** (CALC-001, CALC-002, CALC-003, CALC-005, CALC-012): a
   calculator in a window of its own, from the start screen, the command
   palette and the *Insert* menu of a document, offline and usable from the

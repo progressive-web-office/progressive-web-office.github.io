@@ -41,7 +41,7 @@ export class GiteaClient implements GitClient {
 
   private req<T>(path: string, init: RequestInit = {}, conflict?: (s: number, m: string) => boolean): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json' };
-    if (this.config.token) headers.authorization = `token ${this.config.token}`;
+    if (this.config.token) headers.authorization = `${this.config.bearer ? 'Bearer' : 'token'} ${this.config.token}`;
     if (init.body) headers['content-type'] = 'application/json';
     return requestJson<T>(this.fetchFn, `${this.api}${path}`, { ...init, headers }, conflict);
   }
@@ -69,7 +69,7 @@ export class GiteaClient implements GitClient {
     if (file.type !== 'file') throw new Error(`${path} is not a file.`);
     if (file.encoding === 'base64' && typeof file.content === 'string') return { bytes: fromBase64(file.content), version: file.sha };
     // Large files: the contents API leaves the data out; the raw endpoint has it.
-    const res = await this.fetchFn(`${this.api}/repos/${encodePath(repo)}/raw/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: this.config.token ? { authorization: `token ${this.config.token}` } : {} });
+    const res = await this.fetchFn(`${this.api}/repos/${encodePath(repo)}/raw/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: this.config.token ? { authorization: `${this.config.bearer ? 'Bearer' : 'token'} ${this.config.token}` } : {} });
     if (!res.ok) throw new GitError(`${res.status} ${res.statusText}`, res.status);
     return { bytes: new Uint8Array(await res.arrayBuffer()), version: file.sha };
   }

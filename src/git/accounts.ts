@@ -12,6 +12,14 @@ export interface GitAccount {
   token: string;
   /** User-visible name (e.g. login or host). */
   label: string;
+  /** GIT-020..GIT-022: how the token was obtained by a sign-in, to renew it. */
+  oauth?: {
+    /** The identifier of the application on the site. */
+    clientId: string;
+    refreshToken?: string;
+    /** Milliseconds since the epoch. */
+    expiresAt?: number;
+  };
 }
 
 const KEY = 'pwo.git.accounts';
@@ -56,14 +64,29 @@ export function addAccount(input: Omit<GitAccount, 'id'>, opts: { remember?: boo
 /** Whether the token of an account is remembered in this browser. */
 export const isRemembered = (id: string): boolean => storedAccounts().some((a) => a.id === id);
 
+/** GIT-020, GIT-021: an account changed (a token renewed), where it is kept. */
+export function updateAccount(id: string, patch: Partial<Omit<GitAccount, 'id'>>): void {
+  const s = sessionAccounts.find((a) => a.id === id);
+  if (s) Object.assign(s, patch);
+  else store(storedAccounts().map((a) => (a.id === id ? { ...a, ...patch } : a)));
+}
+
 export function forgetAccount(id: string): void {
+  // GIT-020: the token of a sign-in revoked on the forge, too.
+  const gone = loadAccounts().find((a) => a.id === id);
+  if (gone?.oauth && gone.provider === 'gitlab') {
+    const host = new URL(gone.apiUrl).host;
+    void import('./oauth').then(({ revokeToken }) => revokeToken({ provider: 'gitlab', host, clientId: gone.oauth!.clientId }, gone.token));
+  }
   const i = sessionAccounts.findIndex((a) => a.id === id);
   if (i >= 0) sessionAccounts.splice(i, 1);
   store(storedAccounts().filter((a) => a.id !== id));
 }
 
-export function clientFor(account: Pick<GitAccount, 'provider' | 'apiUrl' | 'token'>, fetchFn?: FetchFn): GitClient {
-  const config = { apiUrl: account.apiUrl, token: account.token };
+export function clientFor(account: Pick<GitAccount, 'provider' | 'apiUrl' | 'token'> & Partial<Pick<GitAccount, 'id' | 'oauth'>>, fetchFn?: FetchFn): GitClient {
+  const config = { apiUrl: account.apiUrl, token: account.token, ...(account.oauth && account.provider !== 'github' ? { bearer: true } : {}) };
+  // GIT-020, GIT-021: a token of a sign-in renewed when it has expired.
+  if (account.oauth?.refreshToken && account.provider !== 'github') fetchFn = renewingFetch(account as GitAccount, config, fetchFn ?? ((i, init) => fetch(i, init)));
   return account.provider === 'github' ? new GitHubClient(config, fetchFn) : account.provider === 'gitea' ? new GiteaClient(config, fetchFn) : new GitLabClient(config, fetchFn);
 }
 
@@ -139,4 +162,41 @@ export async function accountForRepo(at: { provider: GitProvider; apiUrl: string
 export function commitMessage(path: string, exists: boolean): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
   return `docs: ${exists ? 'update' : 'add'} ${name}`;
+}
+
+/**
+ * GIT-020, GIT-021: requests of an account signed in to a forge: its token
+ * renewed (with its refresh token, no secret) a minute before it expires, or
+ * when the forge refuses it, then the request made again.
+ */
+function renewingFetch(account: GitAccount, config: { token: string }, base: FetchFn): FetchFn {
+  let renewing: Promise<boolean> | undefined;
+  const renew = (): Promise<boolean> =>
+    (renewing ??= (async () => {
+      const { appFor, renewToken } = await import('./oauth');
+      const app = appFor(account.provider, new URL(account.apiUrl).host) ?? { provider: account.provider as 'gitlab' | 'gitea', host: new URL(account.apiUrl).host, clientId: account.oauth!.clientId };
+      try {
+        const next = await renewToken({ ...app, clientId: account.oauth!.clientId }, account.oauth!.refreshToken!, base);
+        config.token = next.accessToken;
+        account.token = next.accessToken;
+        account.oauth = { clientId: account.oauth!.clientId, ...(next.refreshToken ? { refreshToken: next.refreshToken } : { refreshToken: account.oauth!.refreshToken! }), ...(next.expiresAt ? { expiresAt: next.expiresAt } : {}) };
+        updateAccount(account.id, { token: account.token, oauth: account.oauth });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        renewing = undefined;
+      }
+    })());
+  const withToken = (init: RequestInit | undefined): RequestInit => {
+    const headers = new Headers(init?.headers);
+    if (headers.has('authorization')) headers.set('authorization', `Bearer ${config.token}`);
+    return { ...init, headers };
+  };
+  return async (input, init) => {
+    if (account.oauth?.expiresAt && account.oauth.expiresAt - Date.now() < 60_000) await renew();
+    const res = await base(input, withToken(init));
+    if (res.status !== 401 || !(await renew())) return res;
+    return base(input, withToken(init));
+  };
 }

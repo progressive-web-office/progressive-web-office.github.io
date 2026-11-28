@@ -52,6 +52,48 @@ and that you can revoke at any time without changing your password.
 | Create a branch, propose a pull / merge request | ❌ | ✅ (pull-request right) |
 | See your role and the collaborators | ❌ | ✅ (collaborators: if your role may write) |
 
+### Signing in without a token
+
+On the sites that allow it, the form offers to **sign in** rather than to
+type a token:
+
+- **GitLab** (gitlab.com): **Sign in with GitLab** opens the window of
+  gitlab.com. Sign in there and allow *Progressive Web Office*: the window
+  closes and the account is added.
+- **Codeberg** (codeberg.org): **Sign in with Codeberg** works the same
+  way. Codeberg does not limit the rights of an application yet: it gets
+  access to your whole account. To give less, create an access token instead
+  (see below).
+- **GitHub** (github.com):
+  - **Sign in with GitHub** shows a code. Open *github.com/login/device*,
+    type the code there and allow *Progressive Web Office*. GitHub then asks
+    which repositories the application may use: only those can be opened
+    and saved. To change them later, *Choose its repositories on GitHub*.
+  - Or **Create the access on GitHub (pre-filled)**: GitHub opens its page of
+    a new token, already filled in (name, rights to read and write files and
+    pull requests, 90 days). Choose the repositories under *Repository
+    access*, click *Generate token*, copy it, then **Paste the token**.
+
+For these sign-ins no secret is kept anywhere:
+- GitLab and Codeberg use the *authorisation code with PKCE* flow, made for
+  applications in a browser. The token they give expires after an hour or
+  two, and the application renews it by itself.
+- GitHub's sign-in by code goes through a small relay of Progressive Web
+  Office, needed only because GitHub does not let web pages reach it. The
+  relay keeps nothing: [its code](https://github.com/progressive-web-office/github-relay)
+  is public.
+
+**Forgetting** an account signed in to GitLab revokes its token on
+gitlab.com too. For Codeberg and GitHub, revoke the application on the
+site if you wish: *Settings → Applications* on Codeberg, *Settings →
+Applications → Authorized GitHub Apps* on GitHub.
+
+A **self-managed GitLab, Forgejo or Gitea** can offer the same sign-in once
+its administrator registers an application *Progressive Web Office* on it: a
+public client (not confidential), whose return address is the address of
+the application. Under *Sign in with the application of this site*, type its
+identifier once.
+
 ### Adding an account
 
 There are three ways, all ending in the same form:
