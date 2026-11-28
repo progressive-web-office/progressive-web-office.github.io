@@ -1476,6 +1476,21 @@ body.distraction-free .ai-panel { display: none !important; }
 /* FOLDER-034: the map of the notes, in the colours of the theme. */
 .notes-graph { height: min(72vh, 820px); --sa-node: var(--muted); --sa-accent: var(--accent); --sa-edge: var(--muted); --sa-text: var(--text); --sa-background: var(--surface); --sa-font: 12px system-ui, sans-serif; }
 .notes-graph-focus { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 0 8px; }
+/* ATLAS-005..ATLAS-009: the views of the atlas, in tabs; the explorer with the card of the selected note. */
+.atlas-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border, #d6dce5); margin: 4px 0 8px; }
+.atlas-tabs [role='tab'] { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 6px 10px; }
+.atlas-tabs [role='tab'][aria-selected='true'] { border-bottom-color: var(--accent); font-weight: 600; }
+.atlas-meaning { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 4px; }
+.atlas-panel { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
+.atlas-view { display: block; flex: 1; min-height: 420px; }
+.atlas-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.atlas-explorer { display: flex; gap: 8px; flex: 1; min-height: 420px; }
+.atlas-explorer > .atlas-view { flex: 1; }
+.atlas-card { width: 240px; flex: none; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); overflow: auto; }
+.atlas-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.atlas-report { margin: 0 0 12px; padding-left: 1.2em; }
+.atlas-consent progress { width: 100%; }
+@media (max-width: 700px) { .atlas-explorer { flex-direction: column; } .atlas-card { width: auto; } }
 .notes-graph-focus input[type='number'] { width: 4em; }
 @media (forced-colors: active) {
   .notes-graph { --sa-node: CanvasText; --sa-accent: Highlight; --sa-edge: CanvasText; --sa-text: CanvasText; --sa-background: Canvas; }

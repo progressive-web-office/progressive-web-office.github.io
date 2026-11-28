@@ -2303,6 +2303,7 @@ export class App {
   private async setFolder(folder: import('../fs').StorageProvider): Promise<boolean> {
     if (!this.confirmArchiveClose()) return false;
     const [{ FolderPanel }, { FolderIndex }, { rememberFolder }, { DirectoryHandleProvider }, { ArchiveProvider }, { GitRepoProvider }] = await Promise.all([import('../folder/panel'), import('../folder/search'), import('../storage/recent'), import('../fs'), import('../archive/provider'), import('../git/provider')]);
+    this.folder?.dispose();
     this.folder?.element.remove();
     if (this.current) delete this.current.folderPath;
     // GIT-014: a folder that is a Git working copy, its branch shown.
@@ -2341,6 +2342,8 @@ export class App {
       error: (message) => this.showError(message),
       prompt: async (message, value) => window.prompt(message, value),
       confirm: async (message) => window.confirm(message),
+      // ATLAS-004: a link is added to the file of a note only when it has no unsaved changes.
+      unsaved: (path) => this.current?.folderPath === path && this.dirty,
       // PSEUDO-044: the folder itself, some of its folders or files, pseudonymised from the explorer.
       entryActions: (entries) => [[t('pseudo.menuEntries'), () => void this.pseudonymise(entries)]],
       // FILE-021: an archive is written back as a whole, by download.
@@ -2418,6 +2421,7 @@ export class App {
 
   private closeFolder(): void {
     if (!this.confirmArchiveClose()) return;
+    this.folder?.dispose();
     this.folder?.element.remove();
     this.folder = null;
     void this.exposeAgentTools();

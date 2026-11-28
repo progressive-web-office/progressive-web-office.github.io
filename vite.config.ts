@@ -131,6 +131,8 @@ export default defineConfig({
     __DEPENDENCIES__: JSON.stringify(runtimeDependencies(import.meta.dirname)),
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
+  // ATLAS-001: the semantic-atlas component starts its module workers with `new URL(…, import.meta.url)`: not pre-bundled in development.
+  optimizeDeps: { exclude: ['@semanticatlas/pwo'] },
   worker: { format: 'es' },
   plugins: [
     csp(),

@@ -43,9 +43,10 @@ describe('FOLDER-034 graph of the notes', () => {
   });
 });
 
-describe('FOLDER-034 drawing engine', () => {
-  it('ships the pinned build of the engine', () => {
-    const wasm = readFileSync('node_modules/@semanticatlas/engine/engine.wasm');
-    expect(createHash('sha256').update(wasm).digest('hex')).toBe('6f7ec3cca93ada0a60070341a06fbe735603eaacd52d679b28ecbe58c81b630e');
+describe('FOLDER-034, ATLAS-001 drawing and embedding engines', () => {
+  it('ships the pinned builds of the engine (engine-dist-v0.6.0)', () => {
+    const sha = (file: string): string => createHash('sha256').update(readFileSync(`node_modules/@semanticatlas/engine/${file}`)).digest('hex');
+    expect(sha('engine.wasm')).toBe('ce425cad19184d9c5c0e52239b808d767e9384a8206ae81b44aeff4c8fa9ccfe');
+    expect(sha('embed.wasm')).toBe('68e74adf48651ccc76317c2463fe73fbea675852de1d84ac8684ccf35b18346c');
   });
 });
