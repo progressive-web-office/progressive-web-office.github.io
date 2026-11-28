@@ -10,6 +10,23 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The notes by their meaning** (ATLAS-001..ATLAS-009): the window of the
+  graph of the notes gets four more views, drawn by the
+  [semantic-atlas](https://github.com/SemanticAtlas/semantic-atlas-pwo)
+  component (MIT) on the device:
+  - a **map by meaning**, the groups named;
+  - an **explorer**, coloured by group, folder, tag, date or number of
+    links, with suggested links and a card of the selected note;
+  - a **space** in three dimensions (WebGL 2);
+  - a **structure** report: notes in the wrong folder, scattered folders,
+    groups without links.
+
+  Turning on *meaning of the notes* downloads, after asking, an embedding
+  model (granite-embedding-97m-multilingual-r2, Apache 2.0, about 130 MB;
+  or its files picked by hand), checked and kept in the browser. The notes
+  never leave the device. It brings the search by meaning and the notes
+  close in meaning to the open one, with a link added on request. Without
+  the model, the views use the links, tags and folders.
 - **Calculator** (CALC-001, CALC-002, CALC-003, CALC-005, CALC-012): a
   calculator in a window of its own, from the start screen, the command
   palette and the *Insert* menu of a document, offline and usable from the

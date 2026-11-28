@@ -118,6 +118,24 @@ spreadsheets (Excel `.xlsx`, OpenDocument `.ods`, `.csv`), presentations
 | FOLDER-005 | S | 0.1.0 | When the open folder holds linked Markdown notes, the system shall read and keep the notes' YAML front matter, follow `[[note]]`, `[[note#heading]]` and `[[note|alias]]` links (by name, nearest first, then by alias), offer to create a missing note, show picture embeds `![[image.png]]` from the folder, list the backlinks of the open note, and update links when a note is renamed. |
 | FOLDER-003 | S | 0.1.0 | When the user follows a link (DOC-055) in a text document, the system shall open the document of the open folder it points to (a wiki link `[[note]]`, or a relative link); links to web pages shall open in a new tab. |
 
+### Semantic atlas of a folder (ATLAS)
+
+The notes of an open folder seen by their meaning, with the
+[semantic-atlas](https://github.com/SemanticAtlas/semantic-atlas-pwo) component (MIT): its engine (WebAssembly)
+and an embedding model run on the device, in workers.
+
+| ID | Pri | Phase | Requirement |
+|----|-----|-------|-------------|
+| ATLAS-001 | M | 0.2.0 | When the user turns on *meaning of notes* for an open folder, the system shall ask before downloading the embedding model (granite-embedding-97m-multilingual-r2, Apache-2.0, about 130 MB, from the published copy of the fixed release of the Semantic Atlas models, or from the files the user picks), check every file against its pinned SHA-256, keep it in this browser for offline use, and compute the vector of each note in a worker on the device — the text of the notes never leaving the device; the vectors shall be kept in this browser and computed again only for the notes that changed. On a phone, it shall be off until the user turns it on after a warning about memory and battery. |
+| ATLAS-002 | M | 0.2.0 | Where the meaning of notes is off or the model is not downloaded, the views (ATLAS-005..ATLAS-007) shall still work from the links, tags and folders only, and nothing shall be downloaded. |
+| ATLAS-003 | S | 0.2.0 | The search of the folder shall offer *by meaning*: notes found by their words and by their meaning together, the closest first, even when they share no word with the query. |
+| ATLAS-004 | S | 0.2.0 | While a note is open, the system shall list the notes closest to it in meaning that it does not link to yet, and insert a link to one of them on request. |
+| ATLAS-005 | S | 0.2.0 | The folder panel shall offer a *map by meaning*: the notes placed by meaning, coloured by group, each group named at its centre, a note opened by a double click or Enter, the map changing little from one analysis to the next. |
+| ATLAS-006 | S | 0.2.0 | The folder panel shall offer an *explorer*: the notes placed by meaning (or by their links, without the model), their colour and size given by a variable the user chooses (folder, tag, property, date, number of links, group), the kinds of links shown or hidden, notes dragged, and a card of the selected note. |
+| ATLAS-007 | C | 0.2.0 | Where the device supports WebGL 2, the folder panel shall offer a *space*: the notes in three dimensions, turned with the pointer and flown through with the keyboard; without WebGL 2 it shall say so and offer the explorer. |
+| ATLAS-008 | C | 0.2.0 | On request, the system shall compare how the notes are organised (folders, links, tags) with how they group by meaning, and list the notes that seem misplaced. |
+| ATLAS-009 | M | 0.2.0 | Every view shall offer its notes and links as an accessible list with keyboard navigation, follow the theme and the reduced-motion setting, show its texts in the language of the interface, and make no network request but the model download of ATLAS-001. |
+
 ## 4. Word processing (DOC)
 
 | ID | Pri | Phase | Requirement |
