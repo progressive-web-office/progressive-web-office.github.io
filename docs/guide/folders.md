@@ -407,6 +407,57 @@ those linking to it: screen readers read it, and every name in it opens its
 note. The map follows the theme, high contrast included, and draws the
 result at once when your system asks for reduced motion.
 
+### Views of the notes, by their meaning
+
+The window of **🕸** has five tabs:
+
+- **Links**: the graph above.
+- **Map by meaning**: the notes placed by what they talk about, coloured by
+  group, the name of each group at its centre. The legend isolates a group;
+  the table below lists the notes by group.
+- **Explorer**: the same notes, coloured by the variable you choose (group,
+  folder, tag, date changed, number of links) and sized by their links. You
+  can show or hide the links and the **suggested links** (notes close in
+  meaning, not linked yet), and drag the notes. A click on a note shows its
+  card: its folder, tags and group, the notes suggested to link to, and
+  *Open*.
+- **Space**: the notes in three dimensions, by meaning. Drag to turn it and
+  use the wheel to zoom. The arrows turn it, **W A S D** move, **Q** and
+  **E** go down and up, **N** and **P** go from note to note, and **Enter**
+  opens the note. Without WebGL 2, the window says so and offers the
+  explorer.
+- **Structure**: how the folders, links and tags agree with the groups by
+  meaning. It lists the notes that seem to be in the wrong folder, the
+  folders spread over several groups, and the groups whose notes are not
+  linked to each other.
+
+**By meaning, or by links.** Until you turn on *meaning of the notes*, the
+groups and the map come from the links, and the space waits for the meaning.
+**Turn on…** explains what happens and asks first:
+
+- The application computes on your device a short description (a vector) of
+  each note, with a language model: *granite-embedding-97m-multilingual-r2*,
+  by IBM, under the Apache 2.0 licence, for French and English alike.
+- The model is about **130 MB**. **Download** fetches it once from the copy
+  of the [release](https://github.com/SemanticAtlas/semantic-atlas-models/releases/tag/granite-r2-q8_0-v1)
+  that Semantic Atlas publishes. Without the network, **Choose the files…**
+  takes the three files of that release, downloaded elsewhere. Every file is
+  checked against its pinned SHA-256, then kept in this browser.
+- The text of the notes never leaves the device. The vectors are kept in
+  this browser, and computed again only for the notes that changed. The
+  first time takes about half a second per note on a computer.
+- On a phone, the window warns first: the model needs about 350 MB of memory
+  while it works, and computing takes time and battery.
+
+Once the meaning is on, a folder can also be searched **by meaning**: under
+the results found by their words, the **By meaning** list gives the closest
+notes, even when they share no word with your search. Beside the open note,
+**Close in meaning** lists the notes nearest to it that it does not link to
+yet — only those closer to it than nine pairs of notes of the folder out of
+ten, so that very short notes are not matched by chance; **Link** adds `[[that note]]` at the end of its file (save your changes
+first). **Turn off** goes back to the links; the model stays in the browser
+for the next time.
+
 ### Templates of the folder
 
 The documents of a `Templates` folder at the root of the folder are offered

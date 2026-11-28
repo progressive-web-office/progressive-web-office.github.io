@@ -36,6 +36,8 @@ export interface FolderPanelHooks {
   openCalendar?(): void;
   /** FOLDER-026: show this at the bottom of the open note's page (`null`: take it back); false when it cannot. */
   pageBottom?(el: HTMLElement | null): boolean;
+  /** ATLAS-004: the note has changes not saved yet (a link is then not added to its file). */
+  unsaved?(path: string): boolean;
   /** More actions of the explorer's menu for the selected entries (PSEUDO-044). */
   entryActions?(entries: Entry[]): [label: string, run: () => unknown][];
 }
@@ -329,11 +331,39 @@ export class FolderPanel {
   }
 
   /** The notes and the links between them, as an interactive map; the open note can be its centre (FOLDER-034, FOLDER-035). */
+  /** ATLAS-001..ATLAS-008: the semantic atlas of this folder, started on first use. */
+  private atlasOf: Promise<import('./atlas/service').FolderAtlas> | undefined;
+  private atlas(): Promise<import('./atlas/service').FolderAtlas> {
+    this.atlasOf ??= import('./atlas/service').then(
+      ({ FolderAtlas }) =>
+        new FolderAtlas({
+          key: this.provider.id,
+          entries: async () => {
+            const index = await this.vault.indexed();
+            return index.notes().slice(0, 2000).flatMap((p) => index.entry(p) ?? []);
+          },
+          text: (path) => this.vault.text(path),
+          links: async () => (await this.vault.indexed()).links(),
+          unresolved: async () => (await this.vault.indexed()).unresolved(),
+        }),
+    );
+    return this.atlasOf;
+  }
+
+  /** Stops the workers of the atlas (the folder is closed). */
+  dispose(): void {
+    void this.atlasOf?.then((a) => a.dispose());
+    this.atlasOf = undefined;
+  }
+
   private async showGraph(): Promise<void> {
-    const { notesGraphData, notesGraphDialog } = await import('./graph');
+    const [{ notesGraphData }, { atlasWindow }, atlas] = await Promise.all([import('./graph'), import('./atlas/window'), this.atlas()]);
     const index = await this.vault.indexed();
-    const data = notesGraphData(index.notes().slice(0, 2000), index.links(), index.unresolved());
-    const pick = await notesGraphDialog(document.body, data, this.current ? { current: this.current } : {});
+    const links = index.links();
+    const data = notesGraphData(index.notes().slice(0, 2000), links, index.unresolved());
+    const degree = new Map<string, number>();
+    for (const l of links) for (const p of [l.from, l.to]) degree.set(p, (degree.get(p) ?? 0) + 1);
+    const pick = await atlasWindow(document.body, atlas, { ...(this.current ? { current: this.current } : {}), relations: data, linkCount: (id) => degree.get(id) ?? 0 });
     if (!pick) return;
     if ('open' in pick) return this.hooks.open(pick.open);
     // FOLDER-005: a note not written yet, created on request, at the root of the folder.
@@ -513,6 +543,7 @@ export class FolderPanel {
         }, { className: 'folder-find-unlinked', icon: '🔎' }));
       }
     }
+    await this.showClose(path);
     // FOLDER-019: notes sharing its tags or linked with it.
     const related = await this.vault.related(path);
     if (!related.length || this.current !== path) return;
@@ -531,6 +562,44 @@ export class FolderPanel {
         ),
       ),
     );
+  }
+
+  /** ATLAS-004: the notes closest in meaning to the open note that it does not link to yet, a link added on request. */
+  private async showClose(path: string): Promise<void> {
+    const atlas = await this.atlas();
+    if (!atlas.meaningOn()) return;
+    const linked = new Set((await this.vault.indexed()).links().filter((l) => l.from === path).map((l) => l.to));
+    const close = (await atlas.related(path, 12).catch(() => [])).filter((hit) => hit.id !== path && !linked.has(hit.id)).slice(0, 6);
+    if (!close.length || this.current !== path) return;
+    this.backlinks.append(
+      h('h3', {}, t('atlas.close')),
+      h(
+        'ul',
+        { role: 'list', class: 'folder-related folder-close' },
+        ...close.map((hit) =>
+          h(
+            'li',
+            { class: 'folder-unlinked-row' },
+            button(hit.id, () => this.hooks.open(hit.id), { className: 'folder-file', icon: iconOf(hit.id) }),
+            this.provider.capabilities.write ? button(t('atlas.linkTo', { name: noteName(hit.id) }), () => void this.addLink(path, hit.id), { text: t('atlas.link'), className: 'folder-link-mention' }) : '',
+          ),
+        ),
+      ),
+    );
+  }
+
+  /** ATLAS-004: `[[note]]` added at the end of the note, in its file. */
+  private async addLink(path: string, to: string): Promise<void> {
+    if (this.hooks.unsaved?.(path)) return this.hooks.error(t('atlas.saveFirst'));
+    try {
+      const text = await this.vault.text(path);
+      await this.provider.write(path, new Blob([`${text.replace(/\s*$/, '')}\n\n[[${noteName(to)}]]\n`]));
+      await this.vault.changed(path);
+      await this.hooks.notesChanged?.([path]);
+    } catch (err) {
+      this.hooks.error((err as Error).message);
+    }
+    await this.showBacklinks(path);
   }
 
   /** FOLDER-027: the calendar, opened and shown. */
@@ -721,6 +790,17 @@ export class FolderPanel {
           ),
         ),
       ),
+    );
+    // ATLAS-003: by meaning too, when it is on for this folder.
+    const atlas = await this.atlas();
+    if (!atlas.meaningOn()) return;
+    const section = h('section', { class: 'folder-meaning' }, h('h3', {}, t('atlas.searchMeaning')), h('p', { class: 'hint' }, ...busyText(t('folder.searching'))));
+    this.results.append(section);
+    const near = await atlas.search(query, 20).catch(() => []);
+    if (query !== this.search.value.trim()) return;
+    section.replaceChildren(
+      h('h3', {}, t('atlas.searchMeaning')),
+      near.length ? h('ul', { role: 'list' }, ...near.map((hit) => h('li', {}, button(hit.id, () => this.hooks.open(hit.id, query), { className: 'folder-file', icon: iconOf(hit.id) }), ...(hit.passage?.headings.length ? [h('p', { class: 'folder-snippet' }, hit.passage.headings.join(' › '))] : [])))) : h('p', { class: 'hint' }, t('folder.notFound')),
     );
   }
 }
