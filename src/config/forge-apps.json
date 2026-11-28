@@ -1,0 +1,12 @@
+{
+  "$comment": "Public identifiers of the applications of Progressive Web Office on the forges (GIT-020..GIT-022). None is a secret. A copy of the application for another organisation puts its own here.",
+  "github": {
+    "clientId": "Iv23li1wSwIgpY3rrPRE",
+    "relay": "",
+    "slug": "progressive-web-office"
+  },
+  "forges": [
+    { "provider": "gitlab", "host": "gitlab.com", "clientId": "d2202593d7a9286e7c7523a01babeac7fc55bbf790e932d2f3c47439378e90e1" },
+    { "provider": "gitea", "host": "codeberg.org", "clientId": "16438fad-0221-45cd-9649-b7ea993e1045" }
+  ]
+}

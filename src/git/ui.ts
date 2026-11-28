@@ -7,6 +7,7 @@ import { accountForRepo, addAccount, clientFor, commitMessage, defaultApiUrl, fo
 import type { GitClient, GitEntry, GitProvider, GitRepo } from './types';
 import { apiUrlFor, hostOfApi, parseRepoAddress, providerName, tokenPage, type RepoAddress } from './url';
 import { isDiffable, orderForGit, preferDiffable, withExtension } from './diffable';
+import { chooseRepositories, signInSection } from './sign-in-ui';
 
 export interface RepoLocation {
   account: GitAccount;
@@ -231,7 +232,12 @@ export function browseRepository(host: HTMLElement, mode: 'open' | 'save' | 'fol
     const apiUrl = h('input', { type: 'url', value: defaultApiUrl('github'), 'aria-label': t('git.apiUrl'), spellcheck: 'false' });
     const howTo = h('details', { class: 'git-token-help' });
     // GIT-009: how to make a token, for the service and the site chosen.
-    const renderHowTo = (): void => fillTokenHelp(howTo, provider.value as GitProvider, apiUrl.value);
+    const signIn = h('div', { class: 'git-sign-in-box' });
+    let renderSignIn = (): void => {};
+    const renderHowTo = (): void => {
+      fillTokenHelp(howTo, provider.value as GitProvider, apiUrl.value);
+      renderSignIn();
+    };
     const showAddForm = (): void => {
       addForm.hidden = false;
       renderHowTo();
@@ -247,26 +253,37 @@ export function browseRepository(host: HTMLElement, mode: 'open' | 'save' | 'fol
       });
       apiUrl.addEventListener('change', renderHowTo);
       const connect = h('button', { type: 'submit', class: 'primary' }, t('git.connect'));
+      // GIT-019..GIT-022: signing in without typing a token, where the site allows it.
+      renderSignIn = (): void =>
+        void signIn.replaceChildren(
+          signInSection({
+            provider: provider.value as GitProvider,
+            apiUrl: apiUrl.value,
+            host: dialog,
+            setToken: (value) => {
+              token.value = value;
+              token.focus();
+            },
+            signedIn: (value) => connectWith({ provider: provider.value as GitProvider, apiUrl: apiUrl.value.trim(), token: value.token, ...(value.oauth ? { oauth: value.oauth } : {}) }),
+            status: (text, error) => setStatus(text, error),
+          }),
+        );
       addForm.append(
         h('label', {}, t('git.provider'), ' ', provider),
         h('label', {}, t('git.apiUrl'), ' ', apiUrl),
+        signIn,
         h('label', {}, t('git.token'), ' ', token),
         h('label', { class: 'git-remember' }, remember, ` ${t('git.remember')}`),
         h('p', { class: 'hint' }, t('git.tokenHelp')),
         howTo,
         h('div', { class: 'dialog-actions' }, connect),
       );
-      addForm.addEventListener('submit', (ev) => {
-        ev.preventDefault();
-        const input = { provider: provider.value as GitProvider, apiUrl: apiUrl.value.trim(), token: token.value.trim() };
-        if (!/^https:\/\//i.test(input.apiUrl) || !input.token) {
-          setStatus(t('git.invalidAccount'), true);
-          return;
-        }
+      /** The account checked on the site, then added. */
+      const connectWith = (input: Pick<GitAccount, 'provider' | 'apiUrl' | 'token'> & Partial<Pick<GitAccount, 'oauth'>>): void => {
         setStatus(t('git.loading'));
         void clientFor(input)
           .listRepos()
-          .then(() => {
+          .then((repos) => {
             const created = addAccount({ ...input, label: new URL(input.apiUrl).host }, { remember: remember.checked });
             token.value = '';
             addForm.hidden = true;
@@ -276,9 +293,21 @@ export function browseRepository(host: HTMLElement, mode: 'open' | 'save' | 'fol
             const at = pending;
             pending = undefined;
             setStatus(t(remember.checked ? 'git.tokenRemembered' : 'git.tokenSession'));
+            // GIT-022: a GitHub App sees only the repositories the user chose for it.
+            const choose = input.oauth && input.provider === 'github' && !repos.length ? chooseRepositories() : null;
+            if (choose) status.after(choose);
             void (at ? openAddress(at) : selectAccount(created.id));
           })
           .catch(fail);
+      };
+      addForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const input = { provider: provider.value as GitProvider, apiUrl: apiUrl.value.trim(), token: token.value.trim() };
+        if (!/^https:\/\//i.test(input.apiUrl) || !input.token) {
+          setStatus(t('git.invalidAccount'), true);
+          return;
+        }
+        connectWith(input);
       });
     }
 
@@ -552,21 +581,38 @@ export function askToken(host: HTMLElement, base: Pick<GitAccount, 'provider' | 
       close();
       resolve(value);
     };
-    const save = async (): Promise<void> => {
-      const value = token.value.trim();
+    const save = async (signedIn?: { token: string; oauth?: GitAccount['oauth'] }): Promise<void> => {
+      const value = signedIn?.token ?? token.value.trim();
       if (!value) return void token.focus();
       showStatus(status, t('git.loading'));
       status.classList.remove('error');
+      const input = { ...base, token: value, ...(signedIn?.oauth ? { oauth: signedIn.oauth } : {}) };
       try {
         // The token must reach this repository.
-        await clientFor({ ...base, token: value }).getRepo(repo);
+        await clientFor(input).getRepo(repo);
       } catch (err) {
         status.textContent = t('error.git', { message: (err as Error).message });
         status.classList.add('error');
+        // GIT-022: a GitHub App reaches only the repositories chosen for it.
+        const choose = signedIn?.oauth && base.provider === 'github' ? chooseRepositories() : null;
+        if (choose) status.after(choose);
         return;
       }
-      done(addAccount({ ...base, token: value, label: site }, { remember: remember.checked }));
+      done(addAccount({ ...input, label: site }, { remember: remember.checked }));
     };
+    // GIT-019..GIT-022: signing in without typing a token, where the site allows it.
+    const signIn = signInSection({
+      provider: base.provider,
+      apiUrl: base.apiUrl,
+      owner: repo.split('/')[0] ?? '',
+      host: dialog,
+      setToken: (value) => {
+        token.value = value;
+        token.focus();
+      },
+      signedIn: (value) => void save(value),
+      status: (text, error) => showStatus(status, text, error),
+    });
     token.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -575,6 +621,7 @@ export function askToken(host: HTMLElement, base: Pick<GitAccount, 'provider' | 
     });
     body.append(
       h('p', {}, t(purpose === 'read' ? 'git.tokenReadWhy' : 'git.tokenWhy', { repo, site })),
+      signIn,
       h('label', { class: 'git-row' }, t('git.token'), ' ', token),
       h('label', { class: 'git-remember' }, remember, ` ${t('git.remember')}`),
       howTo,

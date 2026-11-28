@@ -44,7 +44,11 @@ export class GitLabClient implements GitClient {
 
   private req<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers: Record<string, string> = {};
-    if (this.config.token) headers['private-token'] = this.config.token;
+    // GIT-020: a token of a sign-in is a bearer token; an access token typed by hand goes in PRIVATE-TOKEN.
+    if (this.config.token) {
+      if (this.config.bearer) headers.authorization = `Bearer ${this.config.token}`;
+      else headers['private-token'] = this.config.token;
+    }
     if (init.body) headers['content-type'] = 'application/json';
     return requestJson<T>(this.fetchFn, `${this.api}${path}`, { ...init, headers }, isConflict);
   }

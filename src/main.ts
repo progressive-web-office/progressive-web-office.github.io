@@ -22,6 +22,14 @@ followKeyboard();
 initLocale();
 const root = document.getElementById('app');
 if (!root) throw new Error('Missing #app element');
+// GIT-020, GIT-021: the window a forge sent back hands its code to the application, and closes.
+if (/[?&]state=/.test(location.search) && /[?&](code|error)=/.test(location.search)) {
+  const [{ handleOAuthReturn }, { t }] = await Promise.all([import('./git/oauth'), import('./i18n')]);
+  if (handleOAuthReturn()) {
+    root.textContent = t('git.signedInClose');
+    await new Promise<never>(() => undefined);
+  }
+}
 // LOCK-002: the files of the browser's storage sealed while the lock is set.
 wrapPrivateStorage(sealed);
 // LOCK-001: nothing of what the browser keeps is shown before the lock opens.

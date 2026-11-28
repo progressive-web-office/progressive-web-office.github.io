@@ -99,6 +99,8 @@ export interface GitCommit {
 export interface ClientConfig {
   apiUrl: string;
   token: string;
+  /** GIT-020, GIT-021: a token of a sign-in (OAuth), sent as `Authorization: Bearer`. */
+  bearer?: boolean;
 }
 
 export type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
