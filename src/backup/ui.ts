@@ -15,7 +15,7 @@ import { downloadBackup, listBackups, readBackup, storeBackup, targetPlace } fro
 /** A password typed this session, so that scheduled backups need it once. */
 let sessionPassword: string | undefined;
 
-/** An hour, in days (BACKUP-006: backups made by themselves can be that frequent). */
+/** An hour, in days (BACKUP-007: backups made by themselves can be that frequent). */
 const HOUR = 1 / 24;
 
 function targets(): { value: BackupTarget; label: string }[] {
@@ -48,7 +48,7 @@ export async function backUpNow(s: BackupSettings, password: string | undefined,
 }
 
 /**
- * BACKUP-006: a backup made by itself, when one is due, to a folder or a
+ * BACKUP-007: a backup made by itself, when one is due, to a folder or a
  * cloud reachable without asking (and, encrypted, once the password was
  * typed this session). The new settings, or why none was made.
  */
@@ -77,7 +77,7 @@ export function backupDialog(host: HTMLElement): Promise<void> {
       { 'aria-label': t('backup.every') },
       ...([0, HOUR, 1, 7, 30] as const).map((n) => h('option', { value: String(n), selected: Math.abs(n - settings.every) < 1e-9 }, n === HOUR ? t('backup.everyHour') : t(`backup.every${n}` as 'backup.every0'))),
     );
-    // BACKUP-006: by itself, to a folder or a cloud.
+    // BACKUP-007: by itself, to a folder or a cloud.
     const auto = h('input', { type: 'checkbox', checked: !!settings.auto });
     const autoRow = h('div', {}, h('label', {}, auto, ` ${t('backup.auto')}`), h('p', { class: 'hint' }, t('backup.autoHint')));
     const encrypt = h('input', { type: 'checkbox', checked: settings.encrypt });

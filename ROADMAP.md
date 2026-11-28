@@ -358,7 +358,7 @@ any other tool. Planned, the most useful first:
   account, with reminders, kept for days and weeks, restored file by file or
   all at once; the last backup's date always visible (BACKUP-001..005);
   automatic backups while the application
-  is open (BACKUP-006); next: a Git repository as a destination
+  is open (BACKUP-007); next: a Git repository as a destination
 - ✅ A vault of passwords kept as a KDBX file — the open format read by the
   password managers of every system, which fill the passwords in other
   sites and apps — opened as a document, unlocked by the passkey of the

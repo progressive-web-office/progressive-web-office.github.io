@@ -1789,7 +1789,7 @@ export class App {
 
   private backupReminded = false;
 
-  /** BACKUP-006: backups made by themselves while the application is open, when one is due. */
+  /** BACKUP-007: backups made by themselves while the application is open, when one is due. */
   private autoBackupStarted = false;
   private startAutoBackup(): void {
     if (this.autoBackupStarted || inExam()) return;

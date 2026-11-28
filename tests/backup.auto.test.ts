@@ -19,7 +19,7 @@ import { loadBackupSettings, saveBackupSettings } from '../src/backup/settings';
 
 afterEach(() => localStorage.removeItem('pwo.backup'));
 
-describe('BACKUP-006 backups made by themselves', () => {
+describe('BACKUP-007 backups made by themselves', () => {
   it('only when asked for, to a folder or a cloud, when due, without asking', async () => {
     saveBackupSettings({ target: 'download', every: 1, encrypt: false, auto: true });
     expect(await autoBackup()).toBe('off');
