@@ -12,7 +12,7 @@ export interface BackupSettings {
   /** Days between backups; 0: no reminder. */
   every: number;
   encrypt: boolean;
-  /** BACKUP-006: made by itself while the application is open (a folder or a cloud, not a download). */
+  /** BACKUP-007: made by itself while the application is open (a folder or a cloud, not a download). */
   auto?: boolean;
   /** The last backup: when, where, its name and size. */
   last?: { at: number; target: BackupTarget; name: string; size: number; files: number };

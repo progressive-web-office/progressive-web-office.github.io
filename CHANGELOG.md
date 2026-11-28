@@ -487,7 +487,7 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   styles of OpenDocument and Word (those made in LibreOffice or Word are
   read too), and shared in real-time collaboration.
 
-- Backups made by themselves while the application is open (BACKUP-006),
+- Backups made by themselves while the application is open (BACKUP-007),
   to a folder or a Nextcloud / WebDAV account, as often as every hour.
 
 - Templates synchronised between one's devices (DEVSYNC-012): saved,
