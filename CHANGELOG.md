@@ -10,6 +10,18 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The atlas of documents** (ATLAS-024..ATLAS-030): every document of a
+  folder, or of files dropped together, by its meaning, down to its
+  paragraphs.
+  - Markdown, text, ODT, DOCX, RTF, HTML, EPUB, PDF, ODP, PPTX, ODS, XLSX
+    and CSV, read as PWO opens them, never changed.
+  - Three levels (documents, sections, paragraphs), a document zoomed into,
+    a passage opened at its place, the bridges between documents.
+  - *Atlas of this document*: its passages by theme, those that repeat each
+    other and those far from the rest.
+  - Without the model, the structure only; with it, the analysis kept in
+    this browser by the SHA-256 of each document.
+
 - A graph plugin manager with the bundled atlas enabled by default, local
   package import, data access disclosures and isolated personal views.
 - Interactive note timelines, guided submaps, discovery, index history,
