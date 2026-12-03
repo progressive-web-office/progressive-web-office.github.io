@@ -44,7 +44,7 @@ test('the views of the notes work without the model, from the links, tags and fo
   const { dialog } = await openAtlas(page);
   await expect(dialog.getByText('Meaning of the notes: off')).toBeVisible();
   const tabs = dialog.getByRole('tablist', { name: 'Views of the notes' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Links', 'Map by meaning', 'Explorer', 'Space', 'Structure']);
+  await expect(tabs.getByRole('tab')).toHaveText(['Links', 'Map by meaning', 'Explorer', 'Space', 'Structure', 'Timeline', 'Discover', 'Statistics', 'Ask the folder']);
   await expect(dialog.getByRole('status').first()).toContainText('Notes: 13', { timeout: 30_000 });
 
   // The map: by the links, the notes grouped, with their accessible table.
@@ -114,6 +114,22 @@ test('by meaning: the map, the structure, the search, the notes close to the ope
   await expect(dialog.getByText('Meaning of the notes: on.')).toBeVisible();
   await dialog.getByRole('tab', { name: 'Map by meaning' }).click();
   await expect(dialog.getByText('Placed and grouped by meaning.')).toBeVisible({ timeout: 300_000 });
+  await dialog.locator('summary').filter({hasText:'Focus areas'}).click();
+  await dialog.getByLabel('One reference text per line').fill('travail mécanique\nrecette de cuisine');
+  await dialog.getByRole('button',{name:'Score focus areas'}).click();
+  await expect(dialog.getByRole('table',{name:/Groups × focus areas/})).toBeVisible({timeout:60_000});
+  await dialog.locator('summary').filter({hasText:'Analysis history'}).click();
+  await expect(dialog.getByRole('combobox',{name:'Measure'})).toBeVisible();
+  await dialog.getByRole('tab', {name:'Space'}).click();
+  await dialog.locator('sa-space, .atlas-panel p:not(.atlas-busy)').first().waitFor();
+  expect(await dialog.getByRole('tabpanel').innerText()).not.toContain('Projection unavailable');
+  await expect(dialog.locator('sa-space')).toBeVisible({timeout:60_000});
+  await dialog.getByText('3D scene settings', {exact:true}).click();
+  await dialog.getByRole('combobox',{name:'Projection',exact:true}).selectOption('orthographic');
+  await dialog.getByLabel('Ground grid').check();
+  await dialog.getByRole('combobox',{name:'Camera control',exact:true}).selectOption('axes');
+  await expect(dialog.getByRole('group',{name:'3D orientation',exact:true})).toBeVisible();
+  expect(await dialog.locator('sa-space').evaluate(el => (el as HTMLElement & {getDisplay():{projection:string}}).getDisplay().projection)).toBe('orthographic');
   // The structure report: notes whose neighbours by meaning are in another folder.
   await dialog.getByRole('tab', { name: 'Structure' }).click();
   await expect(dialog.locator('.atlas-report').first()).toContainText(/ in .*, while \d+ % of its neighbours are in /, { timeout: 60_000 });
@@ -140,4 +156,166 @@ test('by meaning: the map, the structure, the search, the notes close to the ope
   await expect.poll(() => page.evaluate(() => (window as unknown as { __folder: Map<string, string> }).__folder.get('Physique/Travail.md'))).toContain(`\n\n[[${name}]]\n`);
   expect(requests).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('ATLAS-018, ATLAS-019 personal packages require consent and receive only declared data', async ({page}) => {
+  await openApp(page);
+  await fakeFolder(page, {'A.md':'Private note body [[B]]', 'B.md':'Another private body'});
+  await openLocalFolder(page);
+  const panel = page.getByRole('complementary', {name:'Folder'});
+  await panel.getByRole('button',{name:'Graph plugins'}).click();
+  const manager = page.getByRole('dialog',{name:'Graph plugins'});
+  const atlas = manager.getByLabel('Semantic Atlas (built in)');
+  await expect(atlas).toBeChecked();
+  await atlas.uncheck();
+  await manager.getByRole('button',{name:'Close'}).click();
+  await panel.getByRole('button',{name:'Graph of the notes'}).click();
+  await expect(atlas).not.toBeChecked();
+  const pkg = {api:1,id:'sample',name:'Sample',version:'1',author:'Example',permissions:['graph'],
+    html:'<output></output><script>const g=JSON.parse(document.querySelector("#pwo-graph").textContent);document.querySelector("output").textContent=JSON.stringify(g);parent.postMessage({type:"pwo.graph.select",id:g.nodes[0].id},"*")</script>'};
+  await manager.locator('input[type=file]').setInputFiles({name:'plugin.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
+  const enabled = manager.getByLabel('Enabled');
+  await expect(enabled).not.toBeChecked();
+  page.once('dialog', d=>d.dismiss());
+  await enabled.click();
+  await expect(enabled).not.toBeChecked();
+  page.once('dialog', d=>d.accept()); await enabled.check();
+  page.once('dialog', d=>d.accept()); await manager.getByRole('button',{name:'Open',exact:true}).click();
+  const view = page.getByRole('dialog',{name:'Sample'});
+  const frame = view.locator('iframe');
+  await expect(frame).toHaveAttribute('sandbox','allow-scripts');
+  const output = frame.contentFrame().locator('output');
+  await expect(output).toContainText('A.md');
+  expect(JSON.parse((await output.textContent())!).nodes).toEqual(expect.arrayContaining([{id:'A.md',label:'A'},{id:'B.md',label:'B'}]));
+  await view.getByRole('button',{name:/Open.*A.md/}).click();
+  await expect(view).toBeHidden();
+});
+
+test('ATLAS-020 timeline drill-down and independent statistics', async ({page}) => {
+  await openApp(page);
+  const {dialog} = await openAtlas(page);
+  await dialog.getByRole('tab',{name:'Statistics', exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'Folder statistics'})).toBeVisible();
+  await dialog.getByRole('tab',{name:'Timeline',exact:true}).click();
+  await expect(dialog.getByRole('table')).toBeVisible();
+  const cell = dialog.getByRole('table').getByRole('button').first();
+  await cell.click();
+  await expect(dialog.locator('.atlas-detail-list button').first()).toBeVisible();
+});
+
+test('ATLAS-022 reviews the exact request, checks a changed note, then saves an approved revision', async ({page}) => {
+  await openApp(page);
+  await page.evaluate(async () => {
+    localStorage.setItem('pwo.ai', JSON.stringify({provider:'custom',profiles:{custom:{baseUrl:location.origin+'/test-ai',model:'test'}}}));
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle('review-fixture',{create:true});
+    const note = await folder.getFileHandle('Orbit.md',{create:true});
+    const writer = await note.createWritable();
+    await writer.write('Orbit source'); await writer.close();
+    Object.defineProperty(window,'showDirectoryPicker',{value:async () => folder,configurable:true});
+  });
+  let calls = 0;
+  await page.route('**/test-ai/chat/completions', async route => {
+    calls++;
+    const req = route.request().postDataJSON() as {messages:{content:string}[]};
+    const prompt = JSON.parse(req.messages.at(-1)!.content);
+    const answer = prompt.notes ? {edits:[{path:'Orbit.md',content:'Reviewed orbit'}]} : {answer:'Orbital notes',sources:[1]};
+    await route.fulfill({json:{choices:[{message:{content:JSON.stringify(answer)}}]}});
+  });
+  await openLocalFolder(page);
+  await page.getByRole('button',{name:'Graph of the notes'}).click();
+  const dialog = page.getByRole('dialog',{name:'Graph of the notes'});
+  await dialog.getByRole('tab',{name:'Ask the folder'}).click();
+  await dialog.getByRole('textbox',{name:'Ask a question about your notes'}).fill('Orbit');
+  await dialog.getByRole('button',{name:'Find sources in the folder'}).click();
+  await dialog.getByRole('button',{name:'Review the request'}).click();
+  await expect(dialog.locator('pre').first()).toContainText('Orbit source');
+  expect(calls).toBe(0);
+  await dialog.getByRole('button',{name:/Send to/}).click();
+  await expect(dialog.getByText('Orbital notes',{exact:true})).toBeVisible();
+  const propose = dialog.getByRole('button',{name:'Preview revision request'});
+  await propose.click();
+  await expect(dialog.locator('pre').last()).toContainText('Orbit source');
+  expect(calls).toBe(1);
+  await dialog.getByRole('button',{name:/Send to/}).last().click();
+  const apply = dialog.getByRole('button',{name:'Apply this change'});
+  await expect(apply).toBeVisible();
+  const saved = (value?: string) => page.evaluate(async value => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('review-fixture');
+    const file = await dir.getFileHandle('Orbit.md');
+    if (value) {const w = await file.createWritable(); await w.write(value); await w.close();}
+    return (await file.getFile()).text();
+  }, value);
+  await saved('Concurrent orbit');
+  await apply.click();
+  await expect(dialog.getByText(/Could not update this revision/)).toBeVisible();
+  expect(await saved()).toBe('Concurrent orbit');
+  await propose.click();
+  await expect(dialog.locator('pre').last()).toContainText('Concurrent orbit');
+  await dialog.getByRole('button',{name:/Send to/}).last().click();
+  await apply.click();
+  await expect(dialog.getByText('Change saved',{exact:true})).toBeVisible();
+  expect(await saved()).toBe('Reviewed orbit');
+});
+
+test('ATLAS-019 shares full Markdown only after folder consent and supports a small screen', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await openApp(page);
+  await fakeFolder(page,{'One.md':'# A private note\n\nFull body'});
+  await openLocalFolder(page);
+  await page.getByRole('button',{name:'Graph plugins'}).click();
+  const manager = page.getByRole('dialog',{name:'Graph plugins'});
+  const pkg = {api:1,id:'reader',name:'Reader',version:'1',author:'User',permissions:['graph','note-text'],
+    html:'<output></output><script>document.querySelector("output").textContent=JSON.parse(document.querySelector("#pwo-graph").textContent).nodes[0].text</script>'};
+  await manager.locator('input[type=file]').setInputFiles({name:'reader.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
+  page.once('dialog',async d=>{expect(d.message()).toMatch(/full note text/i);await d.accept();});
+  await manager.getByLabel('Enabled').check();
+  page.once('dialog',d=>d.dismiss());
+  await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.locator('iframe[title=Reader]')).toHaveCount(0);
+  page.once('dialog',d=>d.accept());
+  await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.frameLocator('iframe[title=Reader]').locator('output')).toHaveText('# A private note\n\nFull body');
+});
+
+test('ATLAS-015, ATLAS-016, ATLAS-021 the guided visit and submap return to their saved camera', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await openApp(page);
+  const notes = Object.fromEntries(Array.from({length:26},(_,i) => [
+    (i < 22 ? 'Reading/' : 'Other/') + 'Note'+i+'.md', 'Reading note '+i+' [[Note'+((i+1)%26)+']]',
+  ]));
+  await fakeFolder(page,notes); await openLocalFolder(page);
+  const panel = page.getByRole('complementary',{name:'Folder'});
+  await panel.getByRole('button',{name:'Graph of the notes'}).click();
+  const dialog = page.getByRole('dialog',{name:'Graph of the notes'});
+  await dialog.getByRole('tab',{name:'Explorer'}).click();
+  const graph = dialog.locator('sa-explorer');
+  await expect(graph).toBeVisible();
+  // Use the exposed selection event after choosing a particular accessible note.
+  await graph.evaluate(el=>{
+    (el as HTMLElement & {select(id:string):void}).select('Reading/Note0.md');
+    el.dispatchEvent(new CustomEvent('sa-select',{detail:{id:'Reading/Note0.md'},bubbles:true}));
+  });
+  const state = () => graph.evaluate(el=>(el as HTMLElement & {getViewState():{camera:object;selected:string}}).getViewState());
+  await graph.evaluate(async el => {
+    (el as HTMLElement & {centerOn(id:string,opts:{animate:boolean}):boolean}).centerOn('Reading/Note0.md',{animate:false});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  const full = await state();
+  await dialog.getByRole('combobox',{name:'Open submap'}).selectOption('folder');
+  await dialog.getByRole('button',{name:'Open submap'}).click();
+  await expect(dialog.getByRole('heading',{name:'Reading',exact:true})).toBeVisible();
+  expect(await graph.evaluate(el=>(el as HTMLElement & {data:{nodes:unknown[]}}).data.nodes.length)).toBe(22);
+  await dialog.getByRole('button',{name:'Return to full map'}).click();
+  expect((await state()).camera).toEqual(full.camera);
+  await dialog.getByRole('button',{name:'Guided visit',exact:true}).click();
+  await dialog.getByRole('button',{name:'Next note',exact:true}).click();
+  await expect(dialog.getByText('Stop 2',{exact:false})).toBeVisible();
+  await graph.evaluate(async () => {await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+  const stop = await state();
+  await dialog.locator('.atlas-card').getByRole('button',{name:'Open',exact:true}).click();
+  await panel.getByRole('button',{name:'Return to graph'}).click();
+  await expect(graph).toBeVisible();
+  expect((await state()).selected).toEqual(stop.selected);
+  expect((await state()).camera).toEqual(stop.camera);
 });

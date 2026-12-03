@@ -10,19 +10,22 @@ import { lockSet, seal, unseal } from './session';
 export function sealed<T extends StorageProvider>(provider: T): T {
   return new Proxy(provider, {
     get(target, prop, receiver) {
-      if (prop === 'read')
-        return async (path: string): Promise<Blob> => {
-          const blob = await target.read(path);
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          return isEncrypted(bytes) ? new Blob([(await unseal(bytes)) as BlobPart], { type: blob.type }) : blob;
-        };
-      if (prop === 'write')
-        return async (path: string, data: Blob): Promise<void> => {
-          if (!lockSet()) return target.write(path, data);
-          return target.write(path, new Blob([(await seal(new Uint8Array(await data.arrayBuffer()))) as BlobPart]));
-        };
+      if (prop === 'read') return async (path: string) => openBlob(await target.read(path));
+      if (prop === 'write') return async (path: string, data: Blob) => target.write(path, await sealBlob(data));
+      if (prop === 'updateExisting' && target.updateExisting)
+        return (path: string, transform: (current: Blob) => Promise<Blob>) =>
+          target.updateExisting!(path, async raw => sealBlob(await transform(await openBlob(raw))));
       const value = Reflect.get(target, prop, receiver) as unknown;
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },
   });
+}
+
+async function openBlob(blob: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return isEncrypted(bytes) ? new Blob([(await unseal(bytes)) as BlobPart], { type: blob.type }) : blob;
+}
+
+async function sealBlob(data: Blob): Promise<Blob> {
+  return lockSet() ? new Blob([(await seal(new Uint8Array(await data.arrayBuffer()))) as BlobPart]) : data;
 }

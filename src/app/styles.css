@@ -1488,6 +1488,23 @@ body.distraction-free .ai-panel { display: none !important; }
 .atlas-explorer > .atlas-view { flex: 1; }
 .atlas-card { width: 240px; flex: none; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); overflow: auto; }
 .atlas-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.atlas-space-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0; font-size: 0.85em; }
+.atlas-swatch { display: inline-block; width: 0.85em; height: 0.85em; border: 1px solid currentColor; border-radius: 50%; }
+.atlas-role { display: inline-block; padding: 0 .45em; border: 1px solid var(--border); border-radius: .6em; font-size: .85em; }
+.atlas-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.graph-plugins { width: min(60rem, 94vw); }
+.graph-plugins iframe { width: 100%; height: 65vh; border: 1px solid var(--border); background: white; }
+.graph-plugin-entry { border-top: 1px solid var(--border); padding-block: .6rem; }
+.graph-plugin-entry > * { margin-inline-end: .75rem; }
+.atlas-view[hidden] { display: none; }
+.atlas-focus-report { overflow-x: auto; flex: none; max-height: 45%; }
+.atlas-time { display: grid; grid-template-columns: auto 1fr; gap: .4em .75em; margin: 1rem; }
+.atlas-time-plot { position: relative; height: 10rem; border: 1px solid var(--muted); }
+.atlas-time-scale { display: flex; flex-direction: column; justify-content: space-between; }
+.atlas-time figcaption { grid-column: 2; }
+.atlas-time-plot button { position: absolute; transform: translate(-50%, -50%); padding: 0; width: .75rem; min-height: 0; height: .75rem; border-radius: 50%; border: 1px solid var(--text); }
+.atlas-focus-report th, .atlas-focus-report td { text-align: start; padding: .25em .6em; }
+.atlas-panel details textarea { display: block; width: min(36em, 95%); }
 .atlas-report { margin: 0 0 12px; padding-left: 1.2em; }
 .atlas-consent progress { width: 100%; }
 @media (max-width: 700px) { .atlas-explorer { flex-direction: column; } .atlas-card { width: auto; } }
@@ -2362,3 +2379,9 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .git-sign-in-button { align-self: flex-start; }
 .git-one-click { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .git-device-code { font: 600 2rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-align: center; margin: 12px 0; user-select: all; }
+
+.atlas-data-table { overflow: auto; }
+.atlas-data-table td, .atlas-data-table th { padding: .25em .5em; }
+.atlas-statistics { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
+.graph-plugins input[type=checkbox] { width: auto; }
+.atlas-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }

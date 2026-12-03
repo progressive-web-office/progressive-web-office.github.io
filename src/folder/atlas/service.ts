@@ -7,6 +7,7 @@
  * application's own files.
  */
 import type { AnalysisResult, IndexHit, SemanticAtlas, StructureReport } from '@semanticatlas/pwo';
+import type { ModelId } from '@semanticatlas/core';
 import type { NoteEntry } from '../note-index';
 import { atlasEdges, atlasNote, structureInput, type AtlasEdge, type AtlasNote } from './input';
 
@@ -66,8 +67,28 @@ export class FolderAtlas {
   /** The last analysis: groups and positions stay from one run to the next (ATLAS-005). */
   private last: FolderAnalysis | undefined;
   private indexed = false;
+  private lifecycle = new AbortController();
+  private updating?: Promise<boolean>;
 
-  constructor(private readonly source: AtlasSource) {}
+
+  model: ModelId = 'granite-r2-q8_0';
+  helpers = 0;
+  constructor(private readonly source: AtlasSource) {
+    try {
+      const settings = JSON.parse(localStorage.getItem('pwo.atlas.engine.' + source.key) ?? '{}');
+      if (settings.model === 'qwen3-0.6b-q8_0') this.model = settings.model;
+      if (Number.isInteger(settings.helpers)) this.helpers = Math.max(0, Math.min(7, settings.helpers));
+    } catch { /* Optional local preferences. */ }
+  }
+
+  configure(model: ModelId, helpers: number): void {
+    if (model === this.model && helpers === this.helpers) return;
+    this.dispose();
+    this.model = model;
+    this.helpers = helpers;
+    try { localStorage.setItem('pwo.atlas.engine.' + this.key, JSON.stringify({model,helpers})); } catch { /* applies for this session */ }
+  }
+
 
   get key(): string {
     return this.source.key;
@@ -75,18 +96,21 @@ export class FolderAtlas {
 
   /** The component, started on first use from the application's own files. */
   core(): Promise<SemanticAtlas> {
-    this.atlas ??= (async () => {
-      const [{ createSemanticAtlas }, { default: engineUrl }, { default: embedUrl }] = await Promise.all([
-        import('@semanticatlas/pwo'),
-        import('@semanticatlas/engine/engine.wasm?url'),
-        import('@semanticatlas/engine/embed.wasm?url'),
-      ]);
-      return createSemanticAtlas({ engineWasm: () => bytesOf(engineUrl), embedWasm: () => bytesOf(embedUrl), folderKey: this.source.key });
-    })().catch((err: unknown) => {
+    this.atlas ??= this.createCore(this.model, this.helpers).catch((err: unknown) => {
       this.atlas = undefined;
       throw err;
     });
     return this.atlas;
+  }
+
+  async createCore(model: ModelId, helpers = 0): Promise<SemanticAtlas> {
+    const [{createSemanticAtlas, MODELS, deviceHint}, {default:engineUrl}] = await Promise.all([
+      import('@semanticatlas/pwo'), import('@semanticatlas/engine/engine.wasm?url'),
+    ]);
+    const threaded = helpers > 0 && globalThis.crossOriginIsolated && !deviceHint().phone;
+    const {default:embedUrl} = threaded ? await import('@semanticatlas/engine/embed-mt.wasm?url') : await import('@semanticatlas/engine/embed.wasm?url');
+    return createSemanticAtlas({spec:MODELS[model], engineWasm:() => bytesOf(engineUrl),embedWasm:() => bytesOf(embedUrl),
+      ...(threaded ? {threads:{helpers}} : {}), folderKey:model === 'granite-r2-q8_0' ? this.key : this.key + ':model:' + model});
   }
 
   meaningOn(): boolean {
@@ -105,12 +129,13 @@ export class FolderAtlas {
     for (const e of entries) {
       seen.add(e.path);
       const kept = this.texts.get(e.path);
-      if (kept && kept.modified === e.modified) {
+      if (kept && e.modified !== undefined && kept.modified === e.modified && (e.size === undefined || kept.note.bytes === e.size)) {
         out.push(kept.note);
         continue;
       }
-      const note = atlasNote(e, await this.source.text(e.path).catch(() => ''));
-      this.texts.set(e.path, { modified: e.modified, note });
+      const text = await this.source.text(e.path).catch(() => undefined);
+      const note = atlasNote(e,text ?? '');
+      if (text !== undefined) this.texts.set(e.path, {modified:e.modified,note});
       out.push(note);
     }
     for (const k of [...this.texts.keys()]) if (!seen.has(k)) this.texts.delete(k);
@@ -121,25 +146,65 @@ export class FolderAtlas {
    * ATLAS-001: with the meaning on and the model on the device, the vectors of
    * the new and changed notes (only those); false when it is off.
    */
-  async prepare(onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<boolean> {
+  private prepare(onProgress?: (done: number, total: number) => void): Promise<boolean> {
+    if (this.updating) return this.updating;
+    const pending = this.updateIndex(this.lifecycle.signal,onProgress).finally(() => {
+      if (this.updating === pending) this.updating = undefined;
+    });
+    this.updating = pending;
+    return pending;
+  }
+
+  private async updateIndex(signal: AbortSignal, onProgress?: (done:number,total:number) => void): Promise<boolean> {
     if (!this.meaningOn()) return false;
-    const atlas = await this.core();
-    if (!(await atlas.modelInstalled()) || !(await atlas.loadModel())) return false;
+    let atlas = await this.core();
+    if (!this.indexed && !(await atlas.modelInstalled())) return false;
+    signal.throwIfAborted();
+    try {
+      if (!(await atlas.loadModel())) return false;
+    } catch (error) {
+      if (!this.helpers || !globalThis.crossOriginIsolated) throw error;
+      signal.throwIfAborted();
+      atlas.dispose();
+      this.atlas = this.createCore(this.model);
+      atlas = await this.atlas;
+      if (!(await atlas.loadModel())) return false;
+    }
     const notes = await this.notes();
     const ids = new Set(notes.map((n) => n.id));
-    await atlas.update(notes, { ...(onProgress ? { onProgress } : {}), ...(signal ? { signal } : {}) });
-    const gone = [...this.texts.keys()].filter((k) => !ids.has(k));
+    const started = performance.now();
+    const update = await atlas.update(notes, { ...(onProgress ? { onProgress } : {}), ...(signal ? { signal } : {}) });
+    signal.throwIfAborted();
+    const gone = atlas.indexedIds().filter((k) => !ids.has(k));
     if (gone.length) await atlas.remove(gone);
+    if (update.embedded > 0) {
+      const row = { date: Date.now(), ms: performance.now() - started, total: atlas.indexedIds().length };
+      try { localStorage.setItem('pwo.atlas.runs.' + this.key, JSON.stringify([row, ...this.indexRuns()].slice(0,30))); } catch { /* Optional local history. */ }
+    }
     this.indexed = true;
     return true;
   }
 
-  /** ATLAS-005, ATLAS-006: groups, names, positions and suggested links — by meaning when it can, by the links otherwise (ATLAS-002). */
-  async analyze(onProgress?: (done: number, total: number) => void): Promise<FolderAnalysis> {
-    await this.prepare(onProgress).catch(() => false);
-    const atlas = await this.core();
+  indexRuns(): {date:number; ms:number; total:number}[] {
+    try {
+      const rows = JSON.parse(localStorage.getItem('pwo.atlas.runs.' + this.key) ?? '[]');
+      return rows.filter((r: {date:number; ms:number; total:number}) => r && [r.date,r.ms,r.total].every(Number.isFinite));
+    } catch { return []; }
+  }
+
+  async snapshot() {
     const notes = await this.notes();
-    const edges = atlasEdges(notes.map((n) => n.id), await this.source.links(), await this.source.unresolved());
+    const edges = atlasEdges(notes.map(n=>n.id), await this.source.links(), await this.source.unresolved());
+    return {notes, edges};
+  }
+
+  /** ATLAS-005, ATLAS-006: groups, names, positions and suggested links — by meaning when it can, by the links otherwise (ATLAS-002). */
+  async analyze(onProgress?: (done: number, total: number) => void, resolution = 1): Promise<FolderAnalysis> {
+    const signal = this.lifecycle.signal;
+    await this.prepare(onProgress).catch(() => false);
+    signal.throwIfAborted();
+    const atlas = await this.core();
+    const {notes, edges} = await this.snapshot();
     const links = edges.filter((e) => e.kind === 'link');
     const last = this.last?.result;
     const previous = last
@@ -149,7 +214,8 @@ export class FolderAtlas {
           positions: new Map([...last.notes].map(([id, n]) => [id, [n.x, n.y] as const])),
         }
       : undefined;
-    const result = await atlas.analyze({ notes: notes.map((n) => ({ id: n.id, title: n.title, headings: n.sections.map((s) => s.heading), tags: n.tags, text: n.text.slice(0, 600) })), links }, previous);
+    const result = await atlas.analyze({ notes: notes.map((n) => ({ id: n.id, title: n.title, headings: n.sections.map((s) => s.heading), tags: n.tags, text: n.text.slice(0, 600) })), links }, previous,{resolution});
+    signal.throwIfAborted();
     this.last = { result, notes, edges };
     return this.last;
   }
@@ -177,11 +243,12 @@ export class FolderAtlas {
 
   /** ATLAS-007: positions in three dimensions, of the indexed notes (by meaning). */
   async project3d(): Promise<{ ids: string[]; x: Float32Array; y: Float32Array; z: Float32Array } | undefined> {
-    if (!(await this.prepare().catch(() => false))) return undefined;
+    if (!this.meaningOn() || (!this.indexed && !(await this.prepare()))) return undefined;
     const atlas = await this.core();
     const p = await atlas.project('umap', { dims: 3 });
     // ids[i] is the note of the point i: the indexed notes only.
-    return p.ids.length && !p.skipped ? { ids: p.ids, x: p.x, y: p.y, z: p.z } : undefined;
+    if (p.skipped) throw new Error(p.skipped);
+    return { ids: p.ids, x: p.x, y: p.y, z: p.z };
   }
 
   /** ATLAS-001: the index of this folder forgotten (and the model too, when asked). */
@@ -192,6 +259,11 @@ export class FolderAtlas {
   }
 
   dispose(): void {
+    this.lifecycle.abort();
+    this.lifecycle = new AbortController();
+    this.updating = undefined;
+    this.indexed = false;
+    this.last = undefined;
     void this.atlas?.then((a) => a.dispose()).catch(() => undefined);
     this.atlas = undefined;
   }

@@ -48,6 +48,16 @@ export class MemoryProvider implements StorageProvider {
     this.put(p, data);
   }
 
+  async updateExisting(path: string, transform: (current: Blob) => Promise<Blob>): Promise<void> {
+    const p = normalize(path);
+    this.writable(p);
+    const original = this.files.get(p);
+    if (!original) throw new FsError('NotFound', p);
+    const data = await transform(original.data);
+    if (this.files.get(p) !== original) throw new FsError('Conflict', p);
+    this.put(p, data);
+  }
+
   async mkdir(path: string): Promise<void> {
     const p = normalize(path);
     this.writable(p);

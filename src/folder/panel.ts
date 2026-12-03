@@ -9,6 +9,7 @@ import '../fs/ui/explorer.css';
 import { searchable, type FolderIndex, type SearchHit } from './search';
 import { isNote, NoteVault, noteName } from './vault';
 import { newNoteId, newNoteText, noteId } from '../document/wiki-links';
+import { atlasEnabled, canRunPlugin, type InstalledPlugin } from './plugins/registry';
 import { officeNewFiles } from './new-files';
 import { DailyCalendar } from './calendar';
 import { DAILY_TEMPLATE_PATH, DEFAULT_DAILY_TEMPLATE, dailyPath, dailyText, dayKey, loadDailySettings, saveDailySettings } from './daily';
@@ -208,11 +209,14 @@ export class FolderPanel {
       saveCalendarOpen(this.calendarSection.open);
       if (this.calendarSection.open) this.calendar.render();
     });
+    this.returnToGraph.hidden = true;
     this.element = h(
       'aside',
       { class: 'folder-panel', 'aria-label': t('folder.panel') },
       h('div', { class: 'folder-head' }, h('h2', { title: provider.label }, `📁 ${provider.label}`), ...(hooks.actions ?? []), button(t('daily.todayNote'), () => void this.openDaily(new Date()), { text: '📅', className: 'icon' }), button(t('folder.graph'), () => void this.showGraph(), { text: '🕸', className: 'icon', title: t('folder.graphTitle') }), button(t('folder.close'), () => hooks.close(), { text: '✕', className: 'icon' })),
       provider.capabilities.write ? '' : h('p', { class: 'folder-readonly' }, t('folder.readOnlyHint')),
+      button(t('plugins.title'), () => void this.manageGraph()),
+      this.returnToGraph,
       this.search,
       this.results,
       this.explorer.element,
@@ -342,7 +346,7 @@ export class FolderPanel {
             const index = await this.vault.indexed();
             return index.notes().slice(0, 2000).flatMap((p) => index.entry(p) ?? []);
           },
-          text: (path) => this.vault.text(path),
+          text: (path) => readText(this.provider,path),
           links: async () => (await this.vault.indexed()).links(),
           unresolved: async () => (await this.vault.indexed()).unresolved(),
         }),
@@ -356,16 +360,55 @@ export class FolderPanel {
     this.atlasOf = undefined;
   }
 
+  private async manageGraph(): Promise<void> {
+    const { manageGraphPlugins } = await import('./plugins/window');
+    manageGraphPlugins(p => { void this.openPlugin(p).catch(err => this.hooks.error(String(err))); }, () => {
+      if (!atlasEnabled()) {
+        this.dispose();
+        this.returnToGraph.hidden = true;
+        this.results.querySelector('.folder-meaning')?.remove();
+        this.backlinks.querySelector('.folder-close')?.previousElementSibling?.remove();
+        this.backlinks.querySelector('.folder-close')?.remove();
+      }
+    });
+  }
+
+  private async openPlugin(p: InstalledPlugin): Promise<void> {
+    const { openPersonalGraph } = await import('./plugins/window');
+    const index = await this.vault.indexed();
+    const paths = index.notes().slice(0,2000);
+    const allowed = new Set(paths);
+    const nodes = [];
+    for (const id of paths) {
+      nodes.push({id, label: noteName(id), ...(p.permissions.includes('note-text') ? {text: await this.vault.text(id)} : {})});
+    }
+    const edges = index.links().filter(e => allowed.has(e.from) && allowed.has(e.to)).map(({from,to}) => ({from,to}));
+    if (this.element.isConnected && canRunPlugin(p)) openPersonalGraph(p, {nodes,edges}, id => this.hooks.open(id));
+  }
+
+  private readonly returnToGraph = button(t('atlas.return'), () => void this.showGraph());
   private async showGraph(): Promise<void> {
-    const [{ notesGraphData }, { atlasWindow }, atlas] = await Promise.all([import('./graph'), import('./atlas/window'), this.atlas()]);
+    if (!atlasEnabled()) return this.manageGraph();
+    const [{ notesGraphData }, { bundledAtlas }, atlas] = await Promise.all([import('./graph'), import('./plugins/bundled'), this.atlas()]);
     const index = await this.vault.indexed();
     const links = index.links();
     const data = notesGraphData(index.notes().slice(0, 2000), links, index.unresolved());
-    const degree = new Map<string, number>();
-    for (const l of links) for (const p of [l.from, l.to]) degree.set(p, (degree.get(p) ?? 0) + 1);
-    const pick = await atlasWindow(document.body, atlas, { ...(this.current ? { current: this.current } : {}), relations: data, linkCount: (id) => degree.get(id) ?? 0 });
+    const pick = await bundledAtlas.open(document.body, atlas, this.current, data, links, {
+      read: path => readText(this.provider,path),
+      resolve: (target, from) => index.resolve(target, from),
+      ...(this.provider.capabilities.write && this.provider.updateExisting ? {apply: async (edit: import('@semanticatlas/web').ProposedEdit) => {
+        if (!index.entry(edit.path) || !atlasEnabled()) throw new Error(t('atlas.editConflict'));
+        const {reviewedChange} = await import('./atlas/review');
+        await reviewedChange(this.provider, edit, path => !!this.hooks.unsaved?.(path));
+        await this.vault.changed(edit.path);
+        await this.hooks.notesChanged?.([edit.path]);
+      }} : {}),
+    }, id => index.entry(id)?.tags ?? []);
     if (!pick) return;
-    if ('open' in pick) return this.hooks.open(pick.open);
+    if ('open' in pick) {
+      this.returnToGraph.hidden = false;
+      return this.hooks.open(pick.open);
+    }
     // FOLDER-005: a note not written yet, created on request, at the root of the folder.
     const name = pick.create.replace(/#.*$/, '').trim();
     if (!name || !window.confirm(t('vault.create', { name }))) return;
@@ -566,11 +609,12 @@ export class FolderPanel {
 
   /** ATLAS-004: the notes closest in meaning to the open note that it does not link to yet, a link added on request. */
   private async showClose(path: string): Promise<void> {
+    if (!atlasEnabled()) return;
     const atlas = await this.atlas();
-    if (!atlas.meaningOn()) return;
+    if (!atlasEnabled() || !atlas.meaningOn()) return;
     const linked = new Set((await this.vault.indexed()).links().filter((l) => l.from === path).map((l) => l.to));
     const close = (await atlas.related(path, 12).catch(() => [])).filter((hit) => hit.id !== path && !linked.has(hit.id)).slice(0, 6);
-    if (!close.length || this.current !== path) return;
+    if (!atlasEnabled() || !close.length || this.current !== path) return;
     this.backlinks.append(
       h('h3', {}, t('atlas.close')),
       h(
@@ -792,8 +836,9 @@ export class FolderPanel {
       ),
     );
     // ATLAS-003: by meaning too, when it is on for this folder.
+    if (!atlasEnabled()) return;
     const atlas = await this.atlas();
-    if (!atlas.meaningOn()) return;
+    if (!atlasEnabled() || !atlas.meaningOn()) return;
     const section = h('section', { class: 'folder-meaning' }, h('h3', {}, t('atlas.searchMeaning')), h('p', { class: 'hint' }, ...busyText(t('folder.searching'))));
     this.results.append(section);
     const near = await atlas.search(query, 20).catch(() => []);

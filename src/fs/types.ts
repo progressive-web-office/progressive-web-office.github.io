@@ -31,6 +31,8 @@ export interface StorageProvider {
   read(path: string): Promise<Blob>;
   /** Write a file, creating it and its parent directories when needed. */
   write(path: string, data: Blob): Promise<void>;
+  /** Update an existing file while holding a writer lock. Reject on a competing write. */
+  updateExisting?(path: string, transform: (current: Blob) => Promise<Blob>): Promise<void>;
   mkdir(path: string): Promise<void>;
   /** Rename or move a file or directory; the target must not exist. */
   move(from: string, to: string): Promise<void>;

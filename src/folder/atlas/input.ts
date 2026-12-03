@@ -8,6 +8,8 @@ import { noteName } from '../vault';
 import { parseFrontMatter } from '../../document/frontmatter';
 
 export interface AtlasNote {
+  bytes: number;
+  taskStates: string[];
   id: string;
   title: string;
   aliases: string[];
@@ -54,6 +56,8 @@ export function atlasNote(entry: NoteEntry, text: string): AtlasNote {
   }
   return {
     id: entry.path,
+    bytes: entry.size ?? new TextEncoder().encode(text).length,
+    taskStates: entry.tasks.map(([, , done]) => done ? 'x' : ' '),
     title: noteName(entry.path),
     aliases: [...entry.aliases],
     folder: folderOf(entry.path),

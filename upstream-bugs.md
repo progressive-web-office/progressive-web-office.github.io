@@ -39,3 +39,11 @@ reproducibility.
   (`npm audit` no longer reports it).
 - Environment: Node.js 22.22.0, npm 10.9.4.
 - Status: drop the override once mermaid / chevrotain depend on a fixed lodash-es.
+
+## Semantic Atlas core 0.21.0 — projection quality rejects small folders
+
+PWO adapter 0.7.0 and engine 0.8.0, in Chromium with 13 indexed notes and
+Granite. Calling `project('umap', {dims:3})` rejects the neighbourhood size
+used to evaluate projection quality. The note map itself computes successfully.
+Reported to the maintainer with the real-model browser regression in
+`e2e/atlas.spec.ts`. Fixed in core 0.21.1, web 0.6.1 and PWO adapter 0.7.1.

@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "note-directory",
+  "version": "1.0",
+  "name": "Note directory",
+  "author": "PWO example",
+  "permissions": [
+    "graph"
+  ],
+  "html": "<h1>Notes</h1><ul></ul><script>\nconst graph = JSON.parse(document.getElementById('pwo-graph').textContent);\nfor (const note of graph.nodes) {\n  const button = document.createElement('button');\n  button.textContent = note.label;\n  button.onclick = () => parent.postMessage({type:'pwo.graph.select',id:note.id}, '*');\n  document.querySelector('ul').appendChild(document.createElement('li')).append(button);\n}\n</script>"
+}

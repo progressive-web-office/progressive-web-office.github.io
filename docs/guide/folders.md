@@ -419,17 +419,43 @@ The window of **🕸** has five tabs:
   folder, tag, date changed, number of links) and sized by their links. You
   can show or hide the links and the **suggested links** (notes close in
   meaning, not linked yet), and drag the notes. A click on a note shows its
-  card: its folder, tags and group, the notes suggested to link to, and
-  *Open*.
+  card: its folder, tags, group and an excerpt. Choose a suggested note to
+  explore its card without leaving the graph, or use *Open* to edit it.
+  **Guided visit** starts from the selected note, the open note, or the first
+  note shown. Follow the highlighted path with **Next note** and **Previous
+  note**, or use **Auto-play** for one stop every six seconds. The visit follows
+  semantic neighbours when available or written links in link mode. Each new
+  stop opens its excerpt. Leaving the explorer pauses playback. Returning to
+  it in the same open folder resumes at the saved stop.
+  The selected view, colour variable and visible link kinds are remembered
+  for each folder in this browser.
 - **Space**: the notes in three dimensions, by meaning. Drag to turn it and
   use the wheel to zoom. The arrows turn it, **W A S D** move, **Q** and
   **E** go down and up, **N** and **P** go from note to note, and **Enter**
   opens the note. Without WebGL 2, the window says so and offers the
-  explorer.
+  explorer. The legend names the groups behind the colours and counts their notes.
 - **Structure**: how the folders, links and tags agree with the groups by
   meaning. It lists the notes that seem to be in the wrong folder, the
   folders spread over several groups, and the groups whose notes are not
-  linked to each other.
+  linked to each other. Expand a group to see its notes in centrality order,
+  their roles, and counts by last modification year. Each note contributes
+  once to the year of its latest edit or to the undated count.
+
+**Returning to a note map.** After opening a note in the graph, choose **Return
+to graph** in the folder panel. Each graphical view remembers its framing and
+selection while that folder remains open. Links uses the same group colours
+as the map when meaning is enabled.
+
+**Focus areas.** In **Map by meaning**, open **Focus areas** and enter one
+reference text per line. Include one or more exact folder paths in wiki
+links, such as `[[Physics/Work.md]]`, to use example notes for that focus.
+A focus can combine examples and free text. Choose **Score focus areas**. Colour the notes by
+the nearest focus, or by relevance to one selected text. The scale shows a
+note’s percentile among all indexed notes in the folder. The matrix shows
+each group’s mean cosine similarity to each text and the number of scored
+notes. Select a cell to see its contributing notes in score order. A dash
+means no score is available. Expand the timeline to plot current similarity
+against last edit date and open notes from their points or the dated table. The reference texts stay in this browser.
 
 **By meaning, or by links.** Until you turn on *meaning of the notes*, the
 groups and the map come from the links, and the space waits for the meaning.
@@ -457,6 +483,12 @@ yet — only those closer to it than nine pairs of notes of the folder out of
 ten, so that very short notes are not matched by chance; **Link** adds `[[that note]]` at the end of its file (save your changes
 first). **Turn off** goes back to the links; the model stays in the browser
 for the next time.
+
+**Analysis history** in the focus report compares observed group counts,
+nearest-focus counts and mean similarity on the days you score the same
+axes. PWO retains the last 30 observed UTC dates for each of the eight
+most recently scored sets of focus areas on this device. Recalculating on
+the same date updates that day's observation.
 
 ### Templates of the folder
 
@@ -510,3 +542,67 @@ capabilities) and providers for a local folder (File System Access API), the
 browser's private storage (OPFS, shared by the apps of the same origin), a
 read-only folder picked in any browser and memory, plus a framework-free
 `Explorer` component whose texts and icons are given by the host.
+
+## Graph plugins
+
+Open **Graph plugins** in the folder panel. Semantic Atlas is bundled and
+enabled by default. You can turn it off and continue using the manager.
+**Import a plugin** accepts a local JSON package up to 512 KiB. Imported
+plugins start disabled. Review the declared author and permissions before
+enabling one. **Open** asks before sharing data from the current folder.
+Disable or remove installed plugins here. These choices stay on this device.
+
+**Only run plugins from authors you trust.** An imported package contains
+executable code. Its declared author is self-reported. A plugin could
+misrepresent notes, consume resources or disclose the data you share.
+
+[Download an example graph plugin](/examples/note-directory.json).
+The version 1 package includes `api: 1`, a unique lowercase `id`, a `name`,
+`author`, `version`, `permissions` and an `html` string containing a
+self-contained view. The host renders it in a sandboxed frame with an opaque
+origin. Package code can read a JSON snapshot from the element `pwo-graph`.
+The required `graph` permission supplies up to 2,000 nodes with `id` and
+`label`, and explicit edges with `from` and `to`. Requesting `note-text`
+also supplies the Markdown in `node.text`. A view can send
+`{type: 'pwo.graph.select', id}` to its parent to offer an **Open** button
+for an included note. The user decides whether to open it. This format is
+for PWO graph extensions. Updating a package requires removing the old copy
+and reviewing the replacement.
+
+### Explore with the bundled atlas
+
+- **Timeline** plots each group’s count by latest modification year, quarter
+  or month. Filter by title or dates. Select a group, period or intersection
+  in the table to open its notes. The counts describe the notes as they are today.
+- In **Explorer**, start a guided visit to read excerpts, retrace steps or
+  play through nearby notes. Choose the time per stop and **Vary the route**
+  to explore other neighbours. Select a note and choose **Open submap** to
+  focus on its group, folder or tag. A visit path can also become a submap.
+  The shared submap tool accepts 20 to 2,000 notes. **Return to full map**
+  restores the overview. **Layout** switches between projections and an
+  interactive force layout in Explorer and Space.
+- **Discover** offers an older reading selection, a random note, potential
+  duplicates, and a semantic path between two notes. **Statistics** shows
+  counts for the graph’s folder sample and the latest 30 indexing updates
+  recorded on this device. Each run shows the resulting index size and duration.
+- In **Ask the folder**, find local sources, select excerpts and review the
+  request. **Send to** sends the displayed text to the configured assistant.
+  **Internet sources** lets you submit a separate public query to Wikipedia
+  or to Brave Search with your own key. Select the results to include them.
+  Opening the graph or finding folder sources keeps that activity on the device.
+- From a cited answer, select a note and preview a revision request. The
+  second request includes the full saved Markdown of that note. Inspect the
+  differences and choose **Apply this change** or download the proposal.
+  Saving requires a writable folder and support for an exclusive writer.
+  PWO checks the saved text and unsaved editor changes before replacing it.
+  Suggested links on the Explorer note card offer the same review for a
+  property you choose.
+- In **Structure**, move **Group resolution** to adjust the granularity of
+  the analysis. In **Explorer**, change point colour and size independently,
+  including centrality, PageRank and recent activity. Display choices are local
+  to the folder. In **Space**, the orientation control supports keyboard and
+  pointer navigation. The scene settings include projection, lighting, exposure,
+  ground grid, stars and shadows.
+- **Indexing model** offers a larger Qwen3 model on desktop. PWO verifies
+  the selected model's files and keeps its folder index separate. Parallel
+  indexing is available in browsers that expose shared memory to this page.
