@@ -19,7 +19,7 @@ import { focusMap, groupEncoding } from './focus';
 import type { AnalysisResult, ExplorerData, ExplorerEdgeKind, ExplorerElement, MapElement, RelationsData, SpaceElement, StructureReport } from '@semanticatlas/pwo';
 import { busyText, button, h } from '../../app/dom';
 import { t, type MessageKey } from '../../i18n';
-import { noteName } from '../vault';
+import { noteName as defaultName } from '../vault';
 import { appearanceControls } from './encoding';
 import { driftRoute, visitControls, type Visit } from './drift';
 import { groupOverview } from './overview';
@@ -27,8 +27,8 @@ import { turnOnMeaning } from './model';
 import { readAtlasPreferences, saveAtlasPreferences, type AtlasTab } from './preferences';
 import { setMeaning, type FolderAnalysis, type FolderAtlas } from './service';
 
-/** What the user picked: a note to open, or a note to create (a link to a note not written yet). */
-export type AtlasPick = { open: string } | { create: string };
+/** What the user picked: a note to open, a note to create (a link to a note not written yet), or a choice of the caller's controls. */
+export type AtlasPick = { open: string } | { create: string } | { other: string };
 
 export interface AtlasWindowOptions {
   /** FOLDER-035: the open note, around which the graph can be shown. */
@@ -38,10 +38,19 @@ export interface AtlasWindowOptions {
   relations: RelationsData;
   /** Number of links of a note (for the size of its point). */
   linkCount(id: string): number;
+  /** ATLAS-026: the title and hint of the window, the name of an item, and the views offered (documents rather than notes). */
+  title?: string;
+  hint?: string;
+  label?(id: string): string;
+  tabs?: readonly Tab[];
+  /** Controls of the caller, above the views; `pick` closes the window with their choice. */
+  controls?(pick: (pick: AtlasPick) => void): HTMLElement;
+  /** ATLAS-028: more about the selected item, under its card in the explorer. */
+  card?(id: string, select: (id: string) => void): Promise<HTMLElement | null>;
 }
 
 type Tab = AtlasTab;
-const TABS: Tab[] = ['relations', 'map', 'explorer', 'space', 'structure', 'timeline', 'discover', 'statistics', 'research'];
+const ALL_TABS: Tab[] = ['relations', 'map', 'explorer', 'space', 'structure', 'timeline', 'discover', 'statistics', 'research'];
 
 type Stateful = HTMLElement & Pick<MapElement, 'getViewState' | 'setViewState' | 'centerOn'>;
 const cameras = new WeakMap<FolderAtlas, Map<string, ViewState>>();
@@ -66,6 +75,8 @@ const shown = (n: number, total: number): string => t('atlas.shown', { n, total 
 const selected = (label: string): string => t('folder.graphSelected', { name: label });
 
 export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWindowOptions): Promise<AtlasPick | null> {
+  const noteName = opts.label ?? defaultName;
+  const TABS = opts.tabs ?? ALL_TABS;
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'dialog notes-graph-dialog atlas-dialog', 'aria-labelledby': 'notes-graph-title' });
     let leaveView: (() => void) | undefined;
@@ -159,7 +170,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
     panel.setAttribute('role', 'tabpanel');
 
     const preferences = readAtlasPreferences(atlas.key);
-    let tab: Tab = preferences.tab;
+    let tab: Tab = TABS.includes(preferences.tab) ? preferences.tab : TABS[0]!;
     const savePreferences = (): void => saveAtlasPreferences(atlas.key, preferences);
     let analysis: Promise<FolderAnalysis> | undefined;
     const analyze = (): Promise<FolderAnalysis> => {
@@ -346,6 +357,10 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
           suggestedProperty(n.id, suggested),
           ...(suggested.length ? [h('h4', {}, t('atlas.suggested')), h('ul', { role: 'list' }, ...suggested.slice(0, 6).map((id) => h('li', {}, button(noteName(id), () => { visit.end(); el.select(id); selectNote(id); }, { className: 'link' }))))] : []),
         );
+        // ATLAS-028: what the caller says of the item (its bridges to the other documents).
+        void opts.card?.(n.id, (other) => { visit.end(); el.select(other); selectNote(other); }).then((more) => {
+          if (more && selectedId === n.id && card.isConnected) card.append(more);
+        });
       };
       const state = subset?.visit ?? visits.get(atlas) ?? { path: [], cursor: 0 };
       if (state.path.some(id => !index.has(id))) { state.path = []; state.cursor = 0; }
@@ -455,8 +470,9 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
     }
 
     dialog.append(
-      h('h2', { id: 'notes-graph-title' }, t('folder.graph')),
-      h('p', { class: 'hint' }, t('folder.graphHint')),
+      h('h2', { id: 'notes-graph-title' }, opts.title ?? t('folder.graph')),
+      h('p', { class: 'hint' }, opts.hint ?? t('folder.graphHint')),
+      ...(opts.controls ? [opts.controls(finish)] : []),
       meaning,
       tablist,
       panel,

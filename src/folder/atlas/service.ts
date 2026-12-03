@@ -47,6 +47,10 @@ export interface AtlasSource {
   text(path: string): Promise<string>;
   links(): Promise<{ from: string; to: string }[]>;
   unresolved(): Promise<Map<string, { from: string }[]>>;
+  /** ATLAS-024..ATLAS-030: the items given directly (passages of documents), rather than read from the notes. */
+  items?(): Promise<AtlasNote[]>;
+  /** ATLAS-030: the index the items are kept in, when it is not the one of `key`. */
+  indexKey?: string;
 }
 
 export interface FolderAnalysis {
@@ -110,7 +114,7 @@ export class FolderAtlas {
     const threaded = helpers > 0 && globalThis.crossOriginIsolated && !deviceHint().phone;
     const {default:embedUrl} = threaded ? await import('@semanticatlas/engine/embed-mt.wasm?url') : await import('@semanticatlas/engine/embed.wasm?url');
     return createSemanticAtlas({spec:MODELS[model], engineWasm:() => bytesOf(engineUrl),embedWasm:() => bytesOf(embedUrl),
-      ...(threaded ? {threads:{helpers}} : {}), folderKey:model === 'granite-r2-q8_0' ? this.key : this.key + ':model:' + model});
+      ...(threaded ? {threads:{helpers}} : {}), folderKey:(this.source.indexKey ?? this.key) + (model === 'granite-r2-q8_0' ? '' : ':model:' + model)});
   }
 
   meaningOn(): boolean {
@@ -123,6 +127,7 @@ export class FolderAtlas {
 
   /** The notes as the component reads them; a note is read again only when it changed. */
   async notes(): Promise<AtlasNote[]> {
+    if (this.source.items) return this.source.items();
     const entries = await this.source.entries();
     const out: AtlasNote[] = [];
     const seen = new Set<string>();
@@ -234,6 +239,12 @@ export class FolderAtlas {
   async related(id: string, k = 8): Promise<IndexHit[]> {
     if (!this.indexed && !(await this.prepare().catch(() => false))) return [];
     return (await this.core()).related(id, k, { minCentile: RELATED_CENTILE });
+  }
+
+  /** ATLAS-027, ATLAS-028: the items closest to `id` with their centile, with no threshold (the caller chooses). */
+  async neighbours(id: string, k = 8): Promise<IndexHit[]> {
+    if (!this.indexed && !(await this.prepare().catch(() => false))) return [];
+    return (await this.core()).related(id, k);
   }
 
   /** ATLAS-008: folders, links and tags against the groups by meaning. */

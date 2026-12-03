@@ -41,6 +41,8 @@ export interface FolderPanelHooks {
   unsaved?(path: string): boolean;
   /** More actions of the explorer's menu for the selected entries (PSEUDO-044). */
   entryActions?(entries: Entry[]): [label: string, run: () => unknown][];
+  /** ATLAS-024: the documents of the folder (not only its notes) in an atlas. */
+  documentsAtlas?(): void;
 }
 
 const ICONS: [RegExp, string][] = [
@@ -213,7 +215,7 @@ export class FolderPanel {
     this.element = h(
       'aside',
       { class: 'folder-panel', 'aria-label': t('folder.panel') },
-      h('div', { class: 'folder-head' }, h('h2', { title: provider.label }, `📁 ${provider.label}`), ...(hooks.actions ?? []), button(t('daily.todayNote'), () => void this.openDaily(new Date()), { text: '📅', className: 'icon' }), button(t('folder.graph'), () => void this.showGraph(), { text: '🕸', className: 'icon', title: t('folder.graphTitle') }), button(t('folder.close'), () => hooks.close(), { text: '✕', className: 'icon' })),
+      h('div', { class: 'folder-head' }, h('h2', { title: provider.label }, `📁 ${provider.label}`), ...(hooks.actions ?? []), button(t('daily.todayNote'), () => void this.openDaily(new Date()), { text: '📅', className: 'icon' }), button(t('folder.graph'), () => void this.showGraph(), { text: '🕸', className: 'icon', title: t('folder.graphTitle') }), ...(hooks.documentsAtlas ? [button(t('atlas.docsOpen'), () => hooks.documentsAtlas!(), { text: '🗺', className: 'icon', title: t('atlas.docsOpenTitle') })] : []), button(t('folder.close'), () => hooks.close(), { text: '✕', className: 'icon' })),
       provider.capabilities.write ? '' : h('p', { class: 'folder-readonly' }, t('folder.readOnlyHint')),
       button(t('plugins.title'), () => void this.manageGraph()),
       this.returnToGraph,
@@ -409,6 +411,7 @@ export class FolderPanel {
       this.returnToGraph.hidden = false;
       return this.hooks.open(pick.open);
     }
+    if (!('create' in pick)) return;
     // FOLDER-005: a note not written yet, created on request, at the root of the folder.
     const name = pick.create.replace(/#.*$/, '').trim();
     if (!name || !window.confirm(t('vault.create', { name }))) return;

@@ -149,6 +149,13 @@ and an embedding model run on the device, in workers.
 | ATLAS-021 | S | 0.2.0 | When exploring notes, the user shall be able to open a submap of a selected cluster, folder, tag or visit path and return to the previous map. |
 | ATLAS-022 | S | 0.2.0 | When asking the folder a question, the user shall review sources and the provider destination before sending and review each proposed note change before applying it to the same saved revision. |
 | ATLAS-023 | S | 0.2.0 | When the user scores the same focus areas on different dates, the system shall keep dated observations of group counts, nearest-focus counts and mean relevance in the folder, and let the user compare them. |
+| ATLAS-024 | M | 0.2.0 | When the user drops or opens several files, or opens a folder, the atlas shall take every document whose text PWO can read — Markdown and text, ODT, DOCX, RTF, HTML, EPUB, the text layer of PDF, the slides of ODP and PPTX, the cells of text of ODS, XLSX and CSV — each read with the reader PWO opens it with, never modified. |
+| ATLAS-025 | M | 0.2.0 | The system shall divide each document into passages: its sections (from each heading to the next, or each slide or sheet), and their paragraphs, each passage keeping its document, its place and its path of headings. |
+| ATLAS-026 | M | 0.2.0 | The views of the atlas (ATLAS-005..ATLAS-007, ATLAS-009) shall show three levels: the documents, the sections and the paragraphs. The user zooms from a document into its sections and paragraphs and back, and opens a passage at its place in its document by a double click or Enter. |
+| ATLAS-027 | S | 0.2.0 | When the user opens the atlas of one document (from its menu), the system shall show its sections and paragraphs placed by meaning and grouped by theme, each group named. It shall also list the passages that repeat each other and those far from the rest of the document. |
+| ATLAS-028 | S | 0.2.0 | For a selected passage, the system shall list the closest passages in meaning in the other documents, the closest first, with their document and their place, and show these bridges between documents in the map. |
+| ATLAS-029 | M | 0.2.0 | Where the model is not downloaded (ATLAS-001, ATLAS-002), the atlas of documents shall show their structure only (documents, sections, their headings and sizes). The analysis shall run on the device, show its progress and be cancellable, and make no network request but the model download. |
+| ATLAS-030 | S | 0.2.0 | The system shall keep the analysis of a document in this browser, keyed by the SHA-256 of its content, so that an unchanged document is not analysed again, and let the user clear it. |
 
 ## 4. Word processing (DOC)
 

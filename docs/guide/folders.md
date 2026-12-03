@@ -490,6 +490,40 @@ axes. PWO retains the last 30 observed UTC dates for each of the eight
 most recently scored sets of focus areas on this device. Recalculating on
 the same date updates that day's observation.
 
+### The atlas of the documents
+
+**🗺 Atlas of the documents**, in the folder panel, shows every document of
+the folder by its meaning — not only its notes — down to its paragraphs.
+Files dropped together become a folder (see above): the atlas shows them
+too. To take only some of them, select them in the explorer and choose
+**Atlas of these documents**.
+
+- **What is read**: Markdown and text, ODT, DOCX, RTF, HTML, EPUB, the text
+  of a PDF (a scanned PDF, without text, is named as such), the slides of
+  ODP and PPTX, and the cells of text of ODS, XLSX and CSV — each read as PWO
+  opens it. The documents are not changed.
+- **Three levels**: **Documents**, **Sections** (from a heading to the next,
+  or a slide, a sheet, a page) and **Paragraphs**. Every point is coloured
+  by its document. **Document** zooms into one document, and back to all of
+  them.
+- **A passage opens at its place**: a double click, or Enter, opens its
+  document and finds its first words.
+- **Bridges**: with the meaning on, the card of a passage in the explorer
+  lists the closest passages of the other documents, and the map draws these
+  bridges.
+
+**🗺 Atlas of this document**, in the file tools of an open document, shows
+its sections and paragraphs grouped by theme. **Repeats and outliers** lists
+the passages that repeat each other and those far from the rest of the
+document.
+
+Without the model, the atlas shows the structure of the documents only. With
+it (see above), the analysis runs on this device, with its progress, and is
+kept in this browser for the folder, by the content of each document: an
+unchanged document is not analysed again. Semantic Atlas groups by meaning
+from ten documents or passages on; fewer are placed by their structure.
+**Forget the analyses of documents** clears them.
+
 ### Templates of the folder
 
 The documents of a `Templates` folder at the root of the folder are offered
