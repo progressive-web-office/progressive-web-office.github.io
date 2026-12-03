@@ -98,6 +98,21 @@ export class DirectoryHandleProvider implements StorageProvider {
     }
   }
 
+  async updateExisting(path: string, transform: (current: Blob) => Promise<Blob>): Promise<void> {
+    const p = normalize(path);
+    const handle = await (await this.dir(dirname(p))).getFileHandle(basename(p));
+    const stream = await handle.createWritable({mode: 'exclusive'} as FileSystemCreateWritableOptions);
+    try {
+      // Older browsers ignore the mode option. Only proceed with a confirmed exclusive writer.
+      if ((stream as FileSystemWritableFileStream & {mode?: string}).mode !== 'exclusive') throw new FsError('Conflict', p);
+      await stream.write(await transform(await handle.getFile()));
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async mkdir(path: string): Promise<void> {
     try {
       await this.dir(path, true);

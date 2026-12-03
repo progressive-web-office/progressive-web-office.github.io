@@ -10,6 +10,25 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- A graph plugin manager with the bundled atlas enabled by default, local
+  package import, data access disclosures and isolated personal views.
+- Interactive note timelines, guided submaps, discovery, index history,
+  adjustable 3D rendering, model and layout controls, focus-area history,
+  and source-reviewed questions and Markdown revisions.
+
+- Return to the saved note graph framing, see group colours in Links, and
+  compare groups with personal focus texts on the map (ATLAS-016, ATLAS-017).
+
+- Guided visits in the notes explorer follow semantic neighbours or links,
+  with excerpts, a visible path and optional timed playback (ATLAS-015).
+
+- The notes atlas lists each group’s notes by centrality with their roles and
+  the distribution of their latest modification years (ATLAS-013, ATLAS-014).
+
+- **Notes atlas** (ATLAS-010..ATLAS-012): a colour legend in space, note
+  excerpts and browsing suggested neighbours in the explorer, and per-folder
+  display choices remembered when the atlas is reopened.
+
 - **Signing in to forges without typing a token** (GIT-019..GIT-022):
   - **Sign in with GitLab** and **Sign in with Codeberg**, in the window of
     the forge (authorisation code with PKCE: no secret, no server), the

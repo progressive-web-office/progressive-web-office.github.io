@@ -54,3 +54,43 @@ describe('ATLAS-001 the meaning of the notes, off by default, by folder', () => 
     expect(meaningOn('fsa:Notes')).toBe(false);
   });
 });
+
+describe('ATLAS-012 atlas display preferences', () => {
+  it('keeps choices separately by folder and rejects invalid stored values', async () => {
+    const { readAtlasPreferences, saveAtlasPreferences } = await import('../src/folder/atlas/preferences');
+    localStorage.clear();
+    const defaults = readAtlasPreferences('one');
+    saveAtlasPreferences('one', { ...defaults, tab: 'explorer', colourBy: 'tag', links: false });
+    expect(readAtlasPreferences('one')).toMatchObject({ tab: 'explorer', colourBy: 'tag', links: false });
+    expect(readAtlasPreferences('two')).toEqual(defaults);
+    localStorage.setItem('pwo.atlas.preferences', '{bad');
+    expect(readAtlasPreferences('one')).toEqual(defaults);
+  });
+});
+
+describe('ATLAS-013 and ATLAS-014 group exploration', () => {
+  it('orders notes by centrality and counts the latest modification years, including undated notes', async () => {
+    const { groupOverview } = await import('../src/folder/atlas/overview');
+    const groups = [{ id: 1, name: 'Ideas', members: ['b', 'a', 'c'] }];
+    const analysis = new Map([
+      ['a', { cluster: 1, centrality: 0.9, role: 'core' as const }],
+      ['b', { cluster: 1, centrality: 0.3, role: 'connector' as const }],
+      ['c', { cluster: 1, centrality: 0.5, role: 'peripheral' as const }],
+    ]);
+    const dates = new Map([['a', Date.UTC(2024, 2, 1)], ['b', Date.UTC(2024, 7, 1)]]);
+    expect(groupOverview(groups, analysis, dates)).toEqual([{ id: 1, name: 'Ideas', members: [
+      { id: 'a', centrality: 0.9, role: 'core' }, { id: 'c', centrality: 0.5, role: 'peripheral' }, { id: 'b', centrality: 0.3, role: 'connector' },
+    ], years: [[2024, 2]], undated: 1 }]);
+  });
+});
+
+describe('ATLAS-017 focus matrix', () => {
+  it('averages signed scores and leaves unscored cells empty', async () => {
+    const { matrixCell } = await import('../src/folder/atlas/focus');
+    const scores = new Map([['a', { scores: [0.6] }], ['b', { scores: [-0.2] }]]);
+    const cell = matrixCell(['a', 'b', 'missing'], scores, 0);
+    expect(cell.count).toBe(2);
+    expect(cell.mean).toBeCloseTo(0.2);
+    expect(matrixCell(['missing'], scores, 0)).toEqual({ count: 0, mean: null });
+  });
+});

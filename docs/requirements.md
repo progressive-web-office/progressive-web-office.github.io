@@ -135,6 +135,20 @@ and an embedding model run on the device, in workers.
 | ATLAS-007 | C | 0.2.0 | Where the device supports WebGL 2, the folder panel shall offer a *space*: the notes in three dimensions, turned with the pointer and flown through with the keyboard; without WebGL 2 it shall say so and offer the explorer. |
 | ATLAS-008 | C | 0.2.0 | On request, the system shall compare how the notes are organised (folders, links, tags) with how they group by meaning, and list the notes that seem misplaced. |
 | ATLAS-009 | M | 0.2.0 | Every view shall offer its notes and links as an accessible list with keyboard navigation, follow the theme and the reduced-motion setting, show its texts in the language of the interface, and make no network request but the model download of ATLAS-001. |
+| ATLAS-010 | S | 0.2.0 | When the space colours notes by group, the system shall show a legend naming each colour and the number of notes it represents. |
+| ATLAS-011 | S | 0.2.0 | When the user selects a note in the explorer, the system shall show an excerpt and let the user browse its suggested neighbours without opening a document. |
+| ATLAS-012 | S | 0.2.0 | When the user changes the atlas view or explorer display options, the system shall remember these choices in the browser for the folder and restore them when the atlas is reopened. |
+| ATLAS-013 | S | 0.2.0 | When the user explores a folder's groups, the system shall list the notes of each group in centrality order with their centrality and calculated role, and open a selected note on request. |
+| ATLAS-014 | S | 0.2.0 | When the user explores a folder's groups, the system shall show their distribution by the notes' last modification year and count undated notes, identifying this as a snapshot rather than a history. |
+| ATLAS-015 | S | 0.2.0 | When the user starts a guided visit in the explorer, the system shall centre each stop, show its excerpt and path, follow unvisited semantic neighbours or explicit links in link mode, and support previous, next, timed play, pause and stop. |
+| ATLAS-016 | S | 0.2.0 | When the graph is reopened in the same folder, each graphical view shall restore its camera and selection, and Links shall show named group colours when meaning is enabled. |
+| ATLAS-017 | S | 0.2.0 | When the user enters focus texts, the system shall colour the note map by relevance or nearest focus, compare groups with each focus by mean similarity and show the number of scored notes. |
+| ATLAS-018 | M | 0.2.0 | The system shall offer the bundled notes atlas as a graph plugin enabled by default, remember plugin activation on this device and keep the manager available when it is disabled. |
+| ATLAS-019 | M | 0.2.0 | When the user imports a personal graph plugin, the system shall validate its package, show its declared author, data access and risks before activation, run it in an isolated view only on request, and let the user remove it. |
+| ATLAS-020 | S | 0.2.0 | When the atlas is open, the user shall be able to drill into groups by UTC period, discover older or similar notes and semantic bridges, view folder and indexing statistics, and choose projection and force layouts. |
+| ATLAS-021 | S | 0.2.0 | When exploring notes, the user shall be able to open a submap of a selected cluster, folder, tag or visit path and return to the previous map. |
+| ATLAS-022 | S | 0.2.0 | When asking the folder a question, the user shall review sources and the provider destination before sending and review each proposed note change before applying it to the same saved revision. |
+| ATLAS-023 | S | 0.2.0 | When the user scores the same focus areas on different dates, the system shall keep dated observations of group counts, nearest-focus counts and mean relevance in the folder, and let the user compare them. |
 
 ## 4. Word processing (DOC)
 
