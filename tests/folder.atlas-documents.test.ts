@@ -113,6 +113,9 @@ describe('ATLAS-025, ATLAS-026 passages: documents, sections and paragraphs', ()
     expect(r.docs[0]!.document.id).toBe(r.docs[1]!.document.id);
     expect(r.unreadable).toEqual(['b.bin', 'gone.md']);
     expect(progress).toEqual([0, 1, 2, 3, 4]);
+    // A document larger than PWO opens is named as such; up to that size, a large document is read.
+    const sized = await readDocuments([{ path: 'big.md', bytes: async () => enc(MD) }], () => undefined, undefined, 10);
+    expect(sized).toMatchObject({ docs: [], tooLarge: ['big.md'], unreadable: [] });
   });
 });
 

@@ -1439,6 +1439,7 @@ export const fr: Record<MessageKey, string> = {
   'atlas.docsReading': 'Lecture des documents : {done} sur {total}…',
   'atlas.docsScanned': 'Numérisés, sans texte : {names}',
   'atlas.docsTitle': 'Atlas des documents',
+  'atlas.docsTooLarge': 'Plus de {mb} Mo, non lus : {names}',
   'atlas.docsUnreadable': 'Non lus : {names}',
   'atlas.docTitle': 'Atlas de {name}',
   'atlas.document': 'Document',

@@ -258,6 +258,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- The atlas of documents read only documents up to 50 MB: it now reads them
+  up to the size PWO opens (200 MB), and names those larger, rather than
+  saying there is no document to read (ATLAS-024).
 - **Connecting cards on a canvas** (CANVAS-003): a handle of a card starts a
   connection even where the label or the line of an edge lies over it, as
   happens when the canvas is zoomed out to fit a small window.

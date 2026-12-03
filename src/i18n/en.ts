@@ -1437,6 +1437,7 @@ export const en = {
   'atlas.docsReading': 'Reading the documents: {done} of {total}…',
   'atlas.docsScanned': 'Scanned, without text: {names}',
   'atlas.docsTitle': 'Atlas of the documents',
+  'atlas.docsTooLarge': 'Larger than {mb} MB, not read: {names}',
   'atlas.docsUnreadable': 'Not read: {names}',
   'atlas.docTitle': 'Atlas of {name}',
   'atlas.document': 'Document',
