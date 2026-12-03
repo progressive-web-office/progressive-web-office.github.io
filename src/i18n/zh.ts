@@ -1439,6 +1439,7 @@ export const zh: Record<MessageKey, string> = {
   'atlas.docsReading': '正在读取文档：{done}/{total}…',
   'atlas.docsScanned': '扫描件，无文本：{names}',
   'atlas.docsTitle': '文档图谱',
+  'atlas.docsTooLarge': '超过 {mb} MB，未读取：{names}',
   'atlas.docsUnreadable': '未读取：{names}',
   'atlas.docTitle': '{name} 的图谱',
   'atlas.document': '文档',

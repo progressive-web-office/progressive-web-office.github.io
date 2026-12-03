@@ -8,6 +8,7 @@
  */
 import { busyText, button, h } from '../../app/dom';
 import { t, type MessageKey } from '../../i18n';
+import { MAX_FILE_SIZE } from '../../core/format';
 import { readDocumentText } from './documents';
 import { documentPassages, passageNote, passageQuery, passagesOf, sha256Hex, LEVELS, type DocumentPassages, type Level, type Passage } from './passages';
 import type { FolderAtlas } from './service';
@@ -31,8 +32,7 @@ export const isDocumentName = (path: string): boolean => /\.(md|markdown|mdz|txt
 
 /** ATLAS-024: the key of the meaning setting and of the preferences, shared by every collection of documents. */
 export const DOCUMENTS_KEY = 'pwo-documents';
-/** Largest document read (bytes), and most documents in one atlas. */
-const MAX_BYTES = 50 * 1024 * 1024;
+/** Most documents in one atlas. The largest document read is the largest file PWO opens (MAX_FILE_SIZE). */
 export const MAX_DOCUMENTS = 300;
 /** ATLAS-028: a bridge is closer than this share (%) of random pairs of passages. */
 const BRIDGE_CENTILE = 95;
@@ -52,19 +52,21 @@ interface Read {
   docs: DocumentPassages[];
   unreadable: string[];
   scanned: string[];
+  /** Larger than PWO opens. */
+  tooLarge: string[];
 }
 
 /** ATLAS-024, ATLAS-025: the documents read and divided, with progress, cancellable. */
-export async function readDocuments(files: readonly DocumentFile[], onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<Read> {
-  const out: Read = { docs: [], unreadable: [], scanned: [] };
+export async function readDocuments(files: readonly DocumentFile[], onProgress: (done: number, total: number) => void, signal?: AbortSignal, maxBytes = MAX_FILE_SIZE): Promise<Read> {
+  const out: Read = { docs: [], unreadable: [], scanned: [], tooLarge: [] };
   let done = 0;
   for (const f of files.slice(0, MAX_DOCUMENTS)) {
     signal?.throwIfAborted();
     onProgress(done++, files.length);
     try {
       const bytes = await f.bytes();
-      if (bytes.length > MAX_BYTES) {
-        out.unreadable.push(f.path);
+      if (bytes.length > maxBytes) {
+        out.tooLarge.push(f.path);
         continue;
       }
       const text = await readDocumentText(f.path, bytes);
@@ -249,6 +251,7 @@ async function bridges(atlas: FolderAtlas, items: readonly Passage[]): Promise<{
 function notices(read: Read): string[] {
   return [
     ...(read.scanned.length ? [t('atlas.docsScanned', { names: read.scanned.join(', ') })] : []),
+    ...(read.tooLarge.length ? [t('atlas.docsTooLarge', { names: read.tooLarge.join(', '), mb: MAX_FILE_SIZE / 1024 / 1024 })] : []),
     ...(read.unreadable.length ? [t('atlas.docsUnreadable', { names: read.unreadable.join(', ') })] : []),
   ];
 }

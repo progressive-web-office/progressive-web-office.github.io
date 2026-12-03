@@ -150,3 +150,31 @@ test('the atlas of an open PDF, from its file tools: its pages and paragraphs (A
   await page.getByRole('dialog', { name: 'Atlas of coast' }).getByRole('button', { name: 'Close' }).click();
   expect(errors).toEqual([]);
 });
+
+/** With a real PDF in ATLAS_REAL_PDF (kept out of the repository; large ones too, up to what PWO opens): its atlas, from its file tools. */
+test('the atlas of a real PDF opened in the app (ATLAS-024, ATLAS-027)', async ({ page }) => {
+  const file = process.env.ATLAS_REAL_PDF;
+  test.skip(!file, 'needs a PDF in ATLAS_REAL_PDF');
+  test.setTimeout(600_000);
+  const errors = await openApp(page);
+  let alert = '';
+  page.on('dialog', (d) => {
+    alert = d.message();
+    void d.accept();
+  });
+  const name = file!.split('/').pop()!;
+  // By its path: Playwright passes no more than 50 MB in memory.
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.header-actions').getByRole('button', { name: 'Open', exact: true }).click();
+  await (await chooser).setFiles(file!);
+  await expect(page.locator('.pdf-page').first()).toBeVisible({ timeout: 120_000 });
+  await page.locator('.header-actions').getByRole('button', { name: 'Atlas of this document' }).click();
+  const dialog = page.getByRole('dialog', { name: `Atlas of ${name.replace(/\.pdf$/i, '')}` });
+  await expect(dialog).toBeVisible({ timeout: 300_000 });
+  expect(alert).toBe('');
+  await dialog.getByRole('tab', { name: 'Links' }).click();
+  await expect.poll(async () => dialog.getByRole('table', { name: 'Links between the notes' }).getByRole('rowheader').count(), { timeout: 120_000 }).toBeGreaterThan(10);
+  await dialog.getByLabel('Level').selectOption('sections');
+  await expect(page.getByRole('dialog', { name: /^Atlas of / }).getByRole('table', { name: 'Links between the notes' }).getByRole('rowheader').first()).toHaveText('Page 1', { timeout: 120_000 });
+  expect(errors).toEqual([]);
+});
