@@ -25,6 +25,7 @@ import { pickFile, readFileBytes, replaceExtension, saveFile } from '../storage/
 import { forgetPlace, forgetPlaces, loadPlaces } from '../storage/places';
 import { toolGroup } from './tool-groups';
 import { captureDrop, droppedFolder, isFolderDrop } from '../fs/drop';
+import { atlasEnabled } from '../folder/plugins/registry';
 import { renamedKeepingExtension, splitExtension } from '../core/filename';
 import type { AssistantPanel } from '../ai/panel';
 import type { GitAccount } from '../git/accounts';
@@ -1921,6 +1922,8 @@ export class App {
     const reidentify = button(t('pseudo.reid.menu'), () => void this.reidentify(), { title: t('pseudo.reid.menuTitle'), text: '🔓', className: 'icon' });
     reidentify.dataset.keywords = t('pseudo.keywords');
     fileTools.push(pseudo, reidentify);
+    // ATLAS-027: the open document by the meaning of its passages.
+    if (doc?.view.save && atlasEnabled()) fileTools.push(button(t('atlas.docOpen'), () => void this.documentAtlas(), { title: t('atlas.docOpenTitle'), text: '🗺', className: 'icon' }));
     if (doc?.view.save) {
       actions.append(button(t('file.save'), () => void this.save(), { className: 'keep', title: doc.source ? t('git.commitTitle') : doc.grist ? t('grist.saveTitle') : doc.dav ? t('dav.saveBackTitle', { path: doc.dav.path }) : t('file.saveTitle', { format: doc.format.toUpperCase() }) }));
       // FILE-025: the versions kept in this browser.
@@ -2344,8 +2347,14 @@ export class App {
       confirm: async (message) => window.confirm(message),
       // ATLAS-004: a link is added to the file of a note only when it has no unsaved changes.
       unsaved: (path) => this.current?.folderPath === path && this.dirty,
+      // ATLAS-024: dropped files become a folder (FILE-027): its documents in an atlas.
+      ...(atlasEnabled() ? { documentsAtlas: () => void this.documentsAtlas() } : {}),
       // PSEUDO-044: the folder itself, some of its folders or files, pseudonymised from the explorer.
-      entryActions: (entries) => [[t('pseudo.menuEntries'), () => void this.pseudonymise(entries)]],
+      entryActions: (entries) => [
+        [t('pseudo.menuEntries'), () => void this.pseudonymise(entries)],
+        // ATLAS-024: the documents of a selection of the folder in an atlas.
+        ...(atlasEnabled() ? [[t('atlas.docsOfEntries'), () => void this.documentsAtlas(entries)] as [string, () => void]] : []),
+      ],
       // FILE-021: an archive is written back as a whole, by download.
       ...(folder instanceof ArchiveProvider ? { actions: [button(t('zip.download'), () => void this.downloadArchive(folder), { text: '⬇', className: 'icon' })] } : {}),
       // FOLDER-022: branches and pull requests of a repository opened as a folder.
@@ -2941,6 +2950,44 @@ export class App {
         return listed;
       },
     };
+  }
+
+  /**
+   * ATLAS-024..ATLAS-030: the documents of the open folder (dropped files
+   * become one, FILE-027), or of entries of it, in an atlas; a passage opens
+   * at its place.
+   */
+  private async documentsAtlas(entries?: import('../fs').Entry[]): Promise<void> {
+    const folder = this.folder;
+    if (!folder) return;
+    const provider = folder.provider;
+    const [{ readBytes, walk }, { isDocumentName, openDocumentsAtlas }] = await Promise.all([import('../fs'), import('../folder/atlas/documents-window')]);
+    const paths: string[] = [];
+    await this.withBusy(async () => {
+      for (const e of entries?.length ? entries : [undefined]) {
+        if (e?.kind === 'file') paths.push(e.path);
+        else for await (const f of walk(provider, e?.path ?? '', { maxEntries: 5000 })) paths.push(f.path);
+      }
+    });
+    const files = [...new Set(paths)].filter(isDocumentName).sort((a, b) => a.localeCompare(b)).map((path) => ({ path, bytes: () => readBytes(provider, path) }));
+    if (!files.length) return this.showError(t('atlas.docsNone'));
+    await openDocumentsAtlas(this.root, files, { key: provider.id, open: (path, query) => void this.openFromFolder(path, query) });
+  }
+
+  /** ATLAS-027: the open document, as it is now, by the meaning of its passages. */
+  private async documentAtlas(): Promise<void> {
+    const doc = this.current;
+    if (!doc?.view.save) return;
+    const bytes = await doc.view.save(doc.format);
+    const name = /\.[^./]+$/.test(doc.name) ? doc.name : `${doc.name}.${doc.format}`;
+    const { openDocumentsAtlas } = await import('../folder/atlas/documents-window');
+    await openDocumentsAtlas(this.root, [{ path: name, bytes: async () => bytes }], {
+      key: 'document',
+      single: true,
+      open: (_path, query) => {
+        if (query && this.current === doc) doc.view.find?.(query);
+      },
+    });
   }
 
   /** PSEUDO-028: the file as stored; when the document has changes or no stored file, the user says which one. */
