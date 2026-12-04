@@ -318,6 +318,16 @@ export class SlideEditor implements EditorView {
     }
   }
 
+  /** ATLAS-033: the slide of the passage. */
+  reveal(target: import('../folder/atlas/documents-window').PassageTarget): void {
+    if (target.place?.kind === 'slide') this.goTo(target.place.index);
+  }
+
+  /** ATLAS-034, ATLAS-035: the slide shown. */
+  passageAt(): import('../folder/atlas/documents-window').PassageTarget | undefined {
+    return { text: '', place: { kind: 'slide', index: this.current } };
+  }
+
   private goTo(i: number): void {
     this.finishEditing();
     this.current = Math.max(0, Math.min(this.pres.slides.length - 1, i));

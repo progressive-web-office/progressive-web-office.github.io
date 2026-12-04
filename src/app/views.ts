@@ -46,6 +46,10 @@ export interface EditorView {
   setReadOnly?(readOnly: boolean): void;
   /** Show the first match of a search (FOLDER-002). */
   find?(query: string): void;
+  /** ATLAS-033: show a passage of the document (its first words, its place), highlighted until the user acts. */
+  reveal?(target: import('../folder/atlas/documents-window').PassageTarget): void;
+  /** ATLAS-034, ATLAS-035: what is at the cursor: the text of its paragraph (or its page, slide, row), and the selected text. */
+  passageAt?(): import('../folder/atlas/documents-window').PassageTarget | undefined;
   /** Commands of the view for the command palette, shown or not on screen (UI-018). */
   commands?(): import('./palette').PaletteCommand[];
   /** The document with its sub-documents as `include` blocks, to assemble (DOC-028). */

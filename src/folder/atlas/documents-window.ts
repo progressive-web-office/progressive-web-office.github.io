@@ -11,20 +11,12 @@ import { t, type MessageKey } from '../../i18n';
 import { MAX_FILE_SIZE } from '../../core/format';
 import { readDocumentText } from './documents';
 import { documentPassages, passageNote, passageQuery, passagesOf, sha256Hex, LEVELS, type DocumentPassages, type Level, type Passage } from './passages';
+import type { Place } from './documents';
 import type { FolderAtlas } from './service';
 
 export interface DocumentFile {
   path: string;
   bytes(): Promise<Uint8Array>;
-}
-
-export interface DocumentsAtlasOptions {
-  /** ATLAS-030: the folder (or the document) the analyses are kept for. */
-  key: string;
-  /** Open a document, at a passage when `query` (its first words) is given. */
-  open(path: string, query?: string): void;
-  /** ATLAS-027: the atlas of one document, at its paragraphs. */
-  single?: boolean;
 }
 
 /** ATLAS-024: the files whose text the atlas reads, by their name. */
@@ -125,36 +117,65 @@ export async function documentReport(atlas: FolderAtlas, items: readonly Passage
   return { repeats, far };
 }
 
-/** ATLAS-024..ATLAS-030: the atlas of documents, until the user closes it or opens a passage. */
-export async function openDocumentsAtlas(host: HTMLElement, files: readonly DocumentFile[], opts: DocumentsAtlasOptions): Promise<void> {
-  const read = await readWithProgress(host, files);
-  if (!read) return;
-  const [{ FolderAtlas }, { atlasWindow }] = await Promise.all([import('./service'), import('./window')]);
-  if (!read.docs.length) {
-    window.alert([t('atlas.docsNone'), ...notices(read)].join('\n'));
-    return;
+/** ATLAS-033, ATLAS-034: a passage to show in its document, or what is at the cursor of a document. */
+export interface PassageTarget {
+  /** Its first words (to show it), or the text of the paragraph at the cursor. */
+  text: string;
+  place?: Place;
+  /** The text the user selected. */
+  selection?: string;
+}
+
+const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
+const samePlace = (a: Place, b: Place): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** ATLAS-033: where to show a passage in its document: its first words, and its place. */
+export function passageTarget(p: Passage): PassageTarget {
+  return { text: passageQuery(p) ?? '', place: p.place };
+}
+
+/**
+ * ATLAS-024..ATLAS-035: documents read once, their passages, and their atlases
+ * by level (and by document zoomed into), shared by the atlas window and the
+ * panel of close passages.
+ */
+export class DocumentsCollection {
+  readonly byId = new Map<string, Passage>();
+  private readonly atlases = new Map<string, FolderAtlas>();
+
+  private constructor(readonly read: Read, readonly key: string, private readonly make: typeof FolderAtlas) {
+    for (const d of read.docs) for (const p of [d.document, ...d.sections, ...d.paragraphs]) this.byId.set(p.id, p);
   }
-  let level: Level = opts.single ? 'paragraphs' : 'documents';
-  /** The document zoomed into (its SHA-256), or every document. */
-  let focus: string | undefined = opts.single ? read.docs[0]!.document.sha : undefined;
-  const atlases = new Map<string, FolderAtlas>();
-  const byId = new Map<string, Passage>();
-  for (const d of read.docs) for (const p of [d.document, ...d.sections, ...d.paragraphs]) byId.set(p.id, p);
-  const label = (id: string): string => {
-    const p = byId.get(id);
-    return !p ? id : p.kind === 'document' || focus ? p.title : `${p.title} — ${p.document}`;
-  };
+
+  /** The documents read, with progress in a small window; null when cancelled. */
+  static async open(host: HTMLElement, files: readonly DocumentFile[], key: string): Promise<DocumentsCollection | null> {
+    const read = await readWithProgress(host, files);
+    if (!read) return null;
+    const { FolderAtlas } = await import('./service');
+    return new DocumentsCollection(read, key, FolderAtlas);
+  }
+
+  /** The same, read without a window (tests, the panel). */
+  static async from(files: readonly DocumentFile[], key: string): Promise<DocumentsCollection> {
+    const [read, { FolderAtlas }] = await Promise.all([readDocuments(files, () => undefined), import('./service')]);
+    return new DocumentsCollection(read, key, FolderAtlas);
+  }
+
+  get docs(): DocumentPassages[] {
+    return this.read.docs;
+  }
+
   /** The atlas of a level, of every document or of the one zoomed into, made once. */
-  const atlasFor = (level: Level, focus: string | undefined): FolderAtlas => {
+  atlasFor(level: Level, focus?: string): FolderAtlas {
     const key = `${level}|${focus ?? ''}`;
-    let atlas = atlases.get(key);
+    let atlas = this.atlases.get(key);
     if (!atlas) {
-      const items = passagesOf(focus ? read.docs.filter((d) => d.document.sha === focus) : read.docs, level);
+      const items = passagesOf(focus ? this.docs.filter((d) => d.document.sha === focus) : this.docs, level);
       let self: FolderAtlas | undefined;
-      atlas = new FolderAtlas({
+      atlas = new this.make({
         key: DOCUMENTS_KEY,
         // ATLAS-030: an index for each folder and level (and document zoomed into); the passages of an unchanged document keep their vectors.
-        indexKey: indexKey(opts.key, level, focus),
+        indexKey: indexKey(this.key, level, focus),
         items: async () => items.map(passageNote),
         entries: async () => [],
         text: async () => '',
@@ -163,41 +184,135 @@ export async function openDocumentsAtlas(host: HTMLElement, files: readonly Docu
         unresolved: async () => new Map(),
       });
       self = atlas;
-      atlases.set(key, atlas);
+      this.atlases.set(key, atlas);
     }
     return atlas;
+  }
+
+  /** ATLAS-034: the paragraph of a document at what its view says is at the cursor (its text, or its place). */
+  passageAt(path: string | undefined, at: PassageTarget): Passage | undefined {
+    const doc = (path ? this.docs.find((d) => d.document.path === path) : undefined) ?? (this.docs.length === 1 ? this.docs[0] : undefined);
+    if (!doc) return undefined;
+    const text = norm(at.text);
+    if (text.length >= 3) {
+      const exact = doc.paragraphs.find((p) => norm(p.text) === text);
+      if (exact) return exact;
+      const near = doc.paragraphs.find((p) => {
+        const n = norm(p.text);
+        return (n.length >= 12 && text.includes(n)) || (text.length >= 12 && n.includes(text));
+      });
+      if (near) return near;
+    }
+    if (at.place) return doc.paragraphs.find((p) => samePlace(p.place, at.place!)) ?? doc.sections.find((p) => samePlace(p.place, at.place!));
+    return undefined;
+  }
+
+  /** ATLAS-028, ATLAS-035: the closest passages to `id` in the other documents, the closest first. */
+  async bridgesOf(id: string, k = 6): Promise<Passage[]> {
+    const p = this.byId.get(id);
+    if (!p || p.kind === 'document') return [];
+    const level: Level = p.kind === 'section' ? 'sections' : 'paragraphs';
+    const hits = await this.atlasFor(level).neighbours(id, k * 4);
+    return hits.filter((hit) => (hit.centile ?? 0) >= BRIDGE_CENTILE && this.byId.get(hit.id)?.sha !== p.sha).slice(0, k).map((hit) => this.byId.get(hit.id)!).filter(Boolean);
+  }
+
+  /** ATLAS-034: the paragraphs closest to a text, the closest first; empty without the model. */
+  async closestTo(text: string, k = 5): Promise<Passage[]> {
+    const hits = await this.atlasFor('paragraphs').scoreText(text).catch(() => []);
+    return hits.slice(0, k).map((hit) => this.byId.get(hit.id)!).filter(Boolean);
+  }
+
+  /** ATLAS-030: the analyses of these documents forgotten. */
+  async clear(): Promise<void> {
+    const keys = new Set([...LEVELS.map((l) => indexKey(this.key, l)), ...this.docs.flatMap((d) => LEVELS.map((l) => indexKey(this.key, l, d.document.sha)))]);
+    for (const k of keys) await new this.make({ key: DOCUMENTS_KEY, indexKey: k, entries: async () => [], text: async () => '', links: async () => [], unresolved: async () => new Map() }).clear().catch(() => undefined);
+    this.dispose();
+  }
+
+  dispose(): void {
+    for (const a of this.atlases.values()) a.dispose();
+    this.atlases.clear();
+  }
+}
+
+export interface DocumentsAtlasOptions {
+  /** ATLAS-030: the folder (or the document) the analyses are kept for. */
+  key: string;
+  /** ATLAS-033: open a document, at a passage when given. */
+  open(path: string, target?: PassageTarget): void;
+  /** ATLAS-027: the atlas of one document, at its paragraphs. */
+  single?: boolean;
+  /** ATLAS-034: open centred on what is at the cursor of this document. */
+  select?: { path?: string; at: PassageTarget };
+}
+
+/** ATLAS-024..ATLAS-035: the atlas of documents, until the user closes it or opens a passage. */
+export async function openDocumentsAtlas(host: HTMLElement, source: readonly DocumentFile[] | DocumentsCollection, opts: DocumentsAtlasOptions): Promise<void> {
+  const owned = !(source instanceof DocumentsCollection);
+  const collection = source instanceof DocumentsCollection ? source : await DocumentsCollection.open(host, source, opts.key);
+  if (!collection) return;
+  const { atlasWindow } = await import('./window');
+  const read = collection.read;
+  if (!read.docs.length) {
+    window.alert([t('atlas.docsNone'), ...notices(read)].join('\n'));
+    return;
+  }
+  let level: Level = opts.single ? 'paragraphs' : 'documents';
+  /** The document zoomed into (its SHA-256), or every document. */
+  let focus: string | undefined = opts.single ? read.docs[0]!.document.sha : undefined;
+  // ATLAS-034: the paragraph at the cursor, centred; or the paragraphs closest to the selected text.
+  let select: string | undefined;
+  let closest: Passage[] = [];
+  if (opts.select) {
+    level = 'paragraphs';
+    const at = collection.passageAt(opts.select.path, opts.select.at);
+    if (opts.select.at.selection && norm(opts.select.at.selection).length > 2) closest = await collection.closestTo(opts.select.at.selection);
+    select = closest[0]?.id ?? at?.id;
+  }
+  const byId = collection.byId;
+  const label = (id: string): string => {
+    const p = byId.get(id);
+    return !p ? id : p.kind === 'document' || focus ? p.title : `${p.title} — ${p.document}`;
   };
+  const open = (p: Passage): void => opts.open(p.path, p.kind === 'document' ? undefined : passageTarget(p));
   try {
     for (;;) {
       const docs = focus ? read.docs.filter((d) => d.document.sha === focus) : read.docs;
       const items = passagesOf(docs, level);
-      const current = atlasFor(level, focus);
+      const current = collection.atlasFor(level, focus);
       // Neighbours are found among the passages of every document: in the few passages of one, similarities mean little.
-      const whole = focus && read.docs.length > 1 ? atlasFor(level, undefined) : current;
+      const whole = focus && read.docs.length > 1 ? collection.atlasFor(level) : current;
       let pickOther: (p: { other: string }) => void = () => undefined;
+      const shownSelect = select && items.some((p) => p.id === select) ? select : undefined;
+      select = undefined;
       const pick = await atlasWindow(host, current, {
         title: focus ? t('atlas.docTitle', { name: docs[0]!.document.title }) : t('atlas.docsTitle'),
         hint: t('atlas.docsHint'),
         label,
         tabs: ['map', 'explorer', 'space', 'relations', 'structure'],
+        ...(shownSelect ? { select: shownSelect } : {}),
         relations: { nodes: items.map((p) => ({ id: p.id, label: label(p.id) })), edges: [] },
         linkCount: () => 0,
         controls: (finish) => {
           pickOther = finish;
-          return controls(read, level, focus, whole, items, finish, (p) => opts.open(p.path, passageQuery(p)));
+          const box = controls(read, level, focus, whole, items, finish, open);
+          if (closest.length) {
+            box.prepend(h('div', { class: 'atlas-closest' }, h('h3', {}, t('atlas.closestToSelection')), h('ul', { role: 'list' }, ...closest.map((p) => h('li', {}, button(label(p.id), () => open(p), { className: 'link' }))))));
+            closest = [];
+          }
+          return box;
         },
-        card: async (id, select) => {
+        card: async (id, selectInView) => {
           const p = byId.get(id);
           if (!p) return null;
-          const near = p.kind === 'document' ? [] : (await whole.neighbours(id, 24)).filter((hit) => byId.get(hit.id)?.sha !== p.sha && (hit.centile ?? 0) >= BRIDGE_CENTILE).slice(0, 6);
+          const near = p.kind === 'document' ? [] : await collection.bridgesOf(id);
           return h('div', { class: 'atlas-doc-card' },
             h('p', { class: 'hint' }, [p.document, ...p.headings].join(' › ')),
-            ...(p.kind === 'document' ? [button(t('atlas.zoomIn'), () => pickOther({ other: `doc:${p.sha}` }))] : []),
+            ...(p.kind === 'document' ? [button(t('atlas.zoomIn'), () => pickOther({ other: `doc:${p.sha}` }))] : [button(t('atlas.openAtPassage'), () => { open(p); pickOther({ other: 'close:' }); })]),
             ...(near.length
-              ? [h('h4', {}, t('atlas.bridges')), h('ul', { role: 'list' }, ...near.map((hit) => {
-                  const q = byId.get(hit.id)!;
+              ? [h('h4', {}, t('atlas.bridges')), h('ul', { role: 'list' }, ...near.map((q) => {
                   const shown = items.some((x) => x.id === q.id);
-                  return h('li', {}, button(`${q.title} — ${q.document}`, () => (shown ? select(q.id) : opts.open(q.path, passageQuery(q))), { className: 'link' }));
+                  return h('li', {}, button(`${q.title} — ${q.document}`, () => (shown ? selectInView(q.id) : open(q)), { className: 'link' }));
                 }))]
               : []));
         },
@@ -205,24 +320,20 @@ export async function openDocumentsAtlas(host: HTMLElement, files: readonly Docu
       if (!pick) return;
       if ('open' in pick) {
         const p = byId.get(pick.open);
-        if (p) opts.open(p.path, passageQuery(p));
+        if (p) open(p);
         return;
       }
       if (!('other' in pick)) return;
       const [kind, value] = [pick.other.slice(0, pick.other.indexOf(':')), pick.other.slice(pick.other.indexOf(':') + 1)];
+      if (kind === 'close') return;
       if (kind === 'level' && (LEVELS as readonly string[]).includes(value)) level = value as Level;
       else if (kind === 'doc') {
         focus = value || undefined;
         if (focus && level === 'documents') level = 'sections';
-      } else if (kind === 'clear') {
-        const keys = new Set([...LEVELS.map((l) => indexKey(opts.key, l)), ...read.docs.flatMap((d) => LEVELS.map((l) => indexKey(opts.key, l, d.document.sha)))]);
-        for (const k of keys) await new FolderAtlas({ key: DOCUMENTS_KEY, indexKey: k, entries: async () => [], text: async () => '', links: async () => [], unresolved: async () => new Map() }).clear().catch(() => undefined);
-        for (const a of atlases.values()) a.dispose();
-        atlases.clear();
-      }
+      } else if (kind === 'clear') await collection.clear();
     }
   } finally {
-    for (const a of atlases.values()) a.dispose();
+    if (owned) collection.dispose();
   }
 }
 

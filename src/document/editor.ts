@@ -69,6 +69,7 @@ import { completionPlugin } from './pm/complete';
 import { noteTagsPlugin, refreshNoteTags } from './pm/note-tags';
 import { calloutPlugin } from './pm/callouts';
 import { notesPlugin, showBlock } from './pm/notes';
+import { markRevealed, revealPlugin } from './pm/reveal';
 import { loadToolbarMode, toolGroup } from '../app/tool-groups';
 import { insertSnippet, snippetStopsPlugin } from './pm/snippet-stops';
 import { builtinSnippets, expandSnippet, loadSnippets, mergeSnippets, type Snippet } from './snippets';
@@ -391,6 +392,8 @@ export class DocumentEditor implements EditorView {
             notesPlugin(() => this.embedContext()),
             // DOC-042: lines with horizontal springs.
             springsPlugin(),
+            // ATLAS-033: a passage shown from the atlas, highlighted until the user acts.
+            revealPlugin(),
             ...basePlugins({ footnote: () => void this.editNote(), find: (replace) => this.findBar.open(replace), link: () => this.insertLink(), math: () => void this.editMath(), diagram: () => void this.editDiagram() }),
           ],
         }),
@@ -2409,6 +2412,42 @@ export class DocumentEditor implements EditorView {
       pdfPage: async (bytes, page) => (await import('../pdf/page-picture')).pdfPagePicture(bytes, page),
       keep,
     };
+  }
+
+  /** ATLAS-033: the paragraph starting with the passage's first words, selected (highlighted until the user acts) and in view. */
+  reveal(target: import('../folder/atlas/documents-window').PassageTarget): void {
+    const norm = (x: string): string => x.replace(/\s+/g, ' ').trim().toLowerCase();
+    const want = norm(target.text);
+    if (!want) return;
+    // A row of a table was read as its cells joined by " · ": its first cell finds it.
+    const keys = [...new Set([want.slice(0, 60), norm(want.split(' · ')[0] ?? '').slice(0, 60)])].filter((k) => k.length >= 3);
+    let found = -1;
+    let size = 0;
+    for (const key of keys) {
+      this.view.state.doc.descendants((node, pos) => {
+        if (found >= 0) return false;
+        if (node.isTextblock && norm(node.textContent).startsWith(key)) {
+          found = pos;
+          size = node.nodeSize;
+          return false;
+        }
+        return true;
+      });
+      if (found >= 0) break;
+    }
+    if (found < 0) return this.find(target.text.slice(0, 60));
+    this.view.dispatch(markRevealed(this.view.state.tr.setSelection(TextSelection.create(this.view.state.doc, found + 1, found + size - 1)), found, found + size).scrollIntoView());
+    const dom = this.view.nodeDOM(found);
+    if (dom instanceof HTMLElement) dom.scrollIntoView({ block: 'center' });
+    this.view.focus();
+  }
+
+  /** ATLAS-034, ATLAS-035: the paragraph at the cursor, and the selected text. */
+  passageAt(): import('../folder/atlas/documents-window').PassageTarget | undefined {
+    const { selection, doc } = this.view.state;
+    const text = selection.$from.parent.textContent;
+    const selected = selection.empty ? '' : doc.textBetween(selection.from, selection.to, ' ');
+    return text || selected ? { text, ...(selected.trim() ? { selection: selected } : {}) } : undefined;
   }
 
   find(query: string): void {

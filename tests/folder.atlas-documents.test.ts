@@ -135,3 +135,26 @@ describe('ATLAS-027 the passages of a document that repeat each other, and those
     expect(r.far.map((x) => x.id)).toEqual([c!.id]);
   });
 });
+
+describe('ATLAS-033, ATLAS-034 a passage and the place of a document', () => {
+  it('finds the paragraph at the cursor by its text, a part of it, or the place shown; and where to show a passage', async () => {
+    const { DocumentsCollection, passageTarget } = await import('../src/folder/atlas/documents-window');
+    const c = await DocumentsCollection.from([
+      { path: 'notes/coast.md', bytes: async () => enc(MD) },
+      { path: 'talk.md', bytes: async () => enc('# Port\n\nBoats leave at dawn for the fishing grounds.\n') },
+    ], 'test');
+    const coast = c.docs.find((d) => d.document.path === 'notes/coast.md')!;
+    const rain = coast.paragraphs[1]!;
+    // The whole paragraph, as the editor gives it, or a part of it.
+    expect(c.passageAt('notes/coast.md', { text: 'It rains mostly in the autumn, between October and December.' })?.id).toBe(rain.id);
+    expect(c.passageAt('notes/coast.md', { text: '  it rains mostly in the AUTUMN, between ' })?.id).toBe(rain.id);
+    // A row of a table, as a sheet or a table gives it.
+    expect(c.passageAt('notes/coast.md', { text: 'October · heavy' })).toBeUndefined();
+    // The place shown (a page, a slide): its first paragraph.
+    expect(c.passageAt('notes/coast.md', { text: '', place: rain.place })?.id).toBe(rain.id);
+    // Another document of the folder is never taken.
+    expect(c.passageAt('talk.md', { text: 'It rains mostly in the autumn, between October and December.' })).toBeUndefined();
+    expect(passageTarget(rain)).toEqual({ text: 'It rains mostly in the autumn, between October and December.', place: rain.place });
+    c.dispose();
+  });
+});

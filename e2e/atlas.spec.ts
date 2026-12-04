@@ -44,7 +44,8 @@ test('the views of the notes work without the model, from the links, tags and fo
   const { dialog } = await openAtlas(page);
   await expect(dialog.getByText('Meaning of the notes: off')).toBeVisible();
   const tabs = dialog.getByRole('tablist', { name: 'Views of the notes' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Links', 'Map by meaning', 'Explorer', 'Space', 'Structure', 'Timeline', 'Discover', 'Statistics', 'Ask the folder']);
+  // ATLAS-032: the space is the explorer in 3D, no tab of its own.
+  await expect(tabs.getByRole('tab')).toHaveText(['Links', 'Map by meaning', 'Explorer', 'Structure', 'Timeline', 'Discover', 'Statistics', 'Ask the folder']);
   await expect(dialog.getByRole('status').first()).toContainText('Notes: 13', { timeout: 30_000 });
 
   // The map: by the links, the notes grouped, with their accessible table.
@@ -61,9 +62,15 @@ test('the views of the notes work without the model, from the links, tags and fo
   await expect(dialog.getByLabel('Suggested links')).toBeChecked();
 
   // The space: by meaning only, or a message without WebGL 2.
-  await tabs.getByRole('tab', { name: 'Space' }).click();
-  await expect(dialog.getByText(/turn the meaning of the notes on|cannot draw in three dimensions/)).toBeVisible({ timeout: 60_000 });
-  await dialog.getByRole('button', { name: 'Explorer' }).click();
+  // ATLAS-032: the explorer in 3D, offered only with WebGL 2.
+  const threeD = dialog.getByRole('group', { name: 'Dimensions' }).getByRole('button', { name: '3D' });
+  if (await threeD.isEnabled()) {
+    await threeD.click();
+    await expect(tabs.getByRole('tab', { name: 'Explorer' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByText(/turn the meaning of the notes on/)).toBeVisible({ timeout: 60_000 });
+    await dialog.getByRole('button', { name: 'Explorer' }).click();
+    await expect(dialog.locator('sa-explorer')).toBeVisible({ timeout: 60_000 });
+  } else await expect(threeD).toHaveAttribute('title', /three dimensions/);
   await expect(tabs.getByRole('tab', { name: 'Explorer' })).toHaveAttribute('aria-selected', 'true');
 
   // The structure report.
@@ -120,7 +127,8 @@ test('by meaning: the map, the structure, the search, the notes close to the ope
   await expect(dialog.getByRole('table',{name:/Groups × focus areas/})).toBeVisible({timeout:60_000});
   await dialog.locator('summary').filter({hasText:'Analysis history'}).click();
   await expect(dialog.getByRole('combobox',{name:'Measure'})).toBeVisible();
-  await dialog.getByRole('tab', {name:'Space'}).click();
+  await dialog.getByRole('tab', {name:'Explorer'}).click();
+  await dialog.getByRole('group', {name:'Dimensions'}).getByRole('button', {name:'3D'}).click();
   await dialog.locator('sa-space, .atlas-panel p:not(.atlas-busy)').first().waitFor();
   expect(await dialog.getByRole('tabpanel').innerText()).not.toContain('Projection unavailable');
   await expect(dialog.locator('sa-space')).toBeVisible({timeout:60_000});

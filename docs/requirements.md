@@ -156,6 +156,11 @@ and an embedding model run on the device, in workers.
 | ATLAS-028 | S | 0.2.0 | For a selected passage, the system shall list the closest passages in meaning in the other documents, the closest first, with their document and their place, and show these bridges between documents in the map. |
 | ATLAS-029 | M | 0.2.0 | Where the model is not downloaded (ATLAS-001, ATLAS-002), the atlas of documents shall show their structure only (documents, sections, their headings and sizes). The analysis shall run on the device, show its progress and be cancellable, and make no network request but the model download. |
 | ATLAS-030 | S | 0.2.0 | The system shall keep the analysis of a document in this browser, keyed by the SHA-256 of its content, so that an unchanged document is not analysed again, and let the user clear it. |
+| ATLAS-031 | M | 0.2.0 | The atlas shall open over the whole window, with a button to leave it. Its views shall fit the window when it is resized, keeping the user's framing. |
+| ATLAS-032 | S | 0.2.0 | The explorer shall switch between 2D and 3D. The switch shall keep the selection and the framing of each mode; without WebGL 2, only 2D shall be offered. |
+| ATLAS-033 | M | 0.2.0 | When the user opens a passage from the atlas, the system shall open its document at the passage and highlight it until the user acts: the paragraph in a text document, the page and its lines in a PDF, the slide in a presentation, the row in a sheet. |
+| ATLAS-034 | M | 0.2.0 | While a document is open, the user shall be able to show in the atlas the passage at the cursor or on the page or slide shown, centred and selected; or, for a selected text, the passages closest to it. |
+| ATLAS-035 | S | 0.2.0 | While a document is open, a side panel shall list the passages closest to the passage at the cursor in the other documents of its folder. It shall show their document, their heading path and how close they are, each opening at its place (ATLAS-033). |
 
 ## 4. Word processing (DOC)
 

@@ -506,11 +506,27 @@ too. To take only some of them, select them in the explorer and choose
   or a slide, a sheet, a page) and **Paragraphs**. Every point is coloured
   by its document. **Document** zooms into one document, and back to all of
   them.
-- **A passage opens at its place**: a double click, or Enter, opens its
-  document and finds its first words.
+- **Over the whole window**: the atlas takes the whole window; **Close**
+  leaves it.
+- **2D or 3D**: the explorer switches between **2D** and **3D** (with WebGL
+  2), keeping the selection and the framing of each.
+- **A passage opens at its place**: a double click, Enter, or **Open at this
+  passage** in its card opens its document there, highlighted until you act:
+  the paragraph in a text, the page in a PDF (its words found), the slide in
+  a presentation, the row in a sheet.
 - **Bridges**: with the meaning on, the card of a passage in the explorer
   lists the closest passages of the other documents, and the map draws these
   bridges.
+
+**📍 Show in the atlas**, in the file tools of an open document, opens the
+atlas on the paragraph at the cursor — or the page, slide or row shown —
+centred and selected in the explorer; with a text selected, it lists the
+paragraphs closest to it.
+
+**Close passages in other documents**, in the folder panel beside an open
+document, lists, once you ask, the passages of the other documents closest
+to the one at the cursor, and follows the cursor; each opens at its place.
+It needs the meaning turned on.
 
 **🗺 Atlas of this document**, in the file tools of an open document, shows
 its sections and paragraphs grouped by theme. **Repeats and outliers** lists

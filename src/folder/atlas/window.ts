@@ -6,7 +6,7 @@
  * meaning when it is on and the model is there, by the links otherwise
  * (ATLAS-002).
  */
-import {colourOf, type ViewState} from '@semanticatlas/pwo';
+import {colourOf, supportsSpace, type ViewState} from '@semanticatlas/pwo';
 import { discovery, statistics, timeline } from './extras';
 import { linkDisplay } from './link-display';
 import type { RelationsElement } from '@semanticatlas/core';
@@ -45,6 +45,8 @@ export interface AtlasWindowOptions {
   tabs?: readonly Tab[];
   /** Controls of the caller, above the views; `pick` closes the window with their choice. */
   controls?(pick: (pick: AtlasPick) => void): HTMLElement;
+  /** ATLAS-034: open on the explorer, this item centred and selected. */
+  select?: string;
   /** ATLAS-028: more about the selected item, under its card in the explorer. */
   card?(id: string, select: (id: string) => void): Promise<HTMLElement | null>;
 }
@@ -90,7 +92,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       if (subset) subset.view = state;
       else states.set(tab + state.kind, state);
     }
-    let carrySelection: string | null = null;
+    let carrySelection: string | null = opts.select ?? null;
     function restore(el: Stateful) {
       const subset = tab === 'explorer' && submaps.get(atlas);
       const state = subset ? subset.view : states.get(tab + el.localName.slice(3));
@@ -151,12 +153,14 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
     const panel = h('div', { class: 'notes-graph atlas-panel' });
     const tablist = h('div', { role: 'tablist', class: 'atlas-tabs', 'aria-label': t('atlas.views') });
     const tabButtons = new Map<Tab, HTMLButtonElement>();
-    for (const k of TABS) {
+    // ATLAS-032: the space is the explorer in three dimensions: no tab of its own.
+    const SHOWN = TABS.filter((k) => k !== 'space');
+    for (const k of SHOWN) {
       const b = h('button', { type: 'button', role: 'tab', id: `atlas-tab-${k}`, 'aria-controls': 'atlas-panel', 'aria-selected': 'false' }, t(`atlas.tab.${k}` as MessageKey));
       b.addEventListener('click', () => void show(k));
       b.addEventListener('keydown', (e) => {
-        const i = TABS.indexOf(k);
-        const next = e.key === 'ArrowRight' ? TABS[(i + 1) % TABS.length] : e.key === 'ArrowLeft' ? TABS[(i + TABS.length - 1) % TABS.length] : undefined;
+        const i = SHOWN.indexOf(k);
+        const next = e.key === 'ArrowRight' ? SHOWN[(i + 1) % SHOWN.length] : e.key === 'ArrowLeft' ? SHOWN[(i + SHOWN.length - 1) % SHOWN.length] : undefined;
         if (next) {
           e.preventDefault();
           void show(next);
@@ -170,7 +174,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
     panel.setAttribute('role', 'tabpanel');
 
     const preferences = readAtlasPreferences(atlas.key);
-    let tab: Tab = TABS.includes(preferences.tab) ? preferences.tab : TABS[0]!;
+    let tab: Tab = opts.select && TABS.includes('explorer') ? 'explorer' : TABS.includes(preferences.tab) ? preferences.tab : TABS[0]!;
     const savePreferences = (): void => saveAtlasPreferences(atlas.key, preferences);
     let analysis: Promise<FolderAnalysis> | undefined;
     const analyze = (): Promise<FolderAnalysis> => {
@@ -181,6 +185,18 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       const pending = analysis;
       pending.catch(() => { if (analysis === pending) analysis = undefined; });
       return analysis;
+    };
+    /** ATLAS-032: the explorer in two or three dimensions; the selection follows, each keeps its framing. */
+    const dimensions = (now: 'explorer' | 'space'): HTMLElement => {
+      const choice = (k: 'explorer' | 'space', label: MessageKey): HTMLButtonElement => {
+        const b = button(t(label), () => void (k !== tab && show(k)), { pressed: k === now, className: 'atlas-dim' });
+        if (k === 'space' && !supportsSpace()) {
+          b.disabled = true;
+          b.title = t('atlas.noWebgl');
+        }
+        return b;
+      };
+      return h('div', { class: 'atlas-dims', role: 'group', 'aria-label': t('atlas.dims') }, choice('explorer', 'atlas.dim2'), choice('space', 'atlas.dim3'));
     };
     const busy = (key: MessageKey): HTMLElement => h('p', { class: 'hint atlas-busy' }, ...busyText(t(key)));
     const failed = (): HTMLElement => h('p', { class: 'hint' }, t('code.dagFailed'));
@@ -195,12 +211,13 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       tab = k;
       preferences.tab = k;
       savePreferences();
+      const shownTab = k === 'space' ? 'explorer' : k;
       for (const [key, b] of tabButtons) {
-        b.setAttribute('aria-selected', String(key === k));
-        b.tabIndex = key === k ? 0 : -1;
+        b.setAttribute('aria-selected', String(key === shownTab));
+        b.tabIndex = key === shownTab ? 0 : -1;
       }
       panel.replaceChildren(busy('atlas.analysing'));
-      panel.setAttribute('aria-labelledby', `atlas-tab-${k}`);
+      panel.setAttribute('aria-labelledby', `atlas-tab-${shownTab}`);
       try {
         await defineElements();
         if (tab !== k || !dialog.isConnected) return;
@@ -387,7 +404,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       // Mount the canvas at its restored size, including the selected note's side card.
       const prior = subset ? subset.view : states.get('explorerexplorer');
       selectNote(prior?.selected ?? state.path[state.cursor] ?? null);
-      panel.replaceChildren(modeNote(a.result), appearance.element, controls, submap, ...(subset ? [h('h3',{},subset.label)] : []), layout.element, visit.controls, h('div', { class: 'atlas-explorer' }, el, card));
+      panel.replaceChildren(dimensions('explorer'), modeNote(a.result), appearance.element, controls, submap, ...(subset ? [h('h3',{},subset.label)] : []), layout.element, visit.controls, h('div', { class: 'atlas-explorer' }, el, card));
       draw();
       if (el.isConnected) {
         visit.display();
@@ -424,7 +441,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       const scene = spaceControls(el, atlas.key);
       const layout = layoutControls(el,atlas,a,3);
       leaveView = () => { layout.dispose(); scene.dispose(); };
-      panel.replaceChildren(h('p', { class: 'hint' }, t('atlas.spaceHint')), layout.element, scene.element, key, el);
+      panel.replaceChildren(dimensions('space'), h('p', { class: 'hint' }, t('atlas.spaceHint')), layout.element, scene.element, key, el);
       const saved = restore(el); scene.refresh(); layout.start(!saved);
     }
 
