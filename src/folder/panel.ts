@@ -10,6 +10,7 @@ import { searchable, type FolderIndex, type SearchHit } from './search';
 import { isNote, NoteVault, noteName } from './vault';
 import { newNoteId, newNoteText, noteId } from '../document/wiki-links';
 import { atlasEnabled, canRunPlugin, type InstalledPlugin } from './plugins/registry';
+import { PassagesPanel } from './atlas/passages-panel';
 import { officeNewFiles } from './new-files';
 import { DailyCalendar } from './calendar';
 import { DAILY_TEMPLATE_PATH, DEFAULT_DAILY_TEMPLATE, dailyPath, dailyText, dayKey, loadDailySettings, saveDailySettings } from './daily';
@@ -43,6 +44,8 @@ export interface FolderPanelHooks {
   entryActions?(entries: Entry[]): [label: string, run: () => unknown][];
   /** ATLAS-024: the documents of the folder (not only its notes) in an atlas. */
   documentsAtlas?(): void;
+  /** ATLAS-035: the passages of the other documents close to the passage at the cursor. */
+  passages?: import('./atlas/passages-panel').PassagesPanelHooks;
 }
 
 const ICONS: [RegExp, string][] = [
@@ -95,6 +98,8 @@ export class FolderPanel {
   /** Links between the folder's Markdown notes (FOLDER-005). */
   readonly vault: NoteVault;
   private readonly backlinks: HTMLElement;
+  /** ATLAS-035: the close passages, beside the open document. */
+  private readonly passages: PassagesPanel | undefined;
   private readonly results: HTMLElement;
   private readonly search: HTMLInputElement;
   /** FOLDER-017: the tags of the notes. */
@@ -114,6 +119,7 @@ export class FolderPanel {
     this.vault = new NoteVault(provider);
     this.backlinks = h('section', { class: 'folder-backlinks', 'aria-label': t('vault.backlinks'), hidden: true });
     this.backlinksHome = document.createComment('backlinks');
+    this.passages = hooks.passages ? new PassagesPanel(hooks.passages) : undefined;
     this.explorer = new Explorer({
       provider,
       strings: {
@@ -227,6 +233,7 @@ export class FolderPanel {
       this.tagSection,
       this.backlinksHome,
       this.backlinks,
+      this.passages?.element ?? '',
     );
   }
 
@@ -358,6 +365,7 @@ export class FolderPanel {
 
   /** Stops the workers of the atlas (the folder is closed). */
   dispose(): void {
+    this.passages?.dispose();
     void this.atlasOf?.then((a) => a.dispose());
     this.atlasOf = undefined;
   }
@@ -491,6 +499,7 @@ export class FolderPanel {
 
   setCurrent(path: string | undefined): void {
     this.current = path;
+    this.passages?.setDocument(path);
     this.explorer.setCurrent(path);
     if (this.calendarSection.open) this.calendar.render();
     if (!path) this.backlinks.hidden = true;

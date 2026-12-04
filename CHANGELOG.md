@@ -10,6 +10,17 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **From the atlas to the passage, and back** (ATLAS-031..ATLAS-035):
+  - the atlas over the whole window, and the explorer in 2D or 3D, the
+    selection and the framing of each kept;
+  - a passage opened at its place, highlighted until you act: the
+    paragraph, the page of a PDF, the slide, the row of a sheet;
+  - **Show in the atlas**: the paragraph at the cursor (or the page, slide
+    or row shown) centred in the atlas, or the paragraphs closest to a
+    selected text;
+  - beside an open document, the close passages of the other documents of
+    its folder, following the cursor.
+
 - **The atlas of documents** (ATLAS-024..ATLAS-030): every document of a
   folder, or of files dropped together, by its meaning, down to its
   paragraphs.

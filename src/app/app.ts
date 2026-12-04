@@ -1923,7 +1923,11 @@ export class App {
     reidentify.dataset.keywords = t('pseudo.keywords');
     fileTools.push(pseudo, reidentify);
     // ATLAS-027: the open document by the meaning of its passages.
-    if (doc?.view.save && atlasEnabled()) fileTools.push(button(t('atlas.docOpen'), () => void this.documentAtlas(), { title: t('atlas.docOpenTitle'), text: '🗺', className: 'icon' }));
+    if (doc?.view.save && atlasEnabled()) {
+      fileTools.push(button(t('atlas.docOpen'), () => void this.documentAtlas(), { title: t('atlas.docOpenTitle'), text: '🗺', className: 'icon' }));
+      // ATLAS-034: the passage at the cursor, in the atlas.
+      if (doc.view.passageAt) fileTools.push(button(t('atlas.showHere'), () => void this.showInAtlas(), { title: t('atlas.showHereTitle'), text: '📍', className: 'icon' }));
+    }
     if (doc?.view.save) {
       actions.append(button(t('file.save'), () => void this.save(), { className: 'keep', title: doc.source ? t('git.commitTitle') : doc.grist ? t('grist.saveTitle') : doc.dav ? t('dav.saveBackTitle', { path: doc.dav.path }) : t('file.saveTitle', { format: doc.format.toUpperCase() }) }));
       // FILE-025: the versions kept in this browser.
@@ -2348,7 +2352,17 @@ export class App {
       // ATLAS-004: a link is added to the file of a note only when it has no unsaved changes.
       unsaved: (path) => this.current?.folderPath === path && this.dirty,
       // ATLAS-024: dropped files become a folder (FILE-027): its documents in an atlas.
-      ...(atlasEnabled() ? { documentsAtlas: () => void this.documentsAtlas() } : {}),
+      ...(atlasEnabled()
+        ? {
+            documentsAtlas: () => void this.documentsAtlas(),
+            // ATLAS-035: the passages of the other documents close to the passage at the cursor.
+            passages: {
+              collection: () => this.atlasDocuments(),
+              passageAt: () => this.current?.view.passageAt?.(),
+              open: (path: string, target: import('../folder/atlas/documents-window').PassageTarget) => void this.openFromFolder(path, target),
+            },
+          }
+        : {}),
       // PSEUDO-044: the folder itself, some of its folders or files, pseudonymised from the explorer.
       entryActions: (entries) => [
         [t('pseudo.menuEntries'), () => void this.pseudonymise(entries)],
@@ -2592,11 +2606,11 @@ export class App {
   }
 
   /** Open a document of the folder; `query` shows its first match. */
-  async openFromFolder(path: string, query?: string): Promise<void> {
+  async openFromFolder(path: string, query?: string | import('../folder/atlas/documents-window').PassageTarget): Promise<void> {
     const folder = this.folder;
     if (!folder) return;
     if (this.current?.folderPath === path) {
-      if (query) this.current.view.find?.(query);
+      if (query) this.showAt(this.current.view, query);
       return;
     }
     await this.withBusy(async () => {
@@ -2624,7 +2638,16 @@ export class App {
       folder.setCurrent(path);
       void folder.showBacklinks(path);
       this.renderHeader();
-      if (query) this.current?.view.find?.(query);
+      if (query && this.current) this.showAt(this.current.view, query);
+    });
+  }
+
+  /** A text found, or (ATLAS-033) a passage shown at its place and highlighted, once the view is laid out. */
+  private showAt(view: EditorView, query: string | import('../folder/atlas/documents-window').PassageTarget): void {
+    requestAnimationFrame(() => {
+      if (typeof query === 'string') view.find?.(query);
+      else if (view.reveal) view.reveal(query);
+      else if (query.text) view.find?.(query.text);
     });
   }
 
@@ -2957,7 +2980,7 @@ export class App {
    * become one, FILE-027), or of entries of it, in an atlas; a passage opens
    * at its place.
    */
-  private async documentsAtlas(entries?: import('../fs').Entry[]): Promise<void> {
+  private async documentsAtlas(entries?: import('../fs').Entry[], select?: { path?: string; at: import('../folder/atlas/documents-window').PassageTarget }): Promise<void> {
     const folder = this.folder;
     if (!folder) return;
     const provider = folder.provider;
@@ -2971,11 +2994,29 @@ export class App {
     });
     const files = [...new Set(paths)].filter(isDocumentName).sort((a, b) => a.localeCompare(b)).map((path) => ({ path, bytes: () => readBytes(provider, path) }));
     if (!files.length) return this.showError(t('atlas.docsNone'));
-    await openDocumentsAtlas(this.root, files, { key: provider.id, open: (path, query) => void this.openFromFolder(path, query) });
+    await openDocumentsAtlas(this.root, files, { key: provider.id, open: (path, target) => void this.openFromFolder(path, target), ...(select ? { select } : {}) });
+  }
+
+  /** ATLAS-035: the documents of the open folder, read once for the panel of close passages. */
+  private folderCollection: { key: string; collection: Promise<import('../folder/atlas/documents-window').DocumentsCollection | null> } | undefined;
+  private atlasDocuments(): Promise<import('../folder/atlas/documents-window').DocumentsCollection | null> {
+    const provider = this.folder?.provider;
+    if (!provider) return Promise.resolve(null);
+    if (this.folderCollection?.key !== provider.id) {
+      void this.folderCollection?.collection.then((c) => c?.dispose());
+      const collection = (async () => {
+        const [{ readBytes, walk }, { isDocumentName, DocumentsCollection }] = await Promise.all([import('../fs'), import('../folder/atlas/documents-window')]);
+        const paths: string[] = [];
+        for await (const f of walk(provider, '', { maxEntries: 5000 })) if (isDocumentName(f.path)) paths.push(f.path);
+        return DocumentsCollection.from(paths.sort((a, b) => a.localeCompare(b)).map((path) => ({ path, bytes: () => readBytes(provider, path) })), provider.id);
+      })().catch(() => null);
+      this.folderCollection = { key: provider.id, collection };
+    }
+    return this.folderCollection.collection;
   }
 
   /** ATLAS-027: the open document, as it is now, by the meaning of its passages. */
-  private async documentAtlas(): Promise<void> {
+  private async documentAtlas(select?: { at: import('../folder/atlas/documents-window').PassageTarget }): Promise<void> {
     const doc = this.current;
     if (!doc?.view.save) return;
     const bytes = await doc.view.save(doc.format);
@@ -2984,10 +3025,20 @@ export class App {
     await openDocumentsAtlas(this.root, [{ path: name, bytes: async () => bytes }], {
       key: 'document',
       single: true,
-      open: (_path, query) => {
-        if (query && this.current === doc) doc.view.find?.(query);
+      ...(select ? { select } : {}),
+      open: (_path, target) => {
+        if (target && this.current === doc) this.showAt(doc.view, target);
       },
     });
+  }
+
+  /** ATLAS-034: what is at the cursor of the open document, shown in the atlas of its folder (or of the document alone). */
+  private async showInAtlas(): Promise<void> {
+    const doc = this.current;
+    if (!doc) return;
+    const at = doc.view.passageAt?.() ?? { text: '' };
+    if (this.folder && doc.folderPath && !this.dirty) return this.documentsAtlas(undefined, { path: doc.folderPath, at });
+    return this.documentAtlas({ at });
   }
 
   /** PSEUDO-028: the file as stored; when the document has changes or no stored file, the user says which one. */

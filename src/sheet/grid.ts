@@ -7,7 +7,7 @@ import type { PrintSettings } from '../print/settings';
 import { t } from '../i18n';
 import { button, h } from '../app/dom';
 import type { EditorView, ViewContext } from '../app/views';
-import { cellKey, colName, refName } from './address';
+import { cellKey, colName, parseKey, refName } from './address';
 import { Calculator, formatGeneral } from './engine';
 import { writeWorkbook, type SheetFormat } from './io';
 import { cellInput, getCell, isError, setInput, usedSize, type CellStyle, type Chart, type Workbook } from './model';
@@ -1290,6 +1290,36 @@ export class SheetEditor implements EditorView {
     this.snapshot();
     setInput(sheet, [row, col], `=SUM(${refName(top + 1, col)}:${refName(row - 1, col)})`);
     this.changed();
+  }
+
+  /** ATLAS-033: the row of the passage, on its sheet, selected. */
+  reveal(target: import('../folder/atlas/documents-window').PassageTarget): void {
+    const place = target.place;
+    if (place?.kind !== 'sheet') return;
+    const i = this.wb.sheets.findIndex((sh) => sh.name === place.name);
+    if (i < 0) return;
+    if (i !== this.si) this.switchSheet(i);
+    const row = Math.max(0, place.row - 1);
+    let last = 0;
+    for (const key of this.wb.sheets[i]!.cells.keys()) {
+      const [r, c] = parseKey(key);
+      if (r === row && c > last) last = c;
+    }
+    // The whole row selected, its first cell active.
+    if (last > 0) this.select(row, last);
+    this.select(row, 0, last > 0);
+  }
+
+  /** ATLAS-034, ATLAS-035: the text cells of the row of the active cell. */
+  passageAt(): import('../folder/atlas/documents-window').PassageTarget | undefined {
+    const sheet = this.wb.sheets[this.si]!;
+    const row = this.focusCell.row;
+    const cells: [number, string][] = [];
+    for (const [key, cell] of sheet.cells) {
+      const [r, c] = parseKey(key);
+      if (r === row && typeof cell.value === 'string' && cell.value.trim()) cells.push([c, cell.value.replace(/\s+/g, ' ').trim()]);
+    }
+    return { text: cells.sort((a, b) => a[0] - b[0]).map(([, v]) => v).join(' · '), place: { kind: 'sheet', name: sheet.name, row: row + 1 } };
   }
 
   private switchSheet(i: number): void {

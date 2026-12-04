@@ -664,6 +664,19 @@ export class PdfViewer implements EditorView {
   }
 
   /** FOLDER-002: show the first match of a search from the folder panel. */
+  /** ATLAS-033: the page of the passage, its first words found and highlighted there. */
+  reveal(target: import('../folder/atlas/documents-window').PassageTarget): void {
+    if (target.place?.kind === 'page') this.goTo(target.place.index + 1, false);
+    if (target.text.trim()) this.find(target.text.slice(0, 60));
+  }
+
+  /** ATLAS-034, ATLAS-035: the page shown, and the text selected in it. */
+  passageAt(): import('../folder/atlas/documents-window').PassageTarget | undefined {
+    const selected = document.getSelection();
+    const inside = selected && !selected.isCollapsed && this.element.contains(selected.anchorNode) ? selected.toString() : '';
+    return { text: inside, place: { kind: 'page', index: this.current - 1 }, ...(inside.trim() ? { selection: inside } : {}) };
+  }
+
   find(query: string): void {
     this.findBar.hidden = false;
     this.findInput.value = query;

@@ -241,6 +241,13 @@ export class FolderAtlas {
     return (await this.core()).related(id, k, { minCentile: RELATED_CENTILE });
   }
 
+  /** ATLAS-034: every item ranked by its closeness to a text, the closest first; empty without the model. */
+  async scoreText(text: string): Promise<{ id: string; score: number; centile: number }[]> {
+    if (!this.indexed && !(await this.prepare().catch(() => false))) return [];
+    const { hits } = await (await this.core()).scoreText(text);
+    return [...hits].sort((a, b) => b.score - a.score);
+  }
+
   /** ATLAS-027, ATLAS-028: the items closest to `id` with their centile, with no threshold (the caller chooses). */
   async neighbours(id: string, k = 8): Promise<IndexHit[]> {
     if (!this.indexed && !(await this.prepare().catch(() => false))) return [];
