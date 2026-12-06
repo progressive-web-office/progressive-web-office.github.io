@@ -133,3 +133,11 @@ source and rebuild instructions with a binary distribution or provide them
 as permitted by the license. The network source-offer provision applies to
 modified versions used interactively over a network. The full terms are in
 `LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.
+
+## Markdown interoperability fixtures
+
+The versioned [Markdown interchange corpus](https://github.com/progressive-web-office/progressive-web-office.github.io/tree/main/tests/fixtures/markdown-interop)
+pairs synthetic notes and an attachment with machine-readable expectations.
+Run `npm test -- tests/markdown-interop.test.ts` to check PWO's reader and
+writer. Consumers can use the same inputs to record their own round-trip
+behavior and diagnostics.

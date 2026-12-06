@@ -1,0 +1,237 @@
+{
+  "version": "1.0.0",
+  "profile": "PWO Markdown reader and writer, relative image links retained",
+  "referenceRevision": "c839382f0c64b8f445571fc19d757fc1b7cca216",
+  "license": "AGPL-3.0-or-later",
+  "copyright": "2026 Progressive Web Office contributors",
+  "decisions": {
+    "scalar-types": "How should a consumer distinguish dates, strings, numbers, booleans and empty values?",
+    "unknown-properties": "Should unknown or nested properties be represented, kept as source text or reported as unsupported?",
+    "source-format": "Which source details such as key order, quoting, comments or whitespace must an editor retain?",
+    "invalid-yaml": "Should a consumer reject invalid YAML, retain the input, or import with a diagnostic?",
+    "link-resolution": "How should note targets, anchors and aliases resolve within the destination collection?",
+    "attachments": "How should a consumer store attachment bytes, unresolved paths and optional titles?",
+    "loss-reporting": "How should a consumer surface a value it cannot represent or export?"
+  },
+  "cases": [
+    {
+      "id": "plain",
+      "input": "plain.md",
+      "expected": {
+        "properties": {},
+        "paragraphs": [
+          "A notebook without metadata.",
+          "Second paragraph."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": []
+    },
+    {
+      "id": "scalars",
+      "input": "scalars.md",
+      "expected": {
+        "properties": {
+          "title": {
+            "kind": "text",
+            "text": "Sample: 07"
+          },
+          "count": {
+            "kind": "number",
+            "value": 7
+          },
+          "code": {
+            "kind": "text",
+            "text": "007"
+          },
+          "ready": {
+            "kind": "bool",
+            "value": false
+          },
+          "label": {
+            "kind": "text",
+            "text": "false"
+          },
+          "day": {
+            "kind": "date",
+            "value": "2040-04-03"
+          },
+          "literal": {
+            "kind": "text",
+            "text": "2040-04-03"
+          }
+        },
+        "paragraphs": [
+          "Read the labels."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "scalar-types",
+        "source-format"
+      ]
+    },
+    {
+      "id": "collections",
+      "input": "collections.md",
+      "expected": {
+        "properties": {
+          "tags": {
+            "kind": "list",
+            "items": [
+              "circle",
+              "square"
+            ]
+          },
+          "keywords": {
+            "kind": "list",
+            "items": [
+              "grid",
+              "light, blue"
+            ]
+          },
+          "instrument": {
+            "kind": "raw",
+            "text": "  unit: mm\n  scale: 2"
+          }
+        },
+        "paragraphs": [
+          "Inventory."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "unknown-properties",
+        "source-format"
+      ]
+    },
+    {
+      "id": "unicode-multiline",
+      "input": "unicode-multiline.md",
+      "expected": {
+        "properties": {
+          "description": {
+            "kind": "raw",
+            "text": "|-\n  Lumière à l’est\n  星と月 🌙"
+          }
+        },
+        "paragraphs": [
+          "Écho et lumière. 星と月 🌙"
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "unknown-properties",
+        "source-format"
+      ]
+    },
+    {
+      "id": "wikilinks",
+      "input": "wikilinks.md",
+      "expected": {
+        "properties": {},
+        "paragraphs": [
+          "See the route.",
+          "Literal: [[not-a-link]]."
+        ],
+        "wikiLinks": [
+          {
+            "reference": "Atlas#North",
+            "label": "the route"
+          }
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "link-resolution"
+      ]
+    },
+    {
+      "id": "attachments",
+      "input": "notes/attachments.md",
+      "assets": [
+        {
+          "path": "assets/marker.svg",
+          "mediaType": "image/svg+xml"
+        }
+      ],
+      "expected": {
+        "properties": {},
+        "paragraphs": [
+          "",
+          ""
+        ],
+        "images": [
+          {
+            "path": "../assets/marker.svg",
+            "alt": "Marker",
+            "resolved": true
+          },
+          {
+            "path": "../assets/missing.png",
+            "alt": "Unresolved",
+            "resolved": false
+          }
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [
+        {
+          "description": "PWO omits the optional Markdown image title on export. Both references and their alternative text remain.",
+          "sourceOnly": "Fixture tooltip"
+        }
+      ],
+      "openDecisions": [
+        "attachments",
+        "loss-reporting"
+      ]
+    },
+    {
+      "id": "invalid-flow-list",
+      "input": "invalid-flow-list.md",
+      "expected": {
+        "properties": {
+          "tags": {
+            "kind": "raw",
+            "text": "[one, two"
+          }
+        },
+        "paragraphs": [
+          "A malformed flow list."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "invalid-yaml",
+        "unknown-properties"
+      ]
+    },
+    {
+      "id": "empty-title",
+      "input": "empty-title.md",
+      "expected": {
+        "properties": {},
+        "paragraphs": [
+          "A note with an explicitly empty title."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [
+        {
+          "description": "PWO omits an explicitly empty document title, so export cannot distinguish it from an absent key.",
+          "sourceOnly": "title:"
+        }
+      ],
+      "openDecisions": [
+        "scalar-types",
+        "loss-reporting"
+      ]
+    }
+  ]
+}

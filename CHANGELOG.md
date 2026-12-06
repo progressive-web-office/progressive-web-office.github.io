@@ -10,6 +10,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- A versioned Markdown interchange corpus with synthetic notes, an attachment,
+  typed properties and documented export losses (DOC-043, NOTE-001, MD-018).
+
 - **From the atlas to the passage, and back** (ATLAS-031..ATLAS-035):
   - the atlas over the whole window, and the explorer in 2D or 3D, the
     selection and the framing of each kept;
