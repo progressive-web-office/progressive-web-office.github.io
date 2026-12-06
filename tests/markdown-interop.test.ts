@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +46,18 @@ function observe(doc: RichDocument, assetBytes: (path: string) => Uint8Array | u
   };
 }
 
+function loadCase(sample: Example) {
+  const source = readFileSync(join(root, sample.input), 'utf8');
+  const assets = new Map((sample.assets ?? []).map(({ path, mediaType }) => [path, {
+    data: new Uint8Array(readFileSync(join(root, path))), mediaType, name: path.split('/').pop()!,
+  }]));
+  const resolveImage = (reference: string) => assets.get(posix.join(posix.dirname(sample.input), reference));
+  const options = { keepImageLinks: true, resolveImage };
+  const expected = { wikiLinks: [], images: [], ...sample.expected };
+  const observeDocument = (doc: RichDocument) => observe(doc, path => resolveImage(path)?.data);
+  return { source, options, expected, observeDocument };
+}
+
 describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability corpus', () => {
   it('identifies each example and its open decisions', () => {
     expect(corpus.version).toBe('1.0.0');
@@ -56,22 +69,47 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
   });
 
   it.each(corpus.cases)('$id imports and reimports the declared observations', sample => {
-    const source = readFileSync(join(root, sample.input), 'utf8');
-    const assets = new Map((sample.assets ?? []).map(({ path, mediaType }) => [path, {
-      data: new Uint8Array(readFileSync(join(root, path))), mediaType, name: path.split('/').pop()!,
-    }]));
-    const resolveImage = (reference: string) => assets.get(posix.join(posix.dirname(sample.input), reference));
-    const options = { keepImageLinks: true, resolveImage };
+    const { source, options, expected, observeDocument } = loadCase(sample);
     expect(sample.expectedReadError).toBeNull();
     const doc = readMarkdown(source, options);
     const exported = writeMarkdown(doc);
-    const expected = { wikiLinks: [], images: [], ...sample.expected };
     for (const imported of [doc, readMarkdown(exported, options)]) {
-      expect(observe(imported, path => resolveImage(path)?.data)).toEqual(expected);
+      expect(observeDocument(imported)).toEqual(expected);
     }
     for (const loss of sample.losses) {
       expect(source, loss.description).toContain(loss.sourceOnly);
       expect(exported, loss.description).not.toContain(loss.sourceOnly);
+    }
+  });
+});
+
+const ardoisix = process.env.ARDOISIX_BIN;
+function runArdoisix(input: string) {
+  if (!ardoisix) throw new Error('Supply ARDOISIX_BIN to run the exchange');
+  const result = spawnSync(ardoisix, ['markdown-roundtrip'], { input, encoding: 'utf8', timeout: 10000 });
+  if (result.error) throw result.error;
+  return result;
+}
+
+describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local Ardoisix CLI', () => {
+  it.each(corpus.cases)('$id exchanges source and PWO output', sample => {
+    const { source, options, expected, observeDocument } = loadCase(sample);
+    const fromPwo = writeMarkdown(readMarkdown(source, options));
+    for (const input of [source, fromPwo]) {
+      const result = runArdoisix(input);
+      if (sample.id === 'invalid-flow-list') {
+        expect(result.status).toBeGreaterThan(0);
+        expect(result.stdout).toBe('');
+        expect(result.stderr).toMatch(/invalid.*frontmatter/i);
+      } else if (['collections', 'unicode-multiline'].includes(sample.id) && result.status !== 0) {
+        expect(result.status).toBeGreaterThan(0);
+        expect(result.stdout).toBe('');
+        expect(result.stderr).toMatch(/unsupported.*frontmatter|frontmatter.*unsupported/i);
+      } else {
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toBe(input);
+        expect(observeDocument(readMarkdown(result.stdout, options))).toEqual(expected);
+      }
     }
   });
 });

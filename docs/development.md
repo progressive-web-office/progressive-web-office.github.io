@@ -141,3 +141,21 @@ pairs synthetic notes and an attachment with machine-readable expectations.
 Run `npm test -- tests/markdown-interop.test.ts` to check PWO's reader and
 writer. Consumers can use the same inputs to record their own round-trip
 behavior and diagnostics.
+
+To check an exchange with a local Ardoisix build, supply its executable
+when running the same test from PWO:
+
+```sh
+ARDOISIX_BIN=/absolute/path/to/ardoisix npm test -- tests/markdown-interop.test.ts
+```
+
+The test sends each of the eight notes to `markdown-roundtrip` twice, once from
+the fixture and once from PWO's writer. PWO then imports the returned text
+and checks its paragraphs, properties, wikilinks and image references
+against the corpus. For an accepted input it also checks that the CLI
+preserves its source. For malformed YAML it expects a diagnostic and empty
+output. Collections and multiline properties may also return an explicit
+unsupported-feature diagnostic. PWO supplies the fixture's image bytes during reimport.
+To reproduce a result, record the revisions of both applications and the
+corpus version. The regular PWO suite skips the exchange when
+`ARDOISIX_BIN` is unset.
