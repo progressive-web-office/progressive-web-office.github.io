@@ -4,6 +4,8 @@
  * drawn over or under the painted layers.
  */
 
+import { segmentDistance } from '../ink-geometry/distance';
+
 export type VectorShape =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; width: number; opacity: number }
   | { kind: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number; color: string; width: number; opacity: number; filled: boolean }
@@ -41,18 +43,9 @@ export function moved(s: VectorShape, dx: number, dy: number): VectorShape {
   return { ...s, x: s.x + dx, y: s.y + dy };
 }
 
-/** The distance from a point to a segment. */
-function toSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = dx * dx + dy * dy;
-  const t = len ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len)) : 0;
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
-}
-
 /** Whether a point (in pixels) touches the shape, with some tolerance. */
 export function hits(s: VectorShape, px: number, py: number, tolerance = 4, measure?: (text: string, size: number) => number): boolean {
-  if (s.kind === 'line') return toSegment(px, py, s.x1, s.y1, s.x2, s.y2) <= s.width / 2 + tolerance;
+  if (s.kind === 'line') return segmentDistance(px, py, s.x1, s.y1, s.x2, s.y2) <= s.width / 2 + tolerance;
   const b = bounds(s, measure);
   const inside = px >= b.x - tolerance && px <= b.x + b.w + tolerance && py >= b.y - tolerance && py <= b.y + b.h + tolerance;
   if (!inside) return false;

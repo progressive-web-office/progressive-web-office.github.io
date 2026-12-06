@@ -7,6 +7,7 @@ import { button, h } from '../app/dom';
 import { immersive } from '../app/immersive';
 import { askSignature, fitSize, pngDataUrl, signButton } from '../app/mark';
 import { t } from '../i18n';
+import { segmentDistance } from '../ink-geometry/distance';
 import {
   bbox, connectionPoints, duplicate, emptyDrawing, formatValue, highlightShape, mirror, moveShapes, newId, placeSymbol, reconnect, remove, rotate, route, shapeById, snap,
   type Drawing, type End, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
@@ -331,7 +332,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     /** DRAW-018: the shape under a point — the selected ones first, then from the top — inside its box, or near a line. */
     const shapeAt = (p: Pt): string | undefined => {
       const near = (sh: Shape): boolean => {
-        if (sh.kind === 'line' || sh.kind === 'free') return sh.points.slice(1).some((q, i) => segmentDistance(p, sh.points[i]!, q) <= 5);
+        if (sh.kind === 'line' || sh.kind === 'free') return sh.points.slice(1).some((q, i) => segmentDistance(...p, ...sh.points[i]!, ...q) <= 5);
         const b = bbox(sh) ?? domBox(sh.id);
         return !!b && p[0] >= b[0] - 3 && p[0] <= b[2] + 3 && p[1] >= b[1] - 3 && p[1] <= b[3] + 3;
       };
@@ -587,7 +588,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       for (const sh of d.shapes) {
         if (sh.kind !== 'line' || sh.wire) continue;
         for (let i = 0; i < sh.points.length - 1; i++) {
-          const dd = segmentDistance(raw, sh.points[i]!, sh.points[i + 1]!);
+          const dd = segmentDistance(...raw, ...sh.points[i]!, ...sh.points[i + 1]!);
           if (dd <= 6 + (sh.width ?? 1) && (!near || dd < near.dist)) near = { line: sh, index: i, dist: dd };
         }
       }
@@ -1170,12 +1171,4 @@ export function simplify(points: Pt[], tolerance: number): Pt[] {
   }
   if (max <= tolerance) return [a, b];
   return [...simplify(points.slice(0, index + 1), tolerance).slice(0, -1), ...simplify(points.slice(index), tolerance)];
-}
-
-/** The distance from a point to a segment. */
-function segmentDistance(p: Pt, a: Pt, b: Pt): number {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  const len = dx * dx + dy * dy;
-  const k = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
-  return Math.hypot(p[0] - (a[0] + k * dx), p[1] - (a[1] + k * dy));
 }

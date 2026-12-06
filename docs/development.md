@@ -51,3 +51,85 @@ catalogs are typed as `Record<MessageKey, string>`, so a missing key fails the
 type-check, and `tests/i18n.test.ts` also checks that placeholders match.
 To add a language: create a catalog, register it in `src/i18n/index.ts`
 (`LOCALES`, `CATALOGS`, `detectLocale`).
+
+## Shared ink geometry
+
+The drawing editor measures the distance from the pointer to a segment to
+select freehand strokes and insert bends. The vector painting editor uses the
+same distance when selecting lines. These are existing Should requirements
+DRAW-014, DRAW-017 and DRAW-018. Each editor owns its tolerance, coordinate
+transform and selection order. The kernel takes six finite drawing coordinates
+in a common unit and handles repeated points, including a zero-length segment.
+As in the editors, squared lengths and dot products use ordinary double
+precision. Coordinates large enough to overflow these products are outside
+the supported drawing range.
+
+Ardoisix can reuse this operation to pick segments of editable ink
+(SHOULD-002). Ink does not require the two projects to agree on a document
+schema. A Markdown/YAML import would first need an agreement on unknown
+properties, preservation of source text and reporting losses (MUST-004).
+Extracting the generic diff would require a contract for tokenization,
+custom equality, edit limits and presentation of proposals (SHOULD-005).
+
+### Use from Rust
+
+The Rust source and native tests live in the
+[shared geometry repository](https://github.com/progressive-web-office/pwo-ink-geometry).
+A Rust consumer can depend on that repository with Cargo's `git` and `rev`
+fields. PWO records its full source commit in `src/ink-geometry/revision`.
+With adjacent local checkouts, use the following dependency in a consumer.
+
+```toml
+[dependencies]
+pwo-ink-geometry = { path = "../pwo-ink-geometry" }
+```
+
+```rust
+use pwo_ink_geometry::segment_distance;
+
+let distance = segment_distance([3.0, 4.0], [0.0, 0.0], [6.0, 8.0]);
+assert_eq!(distance, 0.0);
+```
+
+The default crate can also be linked into a Rust WebAssembly application.
+PWO enables the optional `web-abi` feature to build a standalone module.
+It exports `distance(px, py, x1, y1, x2, y2) -> f64` and imports the
+two-argument norm from `Math.hypot` to preserve the browser calculation.
+The web adapter embeds the module, initializes it on the first geometry
+query and retains the TypeScript calculation for contexts that disable
+WebAssembly. Ordinary web builds use the checked-in module offline.
+
+To reproduce the checked-in module from the PWO root, clone the library
+once and select the source revision recorded next to the embedded bytes.
+
+```sh
+git clone https://github.com/progressive-web-office/pwo-ink-geometry.git ../pwo-ink-geometry
+git -C ../pwo-ink-geometry checkout --detach "$(cat src/ink-geometry/revision)"
+rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown
+just ink-test
+just ink-wasm
+```
+
+CI checks out the same revision, rebuilds the module and compares its bytes.
+The frontend contract is exercised by `tests/ink-geometry.test.ts`; the
+drawing interaction is covered by the DRAW-017 test in `e2e/painting.spec.ts`.
+
+### Provenance and redistribution
+
+The Rust port derives from `src/paint/vector.ts` (`db8231a3`) and
+`src/draw/editor.ts` (`391240a4`). Both functions were introduced by the
+Git author `s-celles-bot`. The PWO package names Sébastien Celles as author.
+The applicable file notice is **2026 Progressive Web Office contributors**,
+**AGPL-3.0-or-later**, as recorded in `REUSE.toml`. The port carries the
+notice in its source. Its build uses the Rust toolchain. The release module
+contains the scalar geometry instructions and imports the browser norm.
+Rust lists MIT and Apache-2.0 as its primary toolchain licenses and records
+component-specific notices in its distribution. It bundles
+no third-party geometry library or JavaScript binding runtime.
+
+Keep the copyright and license notices and the AGPL license text when
+redistributing the crate or its WebAssembly. Include the corresponding Rust
+source and rebuild instructions with a binary distribution or provide them
+as permitted by the license. The network source-offer provision applies to
+modified versions used interactively over a network. The full terms are in
+`LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.

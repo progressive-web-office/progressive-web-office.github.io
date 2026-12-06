@@ -17,6 +17,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Read the ink geometry source revision
+        id: ink
+        run: echo "revision=$(cat src/ink-geometry/revision)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: progressive-web-office/pwo-ink-geometry
+          ref: ${{ steps.ink.outputs.revision }}
+          path: target/ink-source
+          persist-credentials: false
+      - name: Verify the shared ink geometry and its shipped WebAssembly
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown
+          manifest=target/ink-source/Cargo.toml
+          cargo +1.98.1 test --locked --offline --manifest-path "$manifest" --target-dir target/ink-geometry
+          cargo +1.98.1 build --locked --offline --release --features web-abi --target wasm32-unknown-unknown --manifest-path "$manifest" --target-dir target/ink-geometry
+          base64 --decode src/ink-geometry/distance.wasm.b64 | cmp - target/ink-geometry/wasm32-unknown-unknown/release/pwo_ink_geometry.wasm
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

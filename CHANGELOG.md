@@ -246,6 +246,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Changed
 
+- Vector drawing and painting share a Rust point-to-segment distance function with a native API and a browser WebAssembly adapter (DRAW-014, DRAW-017, DRAW-018).
+
 - **A click follows a wiki link** (FOLDER-003): `[[note]]` links open their
   note with a simple click, any link does while reading; Ctrl+click still
   follows any link.
