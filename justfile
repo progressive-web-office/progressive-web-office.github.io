@@ -92,3 +92,13 @@ check: typecheck test build docs reuse
 # Remove build outputs
 clean:
     rm -rf dist docs/.vitepress/dist docs/.vitepress/cache test-results playwright-report
+
+# Test the public Rust API from an adjacent checkout of pwo-ink-geometry.
+ink-test:
+    cargo test --locked --offline --target-dir target/ink-geometry --manifest-path ../pwo-ink-geometry/Cargo.toml
+
+# Rebuild the module from the exact published source revision recorded by PWO.
+ink-wasm:
+    test "$(git -C ../pwo-ink-geometry rev-parse HEAD)" = "$(cat src/ink-geometry/revision)"
+    cargo +1.98.1 build --locked --offline --release --features web-abi --target wasm32-unknown-unknown --target-dir target/ink-geometry --manifest-path ../pwo-ink-geometry/Cargo.toml
+    node -e "const fs = require('node:fs'); fs.writeFileSync('src/ink-geometry/distance.wasm.b64', fs.readFileSync('target/ink-geometry/wasm32-unknown-unknown/release/pwo_ink_geometry.wasm').toString('base64') + '\n')"
