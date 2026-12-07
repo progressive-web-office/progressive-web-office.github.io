@@ -1,0 +1,45 @@
+{
+  "plain": { "source": {} },
+  "scalars": {
+    "source": {
+      "title": { "type": "text", "value": "Sample: 07" },
+      "count": { "type": "integer", "value": 7 },
+      "code": { "type": "text", "value": "007" },
+      "ready": { "type": "boolean", "value": false },
+      "label": { "type": "text", "value": "false" },
+      "day": { "type": "text", "value": "2040-04-03" },
+      "literal": { "type": "text", "value": "2040-04-03" }
+    }
+  },
+  "collections": {
+    "source": {
+      "tags": { "type": "text_list", "value": ["circle", "square"] },
+      "keywords": { "type": "text_list", "value": ["grid", "light, blue"] },
+      "instrument": {
+        "type": "flat_map",
+        "value": {
+          "unit": { "type": "text", "value": "mm" },
+          "scale": { "type": "integer", "value": 2 }
+        }
+      }
+    }
+  },
+  "unicode-multiline": {
+    "source": {
+      "description": { "type": "text", "value": "Lumière à l’est\n星と月 🌙" }
+    }
+  },
+  "wikilinks": { "source": {} },
+  "attachments": { "source": {} },
+  "invalid-flow-list": { "source": null },
+  "empty-title": {
+    "source": { "title": { "type": "text", "value": "" } },
+    "afterPwoExport": {}
+  },
+  "flat-lists": {
+    "source": {
+      "tags": { "type": "text_list", "value": ["circle", "square"] },
+      "keywords": { "type": "text_list", "value": ["grid", "light, blue"] }
+    }
+  }
+}
