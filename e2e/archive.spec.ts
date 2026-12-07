@@ -108,7 +108,7 @@ test('comments lines of a source file in its own comment syntax (FILE-024)', asy
 
 test('shows the pictures of a note of a folder and keeps them on export; Save as writes outside the folder (MD-018)', async ({ page }) => {
   const errors = await openApp(page);
-  const note = '# Results\n\n![Voltage](<img/photo été.png>)\n\n<p align="center"><img src="img/diagram.png" alt="Diagram"></p>\n\nAn embed: ![[logo.png]]\n';
+  const note = '# Results\n\n![Voltage](<img/photo été.png>)\n\n<p align="center"><img src="img/diagram.png" alt="Diagram"></p>\n\nAn embed: ![[logo.png]]\n\n[Open photo](img/photo%20été.png)\n';
   const zip = zipSync({ 'notes/report.md': strToU8(note), 'notes/img/photo été.png': new Uint8Array(PNG), 'notes/img/diagram.png': new Uint8Array(PNG), 'logo.png': new Uint8Array(PNG), 'syllabus.docx': strToU8('x') });
   await openFile(page, 'course.zip', Buffer.from(zip), 'application/zip');
   const panel = page.getByRole('complementary', { name: 'Folder' });
@@ -130,7 +130,10 @@ test('shows the pictures of a note of a folder and keeps them on export; Save as
   const mdz = await saveAs(page, 'Markdown package (.mdz)');
   expect(mdz.name).toBe('report.mdz');
   const files = unzipSync(new Uint8Array(mdz.data));
-  expect(Object.keys(files).filter((p) => p.startsWith('assets/images/'))).toHaveLength(1);
+  const imagePaths = Object.keys(files).filter((p) => p.startsWith('assets/images/'));
+  expect(imagePaths).toHaveLength(1);
+  expect(new TextDecoder().decode(files['index.md'])).toContain(`[Open photo](./${imagePaths[0]})`);
+  expect(Buffer.from(files[imagePaths[0]!]!)).toEqual(PNG);
   const archive = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Download the archive with its changes' }).click();
   const chunks: Buffer[] = [];

@@ -27,6 +27,13 @@ document.mdz (ZIP archive)
     └── files/
 ```
 
+When a note contains an image and a text link to that same local file, the
+MDZ export points both at the packaged image. Matching uses the relative
+path from the note, so two images named `marker.svg` in different folders
+can have different destinations. A query or fragment on the hyperlink
+follows it into the package. A reference to a missing file keeps its
+original destination.
+
 ## Manifest
 
 ```json
