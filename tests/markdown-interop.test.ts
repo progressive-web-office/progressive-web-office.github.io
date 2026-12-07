@@ -97,11 +97,32 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
 });
 
 const ardoisix = process.env.ARDOISIX_BIN;
-function runArdoisix(command: 'markdown-roundtrip' | 'markdown-inspect', input: string) {
+type RefusalCode = 'invalid_frontmatter' | 'unsupported_frontmatter' | 'invalid_utf8' | 'input_too_large';
+
+function runArdoisix(command: 'markdown-roundtrip' | 'markdown-inspect', input: string | Buffer, refusal: RefusalCode | null = null) {
   if (!ardoisix) throw new Error('Supply ARDOISIX_BIN to run the exchange');
-  const result = spawnSync(ardoisix, [command], { input, encoding: 'utf8', timeout: 10000 });
-  if (result.error) throw result.error;
-  return result;
+  // A successful round trip at the CLI input limit writes all 8 MiB back.
+  const options = { input, timeout: 10000, maxBuffer: 9 * 1024 * 1024 };
+  const plain = spawnSync(ardoisix, [command], options);
+  if (plain.error) throw plain.error;
+  const reported = spawnSync(ardoisix, [command, '--diagnostics'], options);
+  if (reported.error) throw reported.error;
+
+  expect(reported.status).toBe(plain.status);
+  expect(reported.stdout.equals(plain.stdout)).toBe(true);
+  expect(JSON.parse(reported.stderr.toString('utf8'))).toEqual({
+    status: refusal === null ? 'accepted' : 'rejected',
+    code: refusal,
+    loss_assessment: 'not_performed',
+  });
+  if (refusal === null) {
+    expect(plain.status).toBe(0);
+    expect(plain.stderr.length).toBe(0);
+  } else {
+    expect(plain.status).toBeGreaterThan(0);
+    expect(plain.stdout.length).toBe(0);
+  }
+  return { stdout: plain.stdout.toString('utf8'), stderr: plain.stderr.toString('utf8') };
 }
 
 // The CLI emits i64 values as JSON numbers. Recover wide integers from their
@@ -114,25 +135,37 @@ function parseInspection(json: string): unknown {
   });
 }
 
-function expectInvalidFrontmatter(result: ReturnType<typeof runArdoisix>) {
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.stdout).toBe('');
-  expect(result.stderr).toMatch(/invalid.*frontmatter/i);
-}
-
 describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local Ardoisix CLI', () => {
   it.each(corpus.cases)('$id exchanges source and PWO output', sample => {
     const { source, options, expected, observeDocument } = loadCase(sample);
     const fromPwo = writeMarkdown(readMarkdown(source, options));
     for (const input of [source, fromPwo]) {
-      const result = runArdoisix('markdown-roundtrip', input);
-      if (sample.id === 'invalid-flow-list') {
-        expectInvalidFrontmatter(result);
+      const invalid = sample.id === 'invalid-flow-list';
+      const result = runArdoisix('markdown-roundtrip', input, invalid ? 'invalid_frontmatter' : null);
+      if (invalid) {
+        expect(result.stderr).toMatch(/invalid.*frontmatter/i);
       } else {
-        expect(result.status, result.stderr).toBe(0);
         expect(result.stdout).toBe(input);
         expect(observeDocument(readMarkdown(result.stdout, options))).toEqual(expected);
       }
+    }
+  });
+
+  it.each([
+    { name: 'mixed YAML list', input: Buffer.from('---\nitems: [one, 2]\n---\n'), code: 'unsupported_frontmatter' },
+    { name: 'invalid UTF-8', input: Buffer.from([0x61, 0xff]), code: 'invalid_utf8' },
+  ] as const)('reports $name on both commands', ({ input, code }) => {
+    for (const command of ['markdown-roundtrip', 'markdown-inspect'] as const) {
+      runArdoisix(command, input, code);
+    }
+  });
+
+  it('accepts exactly 8 MiB of UTF-8 and rejects one additional byte', () => {
+    const input = 'é'.repeat(4 * 1024 * 1024);
+    expect(runArdoisix('markdown-roundtrip', input).stdout).toBe(input);
+    expect(parseInspection(runArdoisix('markdown-inspect', input).stdout)).toEqual({ properties: {} });
+    for (const command of ['markdown-roundtrip', 'markdown-inspect'] as const) {
+      runArdoisix(command, input + 'a', 'input_too_large');
     }
   });
 
@@ -156,7 +189,6 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
     };
     for (const input of [source, writeMarkdown(readMarkdown(source))]) {
       const result = runArdoisix('markdown-inspect', input);
-      expect(result.status, result.stderr).toBe(0);
       expect(parseInspection(result.stdout)).toEqual({ properties });
     }
   });
@@ -170,11 +202,10 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
       { stage: 'PWO export', input: exported, properties: profile.afterPwoExport ?? profile.source },
     ];
     for (const { stage, input, properties } of stages) {
-      const result = runArdoisix('markdown-inspect', input);
+      const result = runArdoisix('markdown-inspect', input, properties === null ? 'invalid_frontmatter' : null);
       if (properties === null) {
-        expectInvalidFrontmatter(result);
+        expect(result.stderr).toMatch(/invalid.*frontmatter/i);
       } else {
-        expect(result.status, stage + ': ' + result.stderr).toBe(0);
         expect(parseInspection(result.stdout), stage).toEqual({ properties });
       }
     }

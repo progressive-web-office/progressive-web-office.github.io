@@ -143,7 +143,7 @@ writer. Consumers can use the same inputs to record their own round-trip
 behavior and diagnostics.
 
 The round-trip and inspection tests target Ardoisix revision
-`55aa98e85d63cd553e01cb68c1afffacd97abb44`. Build the CLI and supply its
+`9a0e039db6c094dfaa2c91682fca75b29ecec53d`. Build the CLI and supply its
 executable when running the exchange from PWO.
 
 ```sh
@@ -174,6 +174,14 @@ An additional synthetic note checks signed 64-bit identifiers before and after
 PWO export. The inspection test reads large integers from the JSON reviver’s
 original source digits as `BigInt` (Node.js 22 or later). This keeps adjacent
 identifiers distinct and preserves the difference between numbers and quoted text.
+
+Each CLI call is compared with a second call using `--diagnostics`. Both
+must have identical standard output bytes and exit status. The diagnostic
+on standard error must contain exactly the expected status, refusal code
+(or `null` on success), and `loss_assessment: "not_performed"`. This also
+applies to notes with image references. The exchange checks the refusal
+codes for malformed YAML, an unsupported mixed list, invalid UTF-8 and
+input larger than 8 MiB. A UTF-8 note of exactly 8 MiB is accepted.
 
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
