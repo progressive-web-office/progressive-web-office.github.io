@@ -6,7 +6,7 @@ import { strFromU8 } from 'fflate';
 import { readZip, type ZipEntries } from '../core/zip';
 import { readMarkdown } from './markdown-reader';
 import { isSafeArchivePath, validateManifest, type MdzManifest } from './mdz-manifest';
-import { cleanMeta, mediaTypeForName, type RichDocument } from './model';
+import { cleanMeta, hashBytes, mediaTypeForName, type RichDocument } from './model';
 
 /** Thrown when the user cancels the entry-document choice. */
 export class MdzCancelled extends Error {
@@ -27,6 +27,8 @@ export interface MdzExtras {
   manifest?: MdzManifest;
   /** Files written back unchanged, keyed by their path in the MDZ. */
   files: Record<string, Uint8Array>;
+  /** In-document link paths for images imported from this archive, indexed by path. */
+  imageKeysByPath?: Record<string, string>;
   /** Original Markdown file name. */
   filename?: string;
 }
@@ -86,6 +88,12 @@ export async function readMdz(bytes: Uint8Array, opts: MdzReadOptions = {}): Pro
   return zip['manifest.json'] ? readNative(zip) : readPlain(zip, opts);
 }
 
+// A later MDZ save can rename a displayed image. Keep the identity for every
+// source path, including aliases that share the same bytes.
+function imageKeysByPath(zip: ZipEntries, imagePaths: Set<string>, prefix = ''): Record<string, string> {
+  return Object.fromEntries([...imagePaths].map(path => [prefix + path, hashBytes(zip[path]!)]));
+}
+
 function readNative(zip: ZipEntries): RichDocument {
   let raw: unknown;
   try {
@@ -99,7 +107,7 @@ function readNative(zip: ZipEntries): RichDocument {
   const index = zip['index.md'];
   if (!index) throw new Error('Invalid MDZ package: index.md is missing.');
 
-  const used = new Set<string>(['manifest.json', 'index.md']);
+  const images = new Set<string>();
   const doc = readMarkdown(strFromU8(index), {
     resolveImage: (src) => {
       const path = resolveArchivePath('', src);
@@ -107,13 +115,13 @@ function readNative(zip: ZipEntries): RichDocument {
       if (!path || !data) return undefined;
       const mediaType = mediaTypeForName(path);
       if (!mediaType.startsWith('image/')) return undefined;
-      used.add(path);
+      images.add(path);
       return { data, mediaType, name: basename(path) };
     },
   });
   const files: Record<string, Uint8Array> = {};
   for (const [path, data] of Object.entries(zip)) {
-    if (!used.has(path) && !path.endsWith('/') && !JUNK.test(path) && isSafeArchivePath(path)) files[path] = data;
+    if (path !== 'manifest.json' && path !== 'index.md' && !images.has(path) && !path.endsWith('/') && !JUNK.test(path) && isSafeArchivePath(path)) files[path] = data;
   }
   // DOC-017: the manifest wins; a front matter in index.md fills the gaps.
   const keywords = typeof manifest.keywords === 'string' ? manifest.keywords.split(',') : (manifest.keywords ?? undefined);
@@ -131,7 +139,7 @@ function readNative(zip: ZipEntries): RichDocument {
   const fromFrontMatter = cleanMeta(doc.meta);
   if (fromFrontMatter.title && fromManifest.title === undefined) fromManifest.title = fromFrontMatter.title;
   doc.meta = { ...fromFrontMatter, ...fromManifest };
-  const extras: MdzExtras = { manifest, files };
+  const extras: MdzExtras = { manifest, files, imageKeysByPath: imageKeysByPath(zip, images) };
   if (manifest.filename) extras.filename = manifest.filename;
   doc.extras = { ...doc.extras, mdz: extras };
   return doc;
@@ -154,7 +162,7 @@ async function readPlain(zip: ZipEntries, opts: MdzReadOptions): Promise<RichDoc
     entry = chosen;
   }
   const base = dirname(entry);
-  const used = new Set<string>([entry]);
+  const images = new Set<string>();
   const doc = readMarkdown(strFromU8(zip[entry]!), {
     resolveImage: (src) => {
       const path = resolveArchivePath(base, src);
@@ -162,21 +170,23 @@ async function readPlain(zip: ZipEntries, opts: MdzReadOptions): Promise<RichDoc
       if (!path || !data) return undefined;
       const mediaType = mediaTypeForName(path);
       if (!mediaType.startsWith('image/')) return undefined;
-      used.add(path);
+      images.add(path);
       return { data, mediaType, name: basename(path) };
     },
     // Links to other files of the archive keep working once moved to assets/files/.
     rewriteLink: (href) => {
       const path = resolveArchivePath(base, href);
-      return path && zip[path] ? `./assets/files/${path}` : href;
+      if (!path || !zip[path]) return href;
+      const suffix = href.match(/[?#].*$/)?.[0] ?? '';
+      return `./assets/files/${encodeURI(path)}${suffix}`;
     },
   });
   const files: Record<string, Uint8Array> = {};
   for (const [path, data] of Object.entries(zip)) {
-    if (used.has(path) || path.endsWith('/') || JUNK.test(path) || !isSafeArchivePath(path)) continue;
+    if (path === entry || images.has(path) || path.endsWith('/') || JUNK.test(path) || !isSafeArchivePath(path)) continue;
     files[`assets/files/${path}`] = data;
   }
   doc.meta.title ??= basename(entry).replace(MD, '');
-  doc.extras = { ...doc.extras, mdz: { files, filename: basename(entry) } satisfies MdzExtras };
+  doc.extras = { ...doc.extras, mdz: { files, filename: basename(entry), imageKeysByPath: imageKeysByPath(zip, images, 'assets/files/') } satisfies MdzExtras };
   return doc;
 }

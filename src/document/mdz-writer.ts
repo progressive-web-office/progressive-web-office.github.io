@@ -5,7 +5,7 @@ import { assetCategory, MDZ_VERSION, type MdzAsset, type MdzManifest } from './m
 import type { MdzExtras } from './mdz-reader';
 import { cleanMeta, extensionForType, isCodeCellRun, isImageRun, mediaTypeForName, paragraphText, type Block, type RichDocument } from './model';
 
-function* imageRuns(blocks: Block[]): Generator<{ image: string; alt?: string }> {
+function* imageRuns(blocks: Block[]): Generator<{ image: string; alt?: string; src?: string }> {
   for (const b of blocks) {
     if (b.type === 'paragraph') {
       for (const r of b.runs) {
@@ -19,6 +19,26 @@ function* imageRuns(blocks: Block[]): Generator<{ image: string; alt?: string }>
   }
 }
 
+// Compare note-relative destinations without treating different parent folders
+// as one root. This is a lookup among embedded resources, never a file read.
+function relativeLinkPath(href: string): string | undefined {
+  const path = href.split(/[?#]/, 1)[0];
+  if (!path || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(path) || path.includes('\\')) return undefined;
+  let decoded: string;
+  try {
+    decoded = decodeURI(path);
+  } catch {
+    return undefined;
+  }
+  const parts: string[] = [];
+  for (const part of decoded.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..' && parts.length && parts.at(-1) !== '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
+}
+
 const slug = (s: string): string => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'asset';
 
 export function writeMdz(doc: RichDocument): Uint8Array {
@@ -26,11 +46,14 @@ export function writeMdz(doc: RichDocument): Uint8Array {
   const assets: MdzAsset[] = [];
   const entries: ZipEntryInput[] = [];
   const imagePaths = new Map<string, string>();
+  const linkedImages = new Map(Object.entries(extras?.imageKeysByPath ?? {}));
 
   for (const run of imageRuns(doc.blocks)) {
-    if (imagePaths.has(run.image)) continue;
     const res = doc.resources.get(run.image);
     if (!res) continue;
+    const sourcePath = run.src && relativeLinkPath(run.src);
+    if (sourcePath) linkedImages.set(sourcePath, run.image);
+    if (imagePaths.has(run.image)) continue;
     const path = `assets/images/${run.image}.${extensionForType(res.mediaType)}`;
     imagePaths.set(run.image, path);
     assets.push({ id: run.image, path, type: 'image', ...(run.alt ? { alt: run.alt } : {}) });
@@ -66,7 +89,16 @@ export function writeMdz(doc: RichDocument): Uint8Array {
   if (meta.keywords) manifest.keywords = meta.keywords;
   else delete manifest.keywords;
 
-  const markdown = writeMarkdown(doc, { imageUrl: (key) => `./${imagePaths.get(key) ?? ''}`, frontMatter: false });
+  const markdown = writeMarkdown(doc, {
+    imageUrl: (key) => `./${imagePaths.get(key) ?? ''}`,
+    linkUrl: href => {
+      const source = relativeLinkPath(href);
+      const key = source && linkedImages.get(source);
+      const target = key && imagePaths.get(key);
+      return target ? `./${target}${href.match(/[?#].*$/)?.[0] ?? ''}` : href;
+    },
+    frontMatter: false,
+  });
   return writeZip([
     { path: 'index.md', data: markdown },
     { path: 'manifest.json', data: JSON.stringify(manifest, null, 2) + '\n' },

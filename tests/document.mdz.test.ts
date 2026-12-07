@@ -6,6 +6,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { isSafeArchivePath, validateManifest, MDZ_VERSION } from '../src/document/mdz-manifest';
 import { readMdz, MdzCancelled } from '../src/document/mdz-reader';
 import { writeMdz } from '../src/document/mdz-writer';
+import { readMarkdown } from '../src/document/markdown-reader';
+import { writeMarkdown } from '../src/document/markdown-writer';
 import { detectFormat } from '../src/core/format';
 import { paragraph } from '../src/document/model';
 import { PNG_1PX, richSample } from './fixtures';
@@ -107,6 +109,50 @@ describe('MD-005/008/009 MDZ writer', () => {
     expect(zip[asset.path]).toEqual(PNG_1PX);
     expect(strFromU8(zip['index.md']!)).toContain(`](./${asset.path})`);
     expect(detectFormat('x.mdz', bytes)).toBe('mdz');
+  });
+
+  it('DOC-015 MD-008 keeps text links to embedded folder images portable', async () => {
+    const folder = 'tests/fixtures/markdown-interop/notes/field-notes';
+    const source = readFileSync(resolve(folder, 'locations.md'), 'utf8') +
+      '\n[View](./field%20kit/marker.svg?mode=print#view) [Circle](../../assets/marker.svg) ' +
+      '[Web](https://example.org/marker.svg) [Section](#view)\n';
+    const note = readMarkdown(source, {
+      keepImageLinks: true,
+      resolveImage: ref => {
+        if (!['field kit/marker.svg', '../../assets/marker.svg'].includes(ref)) return undefined;
+        return { data: new Uint8Array(readFileSync(resolve(folder, ref))), mediaType: 'image/svg+xml' };
+      },
+    });
+    const textBeforeExport = writeMarkdown(note);
+    const bytes = writeMdz(note);
+    const zip = unzipSync(bytes);
+    const md = strFromU8(zip['index.md']!);
+    for (const [image, link, path] of [
+      ['Local square', 'Open the square', 'field kit/marker.svg'],
+      ['Shared circle', 'Circle', '../../assets/marker.svg'],
+    ] as const) {
+      const url = md.split(`![${image}](`)[1]!.split(')')[0]!;
+      expect(md).toContain(`[${link}](${url})`);
+      expect(zip[url.slice(2)]).toEqual(new Uint8Array(readFileSync(resolve(folder, path))));
+      if (link === 'Open the square') expect(md).toContain(`[View](${url}?mode=print#view)`);
+    }
+    expect(md).toContain('[open the missing marker](../unfiled/marker.svg)');
+    expect(md).toContain('[Web](https://example.org/marker.svg) [Section](#view)');
+    expect(writeMarkdown(note)).toBe(textBeforeExport);
+    expect(strFromU8(unzipSync(writeMdz(await readMdz(bytes)))['index.md']!)).toBe(md);
+  });
+
+  it.each([false, true])('MD-008 rewrites links to renamed imported images (native MDZ: %s)', async native => {
+    const files: Record<string, string | Uint8Array> = {
+      'index.md': '[Earlier link](./fig/p.png#view)\n\n![pixel](fig/p.png)\n',
+      'fig/p.png': PNG_1PX,
+    };
+    if (native) files['manifest.json'] = JSON.stringify({ version: '1.1.0', title: 'Figure' });
+    const zip = unzipSync(writeMdz(await readMdz(mdzBytes(files))));
+    const path = Object.keys(zip).find(p => p.startsWith('assets/images/'));
+    expect(path).toBeDefined();
+    expect(strFromU8(zip['index.md']!)).toContain(`[Earlier link](./${path}#view)`);
+    expect(zip[path!]).toEqual(PNG_1PX);
   });
 
   it('round-trips through readMdz', async () => {

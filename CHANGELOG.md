@@ -274,6 +274,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- MDZ exports keep text links to embedded local images pointing at the
+  packaged bytes, including images from different folders with the same name
+  (DOC-015, MD-008).
+
 - The atlas of documents read only documents up to 50 MB: it now reads them
   up to the size PWO opens (200 MB), and names those larger, rather than
   saying there is no document to read (ATLAS-024).

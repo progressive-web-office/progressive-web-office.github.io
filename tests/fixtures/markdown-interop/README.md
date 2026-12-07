@@ -81,7 +81,7 @@ unresolved. Supplying the same directory layout restores the square and
 circle. The ordinary links remain clickable text with their original
 destinations, including the link to the missing file.
 
-As an additional PWO browser check, exporting the note as an MDZ package
+In the PWO browser build used for this corpus reference revision, exporting the note as an MDZ package
 includes both available SVGs, each with its own image entry. The Markdown
 inside the package points the two images at those entries. The ordinary
 links and the missing image still point to their original relative paths.

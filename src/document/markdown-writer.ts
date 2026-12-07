@@ -63,6 +63,8 @@ export interface MarkdownWriteOptions {
    * that a standalone `.md` file stays self-contained.
    */
   imageUrl?: (key: string) => string;
+  /** Destination of an ordinary hyperlink in the output document. */
+  linkUrl?: (href: string) => string;
   /** Write document properties as YAML front matter (default true; MDZ keeps them in its manifest). */
   frontMatter?: boolean;
 }
@@ -322,7 +324,8 @@ class MarkdownWriter {
       while (open.length > keep) {
         const m = open.pop()!;
         if (m === 'link') {
-          out += `](${link ?? ''})`;
+          const href = link ?? '';
+          out += `](${this.opts.linkUrl?.(href) ?? href})`;
           link = undefined;
         } else {
           out += CLOSE[m];
