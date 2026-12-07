@@ -142,22 +142,25 @@ Run `npm test -- tests/markdown-interop.test.ts` to check PWO's reader and
 writer. Consumers can use the same inputs to record their own round-trip
 behavior and diagnostics.
 
-To check an exchange with a local Ardoisix build, supply its executable
-when running the same test from PWO:
+The full corpus was verified with Ardoisix revision
+`aa28799c4844771ff1b5f08bced214b127c9cce9`. Build the CLI and supply its
+executable when running the exchange from PWO.
 
 ```sh
-ARDOISIX_BIN=/absolute/path/to/ardoisix npm test -- tests/markdown-interop.test.ts
+ARDOISIX_BIN=/absolute/path/to/ardoisix npm test -- --environment=node tests/markdown-interop.test.ts
 ```
 
-The test sends each corpus note to `markdown-roundtrip` twice, once from
-the fixture and once from PWO's writer. PWO then imports the returned text
-and checks its paragraphs, properties, wikilinks and image references
-against the corpus. For an accepted input it also checks that the CLI
-preserves its source. For malformed YAML it expects a diagnostic and empty
-output. Flat lists of strings must round-trip in order. The Unicode multiline property must
-retain its YAML source and line breaks through the exchange. PWO reads the
-property as raw frontmatter. The mixed collection with a nested mapping may
-return an explicit unsupported-feature diagnostic. PWO supplies the fixture's image bytes during reimport.
+The test sends the original Markdown and PWO's export of each of the nine
+notes to `markdown-roundtrip`. For the eight valid inputs, Ardoisix must
+preserve the text of each version exactly. PWO then reimports it and
+checks the paragraphs, properties, wikilinks and image references against
+the corpus. PWO supplies the fixture's image bytes during reimport.
+
+The mixed collection includes ordered text lists and an `instrument` mapping
+with `unit: mm` and `scale: 2`. PWO retains that mapping and the multiline
+Unicode property as raw frontmatter. For the malformed flow list, the CLI
+must report an error and leave standard output empty.
+
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
 `ARDOISIX_BIN` is unset.
