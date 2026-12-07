@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "profile": "PWO Markdown reader and writer, relative image links retained",
   "referenceRevision": "c839382f0c64b8f445571fc19d757fc1b7cca216",
   "license": "AGPL-3.0-or-later",
@@ -231,6 +231,36 @@
       "openDecisions": [
         "scalar-types",
         "loss-reporting"
+      ]
+    },
+    {
+      "id": "flat-lists",
+      "input": "flat-lists.md",
+      "expected": {
+        "properties": {
+          "tags": {
+            "kind": "list",
+            "items": [
+              "circle",
+              "square"
+            ]
+          },
+          "keywords": {
+            "kind": "list",
+            "items": [
+              "grid",
+              "light, blue"
+            ]
+          }
+        },
+        "paragraphs": [
+          "Inventory."
+        ]
+      },
+      "expectedReadError": null,
+      "losses": [],
+      "openDecisions": [
+        "source-format"
       ]
     }
   ]

@@ -60,7 +60,7 @@ function loadCase(sample: Example) {
 
 describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability corpus', () => {
   it('identifies each example and its open decisions', () => {
-    expect(corpus.version).toBe('1.0.0');
+    expect(corpus.version).toBe('1.1.0');
     expect(corpus.cases.length).toBeGreaterThan(0);
     expect(new Set(corpus.cases.map(c => c.id)).size).toBe(corpus.cases.length);
     for (const c of corpus.cases) {

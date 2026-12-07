@@ -1,4 +1,4 @@
-# Markdown interchange corpus, version 1.0.0
+# Markdown interchange corpus, version 1.1.0
 
 This directory contains original, synthetic UTF-8 notes for comparing Markdown
 import and export across applications. Its first profile records observable
@@ -9,6 +9,11 @@ MUST-004. Its storage model, diagnostic policy and output format are open.
 The manifest's `referenceRevision` identifies the PWO reader and writer used
 to establish these observations. The corpus itself is distributed at the
 commit containing this directory; record both revisions when reporting results.
+
+Version 1.1.0 adds `flat-lists`, derived from `collections` by removing its
+nested `instrument` mapping. It checks ordered strings in both block and flow
+sequences, including a quoted item containing a comma. The original eight cases
+and the manifest schema are unchanged.
 
 ## Running a comparison
 
@@ -43,7 +48,7 @@ when consuming the corpus remotely.
 | `losses` | Observed export losses. The adapter checks each `sourceOnly` marker as a literal, case-sensitive substring present in the input and absent from the export. The accompanying description explains its significance. An empty list means no recorded loss among the tested observations. |
 | `openDecisions` | Identifiers in the manifest's decision table. These identify choices such as date typing, unknown property retention, loss reporting or source formatting. |
 
-Version 1.0.0 defines only successful reads. Every case must supply
+The 1.x PWO profile defines only successful reads. Every case must supply
 `expectedReadError: null` and an `expected` object. A consumer of this version
 should reject a manifest using a non-null error or missing expectations.
 An example requiring a thrown error needs a future format revision defining
