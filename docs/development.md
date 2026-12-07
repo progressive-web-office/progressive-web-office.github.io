@@ -143,7 +143,7 @@ writer. Consumers can use the same inputs to record their own round-trip
 behavior and diagnostics.
 
 The round-trip and inspection tests target Ardoisix revision
-`e3a91715dad76dd32341b2ddc439cc2d1203daa3`. Build the CLI and supply its
+`55aa98e85d63cd553e01cb68c1afffacd97abb44`. Build the CLI and supply its
 executable when running the exchange from PWO.
 
 ```sh
@@ -169,6 +169,11 @@ original note. A value of `null` means that inspection must reject it.
 source. For example, Ardoisix reads an explicit empty title as an empty
 string, and the title is absent after PWO exports the note. Both date-like
 values in the scalar fixture are observed as text in this Ardoisix version.
+
+An additional synthetic note checks signed 64-bit identifiers before and after
+PWO export. The inspection test reads large integers from the JSON reviver’s
+original source digits as `BigInt` (Node.js 22 or later). This keeps adjacent
+identifiers distinct and preserves the difference between numbers and quoted text.
 
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
