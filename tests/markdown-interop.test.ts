@@ -25,6 +25,13 @@ interface Example {
 const corpus: { version: string; decisions: Record<string, string>; cases: Example[] } =
   JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 
+interface InspectionExample {
+  source: Record<string, unknown> | null;
+  afterPwoExport?: Record<string, unknown>;
+}
+const inspection: Record<string, InspectionExample> =
+  JSON.parse(readFileSync('tests/fixtures/ardoisix-inspect.json', 'utf8'));
+
 function observe(doc: RichDocument, assetBytes: (path: string) => Uint8Array | undefined) {
   const extra = doc.extras?.frontMatter;
   const properties = Object.fromEntries(readProperties(doc.meta, typeof extra === 'string' ? extra : '')
@@ -62,6 +69,7 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
   it('identifies each example and its open decisions', () => {
     expect(corpus.version).toBe('1.1.0');
     expect(corpus.cases.length).toBeGreaterThan(0);
+    expect(Object.keys(inspection).sort()).toEqual(corpus.cases.map(c => c.id).sort());
     expect(new Set(corpus.cases.map(c => c.id)).size).toBe(corpus.cases.length);
     for (const c of corpus.cases) {
       for (const id of c.openDecisions) expect(Object.hasOwn(corpus.decisions, id)).toBe(true);
@@ -84,11 +92,17 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
 });
 
 const ardoisix = process.env.ARDOISIX_BIN;
-function runArdoisix(input: string) {
+function runArdoisix(command: 'markdown-roundtrip' | 'markdown-inspect', input: string) {
   if (!ardoisix) throw new Error('Supply ARDOISIX_BIN to run the exchange');
-  const result = spawnSync(ardoisix, ['markdown-roundtrip'], { input, encoding: 'utf8', timeout: 10000 });
+  const result = spawnSync(ardoisix, [command], { input, encoding: 'utf8', timeout: 10000 });
   if (result.error) throw result.error;
   return result;
+}
+
+function expectInvalidFrontmatter(result: ReturnType<typeof runArdoisix>) {
+  expect(result.status).toBeGreaterThan(0);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toMatch(/invalid.*frontmatter/i);
 }
 
 describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local Ardoisix CLI', () => {
@@ -96,15 +110,32 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
     const { source, options, expected, observeDocument } = loadCase(sample);
     const fromPwo = writeMarkdown(readMarkdown(source, options));
     for (const input of [source, fromPwo]) {
-      const result = runArdoisix(input);
+      const result = runArdoisix('markdown-roundtrip', input);
       if (sample.id === 'invalid-flow-list') {
-        expect(result.status).toBeGreaterThan(0);
-        expect(result.stdout).toBe('');
-        expect(result.stderr).toMatch(/invalid.*frontmatter/i);
+        expectInvalidFrontmatter(result);
       } else {
         expect(result.status, result.stderr).toBe(0);
         expect(result.stdout).toBe(input);
         expect(observeDocument(readMarkdown(result.stdout, options))).toEqual(expected);
+      }
+    }
+  });
+
+  it.each(corpus.cases)('$id inspects the properties of the original and the PWO export', sample => {
+    const { source, options } = loadCase(sample);
+    const exported = writeMarkdown(readMarkdown(source, options));
+    const profile = inspection[sample.id]!;
+    const stages = [
+      { stage: 'source', input: source, properties: profile.source },
+      { stage: 'PWO export', input: exported, properties: profile.afterPwoExport ?? profile.source },
+    ];
+    for (const { stage, input, properties } of stages) {
+      const result = runArdoisix('markdown-inspect', input);
+      if (properties === null) {
+        expectInvalidFrontmatter(result);
+      } else {
+        expect(result.status, stage + ': ' + result.stderr).toBe(0);
+        expect(JSON.parse(result.stdout), stage).toEqual({ properties });
       }
     }
   });

@@ -142,8 +142,8 @@ Run `npm test -- tests/markdown-interop.test.ts` to check PWO's reader and
 writer. Consumers can use the same inputs to record their own round-trip
 behavior and diagnostics.
 
-The full corpus was verified with Ardoisix revision
-`aa28799c4844771ff1b5f08bced214b127c9cce9`. Build the CLI and supply its
+The round-trip and inspection tests target Ardoisix revision
+`e3a91715dad76dd32341b2ddc439cc2d1203daa3`. Build the CLI and supply its
 executable when running the exchange from PWO.
 
 ```sh
@@ -160,6 +160,15 @@ The mixed collection includes ordered text lists and an `instrument` mapping
 with `unit: mm` and `scale: 2`. PWO retains that mapping and the multiline
 Unicode property as raw frontmatter. For the malformed flow list, the CLI
 must report an error and leave standard output empty.
+
+For the same two inputs, `markdown-inspect` returns the properties as tagged
+JSON values. The test compares them with the Ardoisix expectations in
+`tests/fixtures/ardoisix-inspect.json`. The `source` entry describes the
+original note. A value of `null` means that inspection must reject it.
+`afterPwoExport` records a different expected result where PWO changes the
+source. For example, Ardoisix reads an explicit empty title as an empty
+string, and the title is absent after PWO exports the note. Both date-like
+values in the scalar fixture are observed as text in this Ardoisix version.
 
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
