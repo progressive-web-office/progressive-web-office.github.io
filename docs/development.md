@@ -154,9 +154,10 @@ the fixture and once from PWO's writer. PWO then imports the returned text
 and checks its paragraphs, properties, wikilinks and image references
 against the corpus. For an accepted input it also checks that the CLI
 preserves its source. For malformed YAML it expects a diagnostic and empty
-output. Flat lists of strings must round-trip in order. The mixed collection
-with a nested mapping and the multiline property may return an explicit
-unsupported-feature diagnostic. PWO supplies the fixture's image bytes during reimport.
+output. Flat lists of strings must round-trip in order. The Unicode multiline property must
+retain its YAML source and line breaks through the exchange. PWO reads the
+property as raw frontmatter. The mixed collection with a nested mapping may
+return an explicit unsupported-feature diagnostic. PWO supplies the fixture's image bytes during reimport.
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
 `ARDOISIX_BIN` is unset.

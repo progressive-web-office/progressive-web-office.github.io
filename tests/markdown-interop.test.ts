@@ -101,7 +101,7 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
         expect(result.status).toBeGreaterThan(0);
         expect(result.stdout).toBe('');
         expect(result.stderr).toMatch(/invalid.*frontmatter/i);
-      } else if (['collections', 'unicode-multiline'].includes(sample.id) && result.status !== 0) {
+      } else if (sample.id === 'collections' && result.status !== 0) {
         expect(result.status).toBeGreaterThan(0);
         expect(result.stdout).toBe('');
         expect(result.stderr).toMatch(/unsupported.*frontmatter|frontmatter.*unsupported/i);
