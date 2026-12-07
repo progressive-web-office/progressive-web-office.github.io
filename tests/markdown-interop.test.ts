@@ -16,7 +16,8 @@ interface Example {
     properties: Record<string, unknown>;
     paragraphs: string[];
     wikiLinks?: { reference: string; label: string }[];
-    images?: { path: string; alt: string; resolved: boolean }[];
+    links?: { reference: string; label: string }[];
+    images?: { path: string; alt: string; resolved: boolean; asset?: string }[];
   };
   expectedReadError: null;
   losses: { description: string; sourceOnly: string }[];
@@ -32,7 +33,7 @@ interface InspectionExample {
 const inspection: Record<string, InspectionExample> =
   JSON.parse(readFileSync('tests/fixtures/ardoisix-inspect.json', 'utf8'));
 
-function observe(doc: RichDocument, assetBytes: (path: string) => Uint8Array | undefined) {
+function observe(doc: RichDocument) {
   const extra = doc.extras?.frontMatter;
   const properties = Object.fromEntries(readProperties(doc.meta, typeof extra === 'string' ? extra : '')
     .filter(p => p.key)
@@ -44,11 +45,12 @@ function observe(doc: RichDocument, assetBytes: (path: string) => Uint8Array | u
     paragraphs: paragraphs.map(p => p.runs.map(r => 'text' in r ? r.text : '').join('')),
     wikiLinks: runs.flatMap(r => 'text' in r && r.link?.startsWith('wiki:')
       ? [{ reference: r.link.slice(5), label: r.text }] : []),
+    links: runs.flatMap(r => 'text' in r && r.link && !r.link.startsWith('wiki:')
+      ? [{ reference: r.link, label: r.text }] : []),
     images: runs.flatMap(r => {
       if (!('image' in r)) return [];
       const data = doc.resources.get(r.image)?.data;
-      expect(data).toEqual(assetBytes(r.src ?? ''));
-      return [{ path: r.src, alt: r.alt ?? '', resolved: data !== undefined }];
+      return [{ path: r.src, alt: r.alt ?? '', resolved: data !== undefined, bytes: data }];
     }),
   };
 }
@@ -60,14 +62,18 @@ function loadCase(sample: Example) {
   }]));
   const resolveImage = (reference: string) => assets.get(posix.join(posix.dirname(sample.input), reference));
   const options = { keepImageLinks: true, resolveImage };
-  const expected = { wikiLinks: [], images: [], ...sample.expected };
-  const observeDocument = (doc: RichDocument) => observe(doc, path => resolveImage(path)?.data);
-  return { source, options, expected, observeDocument };
+  const images = (sample.expected.images ?? []).map(({ asset, ...image }) => {
+    const bytes = asset === undefined ? undefined : assets.get(asset)?.data;
+    expect(bytes !== undefined, image.path).toBe(image.resolved);
+    return { ...image, bytes };
+  });
+  const expected = { wikiLinks: [], links: [], ...sample.expected, images };
+  return { source, options, expected };
 }
 
 describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability corpus', () => {
   it('identifies each example and its open decisions', () => {
-    expect(corpus.version).toBe('1.1.0');
+    expect(corpus.version).toBe('1.2.0');
     expect(corpus.cases.length).toBeGreaterThan(0);
     expect(Object.keys(inspection).sort()).toEqual(corpus.cases.map(c => c.id).sort());
     expect(new Set(corpus.cases.map(c => c.id)).size).toBe(corpus.cases.length);
@@ -82,17 +88,27 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
   });
 
   it.each(corpus.cases)('$id imports and reimports the declared observations', sample => {
-    const { source, options, expected, observeDocument } = loadCase(sample);
+    const { source, options, expected } = loadCase(sample);
     expect(sample.expectedReadError).toBeNull();
     const doc = readMarkdown(source, options);
     const exported = writeMarkdown(doc);
     for (const imported of [doc, readMarkdown(exported, options)]) {
-      expect(observeDocument(imported)).toEqual(expected);
+      expect(observe(imported)).toEqual(expected);
     }
     for (const loss of sample.losses) {
       expect(source, loss.description).toContain(loss.sourceOnly);
       expect(exported, loss.description).not.toContain(loss.sourceOnly);
     }
+  });
+
+  it.each(corpus.cases.filter(c => c.assets?.length))('$id keeps references when the exported note travels alone', sample => {
+    const { source, options, expected } = loadCase(sample);
+    const exported = writeMarkdown(readMarkdown(source, options));
+    const standalone = readMarkdown(exported);
+    expect(observe(standalone)).toEqual({
+      ...expected,
+      images: expected.images.map(image => ({ ...image, resolved: false, bytes: undefined })),
+    });
   });
 });
 
@@ -137,7 +153,7 @@ function parseInspection(json: string): unknown {
 
 describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local Ardoisix CLI', () => {
   it.each(corpus.cases)('$id exchanges source and PWO output', sample => {
-    const { source, options, expected, observeDocument } = loadCase(sample);
+    const { source, options, expected } = loadCase(sample);
     const fromPwo = writeMarkdown(readMarkdown(source, options));
     for (const input of [source, fromPwo]) {
       const invalid = sample.id === 'invalid-flow-list';
@@ -146,7 +162,7 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
         expect(result.stderr).toMatch(/invalid.*frontmatter/i);
       } else {
         expect(result.stdout).toBe(input);
-        expect(observeDocument(readMarkdown(result.stdout, options))).toEqual(expected);
+        expect(observe(readMarkdown(result.stdout, options))).toEqual(expected);
       }
     }
   });
