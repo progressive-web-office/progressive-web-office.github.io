@@ -76,6 +76,11 @@ describe('DOC-043 NOTE-001 FOLDER-005 MD-018 shared Markdown interoperability co
     }
   });
 
+  it('distinguishes adjacent integer identifiers beyond the JavaScript safe range', () => {
+    const raw = '[9007199254740992,9007199254740993,"9007199254740993",7]';
+    expect(parseInspection(raw)).toEqual([9007199254740992n, 9007199254740993n, '9007199254740993', 7]);
+  });
+
   it.each(corpus.cases)('$id imports and reimports the declared observations', sample => {
     const { source, options, expected, observeDocument } = loadCase(sample);
     expect(sample.expectedReadError).toBeNull();
@@ -97,6 +102,16 @@ function runArdoisix(command: 'markdown-roundtrip' | 'markdown-inspect', input: 
   const result = spawnSync(ardoisix, [command], { input, encoding: 'utf8', timeout: 10000 });
   if (result.error) throw result.error;
   return result;
+}
+
+// The CLI emits i64 values as JSON numbers. Recover wide integers from their
+// source digits before the rounded JavaScript Number reaches the assertion.
+function parseInspection(json: string): unknown {
+  return JSON.parse(json, (_key: string, value: unknown, context?: { source?: string }) => {
+    if (typeof value !== 'number' || Number.isSafeInteger(value)) return value;
+    if (!context?.source) throw new Error('Exact integer inspection requires JSON.parse reviver source support');
+    return BigInt(context.source);
+  });
 }
 
 function expectInvalidFrontmatter(result: ReturnType<typeof runArdoisix>) {
@@ -121,6 +136,31 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
     }
   });
 
+  it('preserves signed 64-bit identifiers when inspecting a note before and after PWO export', () => {
+    const source = [
+      '---',
+      'max: 9223372036854775807',
+      'min: -9223372036854775808',
+      'serials: {positive: 9007199254740993, negative: -9007199254740993}',
+      "label: '9007199254740993'",
+      '---', '', 'Identifiers.', '',
+    ].join('\n');
+    const properties = {
+      max: { type: 'integer', value: 9223372036854775807n },
+      min: { type: 'integer', value: -9223372036854775808n },
+      serials: { type: 'flat_map', value: {
+        positive: { type: 'integer', value: 9007199254740993n },
+        negative: { type: 'integer', value: -9007199254740993n },
+      } },
+      label: { type: 'text', value: '9007199254740993' },
+    };
+    for (const input of [source, writeMarkdown(readMarkdown(source))]) {
+      const result = runArdoisix('markdown-inspect', input);
+      expect(result.status, result.stderr).toBe(0);
+      expect(parseInspection(result.stdout)).toEqual({ properties });
+    }
+  });
+
   it.each(corpus.cases)('$id inspects the properties of the original and the PWO export', sample => {
     const { source, options } = loadCase(sample);
     const exported = writeMarkdown(readMarkdown(source, options));
@@ -135,7 +175,7 @@ describe.skipIf(!ardoisix)('MUST-004 / DOC-043 Markdown exchange with the local 
         expectInvalidFrontmatter(result);
       } else {
         expect(result.status, stage + ': ' + result.stderr).toBe(0);
-        expect(JSON.parse(result.stdout), stage).toEqual({ properties });
+        expect(parseInspection(result.stdout), stage).toEqual({ properties });
       }
     }
   });
