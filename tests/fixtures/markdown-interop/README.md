@@ -1,4 +1,4 @@
-# Markdown interchange corpus, version 1.1.0
+# Markdown interchange corpus, version 1.2.0
 
 This directory contains original, synthetic UTF-8 notes for comparing Markdown
 import and export across applications. Its first profile records observable
@@ -10,10 +10,15 @@ The manifest's `referenceRevision` identifies the PWO reader and writer used
 to establish these observations. The corpus itself is distributed at the
 commit containing this directory; record both revisions when reporting results.
 
-Version 1.1.0 adds `flat-lists`, derived from `collections` by removing its
+Version 1.2.0 adds `attachment-paths`, a note two directories below the
+manifest. It refers to two different SVG files named `marker.svg` and to a
+missing third marker at an explicit path. Ordinary links and images are
+recorded separately. The PWO reader and writer used by the earlier profile
+are unchanged at this version's reference revision.
+
+Version 1.1.0 added `flat-lists`, derived from `collections` by removing its
 nested `instrument` mapping. It checks ordered strings in both block and flow
-sequences, including a quoted item containing a comma. The original eight cases
-and the manifest schema are unchanged.
+sequences, including a quoted item containing a comma. That version retained the original eight cases and manifest schema.
 
 ## Running a comparison
 
@@ -43,7 +48,8 @@ when consuming the corpus remotely.
 | `expected.properties` | Map of property names to typed values. The test compares lists in order. A `raw` value records uninterpreted source text and does not imply support for the corresponding YAML type. |
 | `expected.paragraphs` | Visible text runs, concatenated for each paragraph. An image-only paragraph contributes an empty string. |
 | `expected.wikiLinks` | Ordered targets (including any heading) and displayed labels. The examples exercise syntax and preservation, not vault-wide target lookup. |
-| `expected.images` | Ordered paths, alternative text and availability. A resolved resource's bytes must also match its supplied file. |
+| `expected.links` | Ordered ordinary text hyperlinks, with the destination string and displayed label. The profile checks the link text and target spelling. It does not open the target. |
+| `expected.images` | Ordered paths, alternative text and availability. In 1.2.0, each resolved image names its declared file in `asset`, relative to the manifest. Compare the resource bytes with that exact file. Unresolved images omit `asset`. |
 | `expectedReadError` | `null` means the PWO reader returns a document. It has no structured YAML diagnostic channel. The invalid flow list exercises this distinction. |
 | `losses` | Observed export losses. The adapter checks each `sourceOnly` marker as a literal, case-sensitive substring present in the input and absent from the export. The accompanying description explains its significance. An empty list means no recorded loss among the tested observations. |
 | `openDecisions` | Identifiers in the manifest's decision table. These identify choices such as date typing, unknown property retention, loss reporting or source formatting. |
@@ -54,15 +60,37 @@ should reject a manifest using a non-null error or missing expectations.
 An example requiring a thrown error needs a future format revision defining
 its stable error identifier; exception messages are outside this contract.
 
-Omitted `assets`, `wikiLinks` and `images` lists mean empty lists. The comparison checks the
+Omitted `assets`, `wikiLinks`, `links` and `images` lists mean empty lists. The comparison checks the
 declared semantics, and checks raw text where explicitly stated. It does not
 compare entire files byte for byte, require property order or quote style,
 or treat successful import as proof that YAML is valid.
 
+## Exporting the attachment example
+
+In `notes/field-notes/locations.md`, the local square is written as
+`field%20kit/marker.svg`. The directory on disk is named `field kit`. The
+shared circle is two directories up under `assets/`. The third reference
+contains an explicit directory, `../unfiled/marker.svg`, where the file is
+absent. Its alternative text and path survive the export. This case does
+not specify how to choose between ambiguous bare filenames.
+
+With the folder open, PWO writes the reference-style image inline, removes
+its optional title and retains the three relative image destinations.
+Reopening that exported Markdown by itself leaves all three images
+unresolved. Supplying the same directory layout restores the square and
+circle. The ordinary links remain clickable text with their original
+destinations, including the link to the missing file.
+
+As an additional PWO browser check, exporting the note as an MDZ package
+includes both available SVGs, each with its own image entry. The Markdown
+inside the package points the two images at those entries. The ordinary
+links and the missing image still point to their original relative paths.
+The corpus oracle describes plain Markdown; MDZ is a separate PWO export.
+
 ## Provenance and license
 
-All examples and the SVG marker were written for this corpus. They contain
+All examples and both SVG markers were written for this corpus. They contain
 no user documents, personal data or third-party assets. The input files,
-manifest and marker carry the repository notice **2026 Progressive Web Office
+manifest and markers carry the repository notice **2026 Progressive Web Office
 contributors**, **AGPL-3.0-or-later**, through `REUSE.toml`. Preserve the
 notice and license when redistributing the fixtures. [License](../../../LICENSES/AGPL-3.0-or-later.txt)

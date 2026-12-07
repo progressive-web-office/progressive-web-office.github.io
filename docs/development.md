@@ -150,11 +150,15 @@ executable when running the exchange from PWO.
 ARDOISIX_BIN=/absolute/path/to/ardoisix npm test -- --environment=node tests/markdown-interop.test.ts
 ```
 
-The test sends the original Markdown and PWO's export of each of the nine
-notes to `markdown-roundtrip`. For the eight valid inputs, Ardoisix must
+The test sends the original Markdown and PWO's export of each of the ten
+notes to `markdown-roundtrip`. For the nine valid inputs, Ardoisix must
 preserve the text of each version exactly. PWO then reimports it and
 checks the paragraphs, properties, wikilinks and image references against
-the corpus. PWO supplies the fixture's image bytes during reimport.
+the corpus. PWO supplies the fixture's image bytes during reimport. The
+attachment cases also reopen the exported Markdown alone to verify that
+the paths remain available when the files are missing. The `attachment-paths`
+case distinguishes two same-named images by their bytes, and tracks ordinary
+hyperlink destinations independently.
 
 The mixed collection includes ordered text lists and an `instrument` mapping
 with `unit: mm` and `scale: 2`. PWO retains that mapping and the multiline

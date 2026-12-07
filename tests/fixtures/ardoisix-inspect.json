@@ -31,6 +31,7 @@
   },
   "wikilinks": { "source": {} },
   "attachments": { "source": {} },
+  "attachment-paths": { "source": {} },
   "invalid-flow-list": { "source": null },
   "empty-title": {
     "source": { "title": { "type": "text", "value": "" } },
