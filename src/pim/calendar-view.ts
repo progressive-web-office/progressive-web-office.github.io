@@ -3,7 +3,8 @@
  * of its event notes, today marked, the events coloured by calendar — to
  * create an event (a click on a day or an hour), move it (dragged), change
  * it in a window and open its note; a click on a date opens its daily note
- * (CAL-005). Imports and exports iCalendar files (CAL-003).
+ * (CAL-005). Imports and exports iCalendar files (CAL-003, TASK-003); its
+ * tasks view lists the task notes (TASK-002).
  */
 import { button, h } from '../app/dom';
 import * as remindersModule from './reminders';
@@ -13,7 +14,9 @@ import type { EditorView } from '../app/views';
 import type { AgentTool } from '../ai/tools';
 import { pimAgentTools } from './agent-tools';
 import { occurrences, readCalendar, writeCalendar, type CalEvent } from './ical';
-import { loadContacts, loadEvents, loadPimSettings, saveEvent, type Stored, type StoredEvent } from './store';
+import { loadContacts, loadEvents, loadPimSettings, loadTasks, saveEvent, type Stored, type StoredEvent } from './store';
+import { TasksList } from './tasks-view';
+import { readTasks, writeTask } from './vtodo';
 
 export interface CalendarHost {
   /** The notes linking to a note (the interactions of the agents' tools). */
@@ -42,8 +45,8 @@ export interface CalendarHost {
 
 const KIND = 'calendar';
 
-export type CalendarMode = 'month' | 'week' | 'day' | 'agenda';
-const MODES: CalendarMode[] = ['month', 'week', 'day', 'agenda'];
+export type CalendarMode = 'month' | 'week' | 'day' | 'agenda' | 'tasks';
+const MODES: CalendarMode[] = ['month', 'week', 'day', 'agenda', 'tasks'];
 const MODE_KEY = 'pwo.calendar.mode';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -94,8 +97,18 @@ export class CalendarView implements EditorView {
   /** CONTACT-004: the birthdays of the contacts, as yearly events (their notes are the contacts'). */
   private birthdays: Stored<StoredEvent>[] = [];
   private loaded = false;
+  /** TASK-002: the task notes, in the tasks view. */
+  private readonly tasks: TasksList;
 
   constructor(private readonly host: CalendarHost) {
+    this.tasks = new TasksList({
+      provider: host.provider,
+      element: this.element,
+      open: (path) => host.open(path),
+      changed: (paths) => host.changed(paths),
+      error: (message) => host.error(message),
+      render: () => this.render(),
+    });
     let mode: CalendarMode = 'month';
     try {
       mode = (MODES.find((m) => m === localStorage.getItem(MODE_KEY)) ?? 'month') as CalendarMode;
@@ -139,8 +152,9 @@ export class CalendarView implements EditorView {
 
   /** Read the event notes again (they changed elsewhere). */
   async reload(): Promise<void> {
-    const [events, contacts] = await Promise.all([loadEvents(this.host.provider).catch(() => []), loadContacts(this.host.provider).catch(() => [])]);
+    const [events, contacts, tasks] = await Promise.all([loadEvents(this.host.provider).catch(() => []), loadContacts(this.host.provider).catch(() => []), loadTasks(this.host.provider).catch(() => [])]);
     this.events = events;
+    this.tasks.tasks = tasks;
     this.birthdays = contacts.flatMap((c) =>
       c.item.birthday
         ? [{ path: c.path, text: c.text, item: { uid: `birthday-${c.item.uid}`, title: `🎂 ${c.item.name}`, start: c.item.birthday.startsWith('--') ? `2000${c.item.birthday.slice(1)}` : c.item.birthday, allDay: true, recurrence: 'FREQ=YEARLY', calendar: t('people.birthday') } }]
@@ -171,10 +185,16 @@ export class CalendarView implements EditorView {
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') this.move(-1);
     else if (e.key === 'ArrowRight' || e.key === 'PageDown') this.move(1);
     else if (e.key === 't') this.goToday();
-    else if (e.key === 'n') this.edit(undefined, this.cursor);
+    else if (e.key === 'n') this.newItem();
     else if (e.key === 'm' || e.key === 'w' || e.key === 'd' || e.key === 'a') this.setMode(({ m: 'month', w: 'week', d: 'day', a: 'agenda' } as const)[e.key]);
     else return;
     e.preventDefault();
+  }
+
+  /** A new event, or a new task in the tasks view. */
+  private newItem(): void {
+    if (this.mode === 'tasks') this.tasks.edit();
+    else this.edit(undefined, this.mode === 'month' ? new Date(this.cursor) : this.cursor);
   }
 
   private goToday(): void {
@@ -219,6 +239,7 @@ export class CalendarView implements EditorView {
   }
 
   private title(): string {
+    if (this.mode === 'tasks') return t('cal.mode.tasks');
     const [from, to] = this.range();
     if (this.mode === 'month') return fmt(this.cursor, { month: 'long', year: 'numeric' });
     if (this.mode === 'day') return fmt(from, { dateStyle: 'full' });
@@ -232,21 +253,22 @@ export class CalendarView implements EditorView {
       { class: 'calendar-modes', role: 'group', 'aria-label': t('cal.view') },
       ...MODES.map((m) => button(t(`cal.mode.${m}` as MessageKey), () => this.setMode(m), { pressed: m === this.mode, className: 'calendar-mode' })),
     );
+    const dated = this.mode !== 'tasks';
     const bar = h(
       'div',
       { class: 'calendar-bar' },
-      button(t('cal.today'), () => this.goToday(), { className: 'calendar-today' }),
-      button(t('cal.prev'), () => this.move(-1), { text: '‹', className: 'icon' }),
-      button(t('cal.next'), () => this.move(1), { text: '›', className: 'icon' }),
+      dated ? button(t('cal.today'), () => this.goToday(), { className: 'calendar-today' }) : '',
+      dated ? button(t('cal.prev'), () => this.move(-1), { text: '‹', className: 'icon' }) : '',
+      dated ? button(t('cal.next'), () => this.move(1), { text: '›', className: 'icon' }) : '',
       h('h2', { class: 'calendar-title', 'aria-live': 'polite' }, this.title()),
       modes,
-      button(t('cal.new'), () => this.edit(undefined, this.mode === 'month' ? new Date(this.cursor) : this.cursor), { icon: '＋', className: 'primary' }),
+      button(dated ? t('cal.new') : t('task.newTitle'), () => this.newItem(), { icon: '＋', className: 'primary' }),
       button(t('pimsync.sync'), () => void this.syncServers(), { text: '⟳', className: 'icon calendar-sync' }),
       button(t('pimsync.servers'), () => void import('./servers').then(({ chooseCollections }) => chooseCollections(this.element, KIND, () => this.host.addAccount?.() ?? Promise.resolve())).then((saved) => (saved ? this.syncServers() : undefined)), { text: '☁', className: 'icon' }),
       button(t('cal.import'), () => this.importIcs(), { text: '⇪', className: 'icon' }),
       button(t('cal.export'), () => this.exportIcs(), { text: '⇩', className: 'icon' }),
     );
-    const body = !this.loaded ? h('p', { class: 'hint calendar-loading' }, t('cal.loading')) : this.mode === 'month' ? this.monthView() : this.mode === 'agenda' ? this.agendaView() : this.timeView();
+    const body = !this.loaded ? h('p', { class: 'hint calendar-loading' }, t('cal.loading')) : this.mode === 'month' ? this.monthView() : this.mode === 'agenda' ? this.agendaView() : this.mode === 'tasks' ? this.tasks.view() : this.timeView();
     this.element.replaceChildren(bar, body);
     this.element.dataset.mode = this.mode;
     if (this.mode === 'week' || this.mode === 'day') {
@@ -652,21 +674,26 @@ export class CalendarView implements EditorView {
 
   private syncing = false;
 
-  /** CAL-003: the events of a .ics file as notes of the events folder. */
+  /** CAL-003, TASK-003: the events and to-dos of a .ics file as notes of the events and tasks folders. */
   private importIcs(): void {
     const input = h('input', { type: 'file', accept: '.ics,text/calendar' });
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const events = readCalendar(await file.text());
+      const text = await file.text();
+      const events = readCalendar(text);
+      const todos = readTasks(text);
       const known = new Map(this.events.map((s) => [s.item.uid, s]));
       for (const e of events) await this.store(e, known.get(e.uid));
-      window.alert(t('cal.imported', { n: events.length, folder: loadPimSettings().events }));
+      const knownTasks = new Map(this.tasks.tasks.map((s) => [s.item.uid, s]));
+      for (const x of todos) await this.tasks.store(x, knownTasks.get(x.uid));
+      const said = [...(events.length || !todos.length ? [t('cal.imported', { n: events.length, folder: loadPimSettings().events })] : []), ...(todos.length ? [t('task.imported', { n: todos.length, folder: loadPimSettings().tasks })] : [])];
+      window.alert(said.join('\n'));
     });
     input.click();
   }
 
   private exportIcs(): void {
-    this.host.download(`${t('cal.title')}.ics`, writeCalendar(this.events.map((s) => s.item)), 'text/calendar');
+    this.host.download(`${t('cal.title')}.ics`, writeCalendar(this.events.map((s) => s.item), new Date(), this.tasks.tasks.map((s) => writeTask(s.item))), 'text/calendar');
   }
 }

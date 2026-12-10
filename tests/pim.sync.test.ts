@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryProvider, readText } from '../src/fs';
-import { DavSyncClient } from '../src/pim/dav';
-import { contactKind, eventKind, loadState, saveState, synchronise, type SyncState } from '../src/pim/sync';
-import { loadContacts, loadEvents, saveEvent } from '../src/pim/store';
+import { DavSyncClient, holds } from '../src/pim/dav';
+import { contactKind, eventKind, loadState, saveState, synchronise, taskKind, type SyncState } from '../src/pim/sync';
+import { loadContacts, loadEvents, loadTasks, saveEvent } from '../src/pim/store';
 
 // CAL-006, CONTACT-005: notes synchronised both ways with CalDAV and CardDAV.
 
@@ -17,7 +17,7 @@ class FakeDav {
   items = new Map<string, { data: string; etag: string }>();
   requests: string[] = [];
   private n = 0;
-  readonly collections = new Map<string, { kind: 'calendar' | 'tasks' | 'addressbook'; name: string; colour?: string }>([
+  readonly collections = new Map<string, { kind: 'calendar' | 'tasks' | 'mixed' | 'addressbook'; name: string; colour?: string }>([
     [`${CAL_HOME}personal/`, { kind: 'calendar', name: 'Personal', colour: '#0082c9ff' }],
     [`${CAL_HOME}tasks/`, { kind: 'tasks', name: 'Tasks' }],
     [`${CARD_HOME}contacts/`, { kind: 'addressbook', name: 'Contacts' }],
@@ -53,7 +53,7 @@ class FakeDav {
         for (const [p, c] of this.collections) {
           if (!p.startsWith(path)) continue;
           const type = c.kind === 'addressbook' ? '<card:addressbook/>' : '<cal:calendar/>';
-          const comps = c.kind === 'calendar' ? '<cal:comp name="VEVENT"/>' : c.kind === 'tasks' ? '<cal:comp name="VTODO"/>' : '';
+          const comps = c.kind === 'calendar' ? '<cal:comp name="VEVENT"/>' : c.kind === 'tasks' ? '<cal:comp name="VTODO"/>' : c.kind === 'mixed' ? '<cal:comp name="VEVENT"/><cal:comp name="VTODO"/>' : '';
           out.push(this.response(p, `<d:resourcetype><d:collection/>${type}</d:resourcetype><d:displayname>${c.name}</d:displayname>${c.kind === 'addressbook' ? '' : `<cal:supported-calendar-component-set>${comps}</cal:supported-calendar-component-set>`}${c.colour ? `<x1:calendar-color>${c.colour}</x1:calendar-color>` : ''}`));
         }
         return this.ms(out);
@@ -102,7 +102,7 @@ async function setup() {
   const books = await client.discover('addressbook');
   const state: SyncState = { version: 1, items: {} };
   const sync = async () => {
-    const r = await synchronise(client, calendars, eventKind(provider), state, (p) => provider.remove(p));
+    const r = await synchronise(client, calendars.filter((c) => holds(c, 'VEVENT')), eventKind(provider), state, (p) => provider.remove(p));
     const c = await synchronise(client, books, contactKind(provider), state, (p) => provider.remove(p));
     return { r, c };
   };
@@ -112,7 +112,7 @@ async function setup() {
 describe('CAL-006 CONTACT-005 CalDAV and CardDAV', () => {
   it('finds the calendars of events and the address books of the account', async () => {
     const { calendars, books } = await setup();
-    expect(calendars).toEqual([{ kind: 'calendar', url: `${ORIGIN}${CAL_HOME}personal/`, name: 'Personal', colour: '#0082c9' }]);
+    expect(calendars.filter((c) => holds(c, 'VEVENT'))).toEqual([{ kind: 'calendar', url: `${ORIGIN}${CAL_HOME}personal/`, name: 'Personal', colour: '#0082c9', components: ['VEVENT'] }]);
     expect(books).toEqual([{ kind: 'addressbook', url: `${ORIGIN}${CARD_HOME}contacts/`, name: 'Contacts' }]);
   });
 
@@ -207,5 +207,75 @@ describe('CAL-006 CONTACT-005 CalDAV and CardDAV', () => {
     // A new event of the folder, with no calendar, goes to the first one.
     await saveEvent(provider, { uid: '', title: 'Lunch', start: '2026-10-07T12:00', allDay: false });
     expect((await sync()).r).toMatchObject({ sent: 1 });
+  });
+});
+
+const TODO = (uid: string, title: string, extra = '') =>
+  `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Server//EN\r\nBEGIN:VTODO\r\nUID:${uid}\r\nDTSTAMP:20261001T080000Z\r\nSUMMARY:${title}\r\nDUE;VALUE=DATE:20261007\r\nSTATUS:NEEDS-ACTION\r\nX-APPLE-SORT-ORDER:3\r\n${extra}END:VTODO\r\nEND:VCALENDAR\r\n`;
+
+describe('TASK-004 CalDAV task lists', () => {
+  async function tasksSetup() {
+    const server = new FakeDav();
+    // Personal holds events and to-dos; Tasks only to-dos.
+    server.collections.set(`${CAL_HOME}personal/`, { kind: 'mixed', name: 'Personal' });
+    server.put(`${CAL_HOME}personal/standup.ics`, EVENT('standup@server', 'Stand-up'));
+    server.put(`${CAL_HOME}personal/report.ics`, TODO('report@server', 'Report'));
+    server.put(`${CAL_HOME}tasks/milk.ics`, TODO('milk@server', 'Milk'));
+    const provider = new MemoryProvider('memory', 'Notes', {
+      'Tasks/Bread.md': '---\ntitle: Bread\ntype: "[[Task]]"\nlist: Tasks\n---\n',
+    });
+    const client = new DavSyncClient({ url: `${ORIGIN}/remote.php/dav/`, username: 'ada', password: 'app-password' }, server.fetch);
+    const calendars = await client.discover('calendar');
+    const state: SyncState = { version: 1, items: {} };
+    const remove = (p: string) => provider.remove(p);
+    const sync = async () => ({
+      events: await synchronise(client, calendars.filter((c) => holds(c, 'VEVENT')), eventKind(provider), state, remove),
+      tasks: await synchronise(client, calendars.filter((c) => holds(c, 'VTODO')), taskKind(provider), state, remove),
+    });
+    return { server, provider, calendars, sync };
+  }
+
+  it('finds the task lists with the calendars, and what each holds', async () => {
+    const { calendars } = await tasksSetup();
+    expect(calendars).toEqual([
+      { kind: 'calendar', url: `${ORIGIN}${CAL_HOME}personal/`, name: 'Personal', components: ['VEVENT', 'VTODO'] },
+      { kind: 'calendar', url: `${ORIGIN}${CAL_HOME}tasks/`, name: 'Tasks', components: ['VTODO'] },
+    ]);
+    // A calendar saying nothing of what it holds may hold both.
+    expect(holds({ kind: 'calendar', url: 'x', name: 'x' }, 'VTODO')).toBe(true);
+  });
+
+  it('synchronises the tasks both ways, the events of the same calendar left to the events', async () => {
+    const { server, provider, sync } = await tasksSetup();
+    const first = await sync();
+    expect(first.events).toMatchObject({ received: 1, sent: 0, removedHere: 0, removedThere: 0, errors: [] });
+    expect(first.tasks).toMatchObject({ received: 2, sent: 1, removedHere: 0, removedThere: 0, errors: [] });
+    const tasks = await loadTasks(provider);
+    expect(tasks.map((t) => [t.item.title, t.item.list]).sort()).toEqual([['Bread', 'Tasks'], ['Milk', 'Tasks'], ['Report', 'Personal']]);
+    const bread = tasks.find((t) => t.item.title === 'Bread')!;
+    expect(bread.item.remote?.href).toMatch(new RegExp(`^${ORIGIN}${CAL_HOME}tasks/.+@pwo\\.ics$`));
+    expect(server.items.get(new URL(bread.item.remote!.href).pathname)!.data).toContain('BEGIN:VTODO\r\n');
+    // Nothing changed: nothing read again, nothing removed on either side.
+    server.requests = [];
+    const again = await sync();
+    expect(again.events).toMatchObject({ received: 0, sent: 0, removedHere: 0, removedThere: 0 });
+    expect(again.tasks).toMatchObject({ received: 0, sent: 0, removedHere: 0, removedThere: 0 });
+    expect(server.requests.filter((q) => !q.startsWith('PROPFIND'))).toEqual([]);
+    expect(server.items.size).toBe(4);
+    // Checked done in its note: sent, what the server held besides kept.
+    const report = tasks.find((t) => t.item.title === 'Report')!;
+    await provider.write(report.path, new Blob([report.text.replace('status: needs-action', 'status: completed')]));
+    expect((await sync()).tasks).toMatchObject({ sent: 1 });
+    const data = server.items.get(`${CAL_HOME}personal/report.ics`)!.data;
+    expect(data).toContain('STATUS:COMPLETED\r\n');
+    expect(data).toContain('X-APPLE-SORT-ORDER:3\r\n');
+    // The event's note removed: the event removed there, the to-do of its calendar kept.
+    const [standup] = await loadEvents(provider);
+    await provider.remove(standup!.path);
+    const third = await sync();
+    expect(third.events).toMatchObject({ removedThere: 1 });
+    expect(third.tasks).toMatchObject({ removedThere: 0, removedHere: 0 });
+    expect([...server.items.keys()].sort()).toEqual([`${CAL_HOME}personal/report.ics`, `${CAL_HOME}tasks/milk.ics`, new URL(bread.item.remote!.href).pathname].sort());
+    expect((await loadTasks(provider)).length).toBe(3);
   });
 });

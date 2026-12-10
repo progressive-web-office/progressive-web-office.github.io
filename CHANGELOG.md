@@ -34,6 +34,13 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   - after the photo or painting editor, a picture that held metadata keeps
     its title, description, author, copyright and date when asked, never
     its GPS position or thumbnail.
+- **Tasks** (TASK-001..TASK-004): task notes (`type: "[[Task]]"`, status,
+  due, priority, list) in a `Tasks` folder, a tasks view of the calendar
+  to add, check, change and remove them, iCalendar to-dos (`VTODO`)
+  imported and exported with the events, and synchronised both ways with
+  CalDAV task lists — a calendar holding events and to-dos synchronised for
+  both, neither taken for the other.
+
 - **Events in UTC** (CAL-008..CAL-010): event notes keep their times in UTC
   with their `time zone`, shown and taken at local time; repeating events
   follow the wall time of their zone across daylight saving changes; moved

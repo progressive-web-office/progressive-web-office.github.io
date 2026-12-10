@@ -315,10 +315,13 @@ export function writeEvent(e: CalEvent, stamp = new Date()): string {
   return [...masterLines(e, stamp), ...movedLines(e, stamp)].map(fold).join('\r\n');
 }
 
-/** A calendar file holding these events, with the time zones their times are written in. */
-export function writeCalendar(events: CalEvent[], stamp = new Date()): string {
+/**
+ * A calendar file holding these events, with the time zones their times are
+ * written in, and other components already written (the to-dos, TASK-003).
+ */
+export function writeCalendar(events: CalEvent[], stamp = new Date(), others: string[] = []): string {
   const zones = timeZonesOf(events);
-  return [`BEGIN:VCALENDAR`, 'VERSION:2.0', 'PRODID:-//Progressive Web Office//Calendar//EN', 'CALSCALE:GREGORIAN', ...zones, ...events.map((e) => writeEvent(e, stamp)), 'END:VCALENDAR', ''].join('\r\n');
+  return [`BEGIN:VCALENDAR`, 'VERSION:2.0', 'PRODID:-//Progressive Web Office//Calendar//EN', 'CALSCALE:GREGORIAN', ...zones, ...events.map((e) => writeEvent(e, stamp)), ...others, 'END:VCALENDAR', ''].join('\r\n');
 }
 
 /** The VTIMEZONEs of the zones events are written in, covering their years. */

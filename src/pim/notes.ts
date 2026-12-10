@@ -1,5 +1,5 @@
 /**
- * CAL-001, CONTACT-001: events and contacts kept as Markdown notes — their
+ * CAL-001, TASK-001, CONTACT-001: events, tasks and contacts kept as Markdown notes — their
  * fields in the front matter, the rest of the note free — so that they are
  * linked, found, tagged and shown like any note. Writing a note keeps its
  * other properties, their lines and its text.
@@ -9,6 +9,7 @@ import { changed, readProperties, writeProperties, type Property, type PropertyV
 import type { CalEvent, MovedOccurrence } from './ical';
 import { isZone, storedToWall, userZone, wallToStored } from './time';
 import type { Contact } from './vcard';
+import { TASK_STATUSES, type CalTask, type TaskStatus } from './vtodo';
 
 /** Where a note was synchronised from (CAL-006, CONTACT-005): its address on the server and its version. */
 export interface Remote {
@@ -18,8 +19,9 @@ export interface Remote {
 
 export const EVENT_TYPE = '[[Event]]';
 export const PERSON_TYPE = '[[Person]]';
+export const TASK_TYPE = '[[Task]]';
 
-type Value = string | string[] | boolean | undefined;
+type Value = string | string[] | boolean | number | undefined;
 
 /** The properties of a note, by key. */
 function valuesOf(text: string): { values: Map<string, Value>; body: string } {
@@ -37,7 +39,7 @@ function valuesOf(text: string): { values: Map<string, Value>; body: string } {
 }
 
 const asValue = (v: Value): PropertyValue | undefined =>
-  v === undefined || (Array.isArray(v) && !v.length) || v === '' ? undefined : Array.isArray(v) ? { kind: 'list', items: v } : typeof v === 'boolean' ? { kind: 'bool', value: v } : /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}Z)?)?$/.test(v) ? { kind: 'date', value: v } : { kind: 'text', text: v };
+  v === undefined || (Array.isArray(v) && !v.length) || v === '' ? undefined : Array.isArray(v) ? { kind: 'list', items: v } : typeof v === 'boolean' ? { kind: 'bool', value: v } : typeof v === 'number' ? { kind: 'number', value: v } : /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}Z)?)?$/.test(v) ? { kind: 'date', value: v } : { kind: 'text', text: v };
 
 /**
  * A note with these properties set (`undefined` removes one), the others
@@ -163,6 +165,68 @@ function readMoved(v: string, time: (s: string) => string): MovedOccurrence | un
   return { from: time(m[1]!.trim()), start: time(m[2]!.trim()), ...(m[3] ? { end: time(m[3].trim()) } : {}) };
 }
 
+// --- tasks ---------------------------------------------------------------------
+
+export type NoteTask = CalTask & { list?: string; remote?: Remote };
+
+/** Whether a note is a task: its `type`. */
+export function isTaskNote(text: string): boolean {
+  const type = str(valuesOf(text).values.get('type'));
+  return type ? unlink(type).toLowerCase() === 'task' : false;
+}
+
+/** The task a note holds (TASK-001); its title is the note's title, else its file name. */
+export function taskOfNote(text: string, fallbackTitle = ''): NoteTask | undefined {
+  if (!isTaskNote(text)) return undefined;
+  const { values, body } = valuesOf(text);
+  // CAL-008: times kept in UTC, read as local time; a day stays a day.
+  const time = (v: string | undefined): string | undefined => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? (v.length > 10 ? storedToWall(v) : v.slice(0, 10)) : undefined);
+  const status = str(values.get('status'))?.toLowerCase();
+  const task: NoteTask = { uid: str(values.get('uid')) ?? '', title: str(values.get('title')) ?? fallbackTitle, status: TASK_STATUSES.includes(status as TaskStatus) ? (status as TaskStatus) : 'needs-action' };
+  const set = <K extends keyof NoteTask>(k: K, v: NoteTask[K] | undefined): void => {
+    if (v !== undefined && !(Array.isArray(v) && !v.length) && !(typeof v === 'number' && Number.isNaN(v))) task[k] = v;
+  };
+  set('due', time(str(values.get('due'))));
+  set('start', time(str(values.get('start'))));
+  set('completed', time(str(values.get('completed'))));
+  const priority = Number(str(values.get('priority')));
+  if (Number.isInteger(priority) && priority >= 1 && priority <= 9) task.priority = priority;
+  const percent = Number(str(values.get('percent')));
+  if (str(values.get('percent')) !== undefined && Number.isInteger(percent) && percent >= 0 && percent <= 100) task.percent = percent;
+  set('list', str(values.get('list')));
+  set('categories', list(values.get('tags'))?.map((t) => t.replace(/^#/, '')));
+  set('url', str(values.get('url')));
+  if (body.trim()) task.description = body.trim();
+  const href = str(values.get('caldav'));
+  if (href) task.remote = { href, ...(str(values.get('etag')) ? { etag: str(values.get('etag'))! } : {}) };
+  return task;
+}
+
+/** A task written into a note (a new one, or `text` kept but for its fields), its times in UTC. */
+export function taskNote(task: NoteTask, text = ''): string {
+  const time = (v: string | undefined): string | undefined => (v && v.length > 10 ? wallToStored(v) : v);
+  return withValues(
+    text,
+    [
+      ['type', TASK_TYPE],
+      ['title', task.title],
+      ['status', task.status],
+      ['due', time(task.due)],
+      ['start', time(task.start)],
+      ['completed', time(task.completed)],
+      ['priority', task.priority],
+      ['percent', task.percent],
+      ['list', task.list],
+      ['tags', task.categories],
+      ['url', task.url],
+      ['uid', task.uid],
+      ['caldav', task.remote?.href],
+      ['etag', task.remote?.etag],
+    ],
+    text ? undefined : task.description ? `${task.description}\n` : '',
+  );
+}
+
 // --- contacts ------------------------------------------------------------------
 
 export function isPersonNote(text: string): boolean {
@@ -230,4 +294,5 @@ export const eventFolder = (folder: string, start: string): string => `${folder 
  * that events of the same title on other days have other names to link.
  */
 export const eventPath = (folder: string, e: Pick<CalEvent, 'start' | 'title'>): string => `${eventFolder(folder, e.start)}/${e.start.slice(0, 10)} ${safeName(e.title)}.md`;
+export const taskPath = (folder: string, t: Pick<CalTask, 'title'>): string => `${folder ? `${folder}/` : ''}${safeName(t.title)}.md`;
 export const contactPath = (folder: string, c: Pick<Contact, 'name'>): string => `${folder ? `${folder}/` : ''}${safeName(c.name)}.md`;

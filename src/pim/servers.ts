@@ -1,6 +1,6 @@
 /**
- * CAL-006, CONTACT-005: the calendars and address books of servers kept in
- * step with the event and contact notes — chosen among those of the
+ * CAL-006, TASK-004, CONTACT-005: the calendars, task lists and address
+ * books of servers kept in step with the event, task and contact notes — chosen among those of the
  * Nextcloud / WebDAV accounts of the user, synchronised when asked and when
  * the calendar or the contacts open.
  */
@@ -8,8 +8,8 @@ import { button, h } from '../app/dom';
 import { t } from '../i18n';
 import type { StorageProvider } from '../fs';
 import { loadDavAccounts, davLabel, type DavAccount } from '../webdav/ui';
-import { DavSyncClient, DavSyncError, type Collection, type CollectionKind } from './dav';
-import { contactKind, eventKind, loadState, saveState, synchronise, type SyncReport } from './sync';
+import { DavSyncClient, DavSyncError, holds, type Collection, type CollectionKind } from './dav';
+import { contactKind, eventKind, loadState, saveState, synchronise, taskKind, type SyncReport } from './sync';
 
 export interface ChosenCollection extends Collection {
   accountId: string;
@@ -65,13 +65,22 @@ export async function synchroniseKind(provider: StorageProvider, kind: Collectio
     }
     const client = clientOf(account);
     const remove = (p: string): Promise<void> => provider.remove(p);
-    const r = kind === 'calendar' ? await synchronise(client, collections, eventKind(provider, isNote), state, remove) : await synchronise(client, collections, contactKind(provider, isNote), state, remove);
-    total.received += r.received;
-    total.sent += r.sent;
-    total.removedHere += r.removedHere;
-    total.removedThere += r.removedThere;
-    total.conflicts.push(...r.conflicts);
-    total.errors.push(...r.errors);
+    // TASK-004: the events of the calendars holding events, the to-dos of those holding to-dos.
+    const reports =
+      kind === 'calendar'
+        ? [
+            await synchronise(client, collections.filter((c) => holds(c, 'VEVENT')), eventKind(provider, isNote), state, remove),
+            await synchronise(client, collections.filter((c) => holds(c, 'VTODO')), taskKind(provider), state, remove),
+          ]
+        : [await synchronise(client, collections, contactKind(provider, isNote), state, remove)];
+    for (const r of reports) {
+      total.received += r.received;
+      total.sent += r.sent;
+      total.removedHere += r.removedHere;
+      total.removedThere += r.removedThere;
+      total.conflicts.push(...r.conflicts);
+      total.errors.push(...r.errors);
+    }
   }
   await saveState(provider, state);
   return total;
@@ -123,7 +132,8 @@ export function chooseCollections(host: HTMLElement, kind: CollectionKind, addAc
     const line = (c: ChosenCollection): HTMLElement => {
       const box = h('input', { type: 'checkbox', checked: chosen.has(c.url) });
       box.addEventListener('change', () => (box.checked ? chosen.set(c.url, c) : chosen.delete(c.url)));
-      return h('label', { class: 'pim-collection' }, box, h('span', { class: 'pim-colour', style: `background: ${c.colour ?? 'var(--accent)'}`, 'aria-hidden': 'true' }), ` ${c.name}`);
+      const what = c.components?.length === 1 ? t(c.components[0] === 'VTODO' ? 'pimsync.onlyTasks' : 'pimsync.onlyEvents') : '';
+      return h('label', { class: 'pim-collection' }, box, h('span', { class: 'pim-colour', style: `background: ${c.colour ?? 'var(--accent)'}`, 'aria-hidden': 'true' }), ` ${c.name}`, what ? h('span', { class: 'hint' }, ` · ${what}`) : '');
     };
     draw();
     dialog.append(

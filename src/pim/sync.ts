@@ -1,6 +1,7 @@
 /**
- * CAL-006, CONTACT-005: event and contact notes synchronised both ways with
- * the calendars and address books of CalDAV / CardDAV servers. What each
+ * CAL-006, TASK-004, CONTACT-005: event, task and contact notes synchronised
+ * both ways with the calendars, task lists and address books of CalDAV /
+ * CardDAV servers. What each
  * item was at the last synchronisation (its version, a digest of its
  * fields, the text of the server) is kept in `.pwo/sync.json` of the folder,
  * to tell what changed on which side:
@@ -12,18 +13,27 @@
  *   kept as a copy tagged `conflict`, for the user to choose;
  * - removed on one side, unchanged on the other: removed there too;
  * - a new note of the folder goes to the calendar named by its `calendar`
- *   (else the first one), a new contact to the first address book.
+ *   (a task: its `list`), else the first one; a new contact to the first
+ *   address book.
+ *
+ * A calendar may hold events and to-dos: each item is known by its
+ * component, and synchronised by its own kind only — neither is ever read,
+ * removed or replaced for the other.
  */
 import { readText, type StorageProvider } from '../fs';
 import { mergeEvent, readCalendar, writeCalendar, type CalEvent } from './ical';
 import { mergeContact, readContacts, writeContact, type Contact } from './vcard';
-import { loadContacts, loadEvents, saveContact, saveEvent, type Stored, type StoredContact, type StoredEvent } from './store';
+import { mergeTask, readTasks, writeTask, type CalTask } from './vtodo';
+import { loadContacts, loadEvents, loadTasks, saveContact, saveEvent, saveTask, type Stored, type StoredContact, type StoredEvent, type StoredTask } from './store';
 import { canonical, type Collection, type DavSyncClient } from './dav';
 
 export interface SyncState {
   version: 1;
-  items: Record<string, { etag: string; digest: string; raw: string }>;
+  /** By address: its version, the digest of its fields, the server's text, its component (none: an event, or a contact). */
+  items: Record<string, { etag: string; digest: string; raw: string; component?: Component }>;
 }
+
+type Component = 'VEVENT' | 'VTODO' | 'VCARD';
 
 export const STATE_PATH = '.pwo/sync.json';
 
@@ -49,6 +59,8 @@ export interface SyncReport {
 
 /** What the synchronisation needs to know of a kind of item. */
 interface Kind<T extends { uid: string; remote?: { href: string; etag?: string } }> {
+  /** What it is on the server. */
+  component: Component;
   load(): Promise<Stored<T>[]>;
   /** A note not yet on a server goes to this collection. */
   belongs(item: T, collection: Collection, isDefault: boolean): boolean;
@@ -79,10 +91,12 @@ const digestOf = (o: object): string => {
 };
 
 const eventFields = (e: CalEvent): object => ({ uid: e.uid, title: e.title, start: e.start, end: e.end ?? '', allDay: e.allDay, location: e.location ?? '', description: (e.description ?? '').trim(), attendees: e.attendees ?? [], categories: (e.categories ?? []).filter((c) => c !== 'conflict'), recurrence: e.recurrence ?? '', exceptions: e.exceptions ?? [], url: e.url ?? '' });
+const taskFields = (x: CalTask): object => ({ uid: x.uid, title: x.title, status: x.status, due: x.due ?? '', start: x.start ?? '', completed: x.completed ?? '', priority: x.priority ?? 0, percent: x.percent ?? -1, description: (x.description ?? '').trim(), categories: (x.categories ?? []).filter((c) => c !== 'conflict'), url: x.url ?? '' });
 const contactFields = (c: Contact): object => ({ uid: c.uid, name: c.name, givenName: c.givenName ?? '', familyName: c.familyName ?? '', emails: c.emails ?? [], phones: (c.phones ?? []).map((p) => p.replace(/\s/g, '')), organization: c.organization ?? '', role: c.role ?? '', birthday: c.birthday ?? '', address: c.address ?? '', website: c.website ?? '', note: (c.note ?? '').trim(), categories: (c.categories ?? []).filter((x) => x !== 'conflict') });
 
 export function eventKind(provider: StorageProvider, isNote?: (name: string) => boolean): Kind<StoredEvent> {
   return {
+    component: 'VEVENT',
     load: () => loadEvents(provider),
     belongs: (e, c, isDefault) => (e.calendar ? e.calendar === c.name : isDefault),
     parse: (raw) => readCalendar(raw)[0],
@@ -99,8 +113,29 @@ export function eventKind(provider: StorageProvider, isNote?: (name: string) => 
   };
 }
 
+/** TASK-004: the task notes, as the to-dos of the task lists. */
+export function taskKind(provider: StorageProvider): Kind<StoredTask> {
+  return {
+    component: 'VTODO',
+    load: () => loadTasks(provider),
+    belongs: (x, c, isDefault) => (x.list ? x.list === c.name : isDefault),
+    parse: (raw) => readTasks(raw)[0],
+    write: (x) => writeCalendar([], new Date(), [writeTask(x)]),
+    merge: (raw, x) => mergeTask(raw, x),
+    digest: (x) => digestOf(taskFields(x)),
+    save: (x, at, body) => saveTask(provider, x, at, at ? body : undefined),
+    adopt: (x, c) => ({ ...x, list: c.name }),
+    conflictCopy: (x) => ({ ...x, uid: `${crypto.randomUUID()}@pwo`, title: `${x.title} (conflict)`, categories: [...(x.categories ?? []), 'conflict'], remote: undefined }) as StoredTask,
+    isConflictCopy: (x) => !!x.categories?.includes('conflict'),
+    body: (x) => x.description ?? '',
+    label: (x) => x.title,
+    extension: '.ics',
+  };
+}
+
 export function contactKind(provider: StorageProvider, isNote?: (name: string) => boolean): Kind<StoredContact> {
   return {
+    component: 'VCARD',
     load: () => loadContacts(provider),
     belongs: (_c, _col, isDefault) => isDefault,
     parse: (raw) => readContacts(raw)[0],
@@ -127,9 +162,15 @@ export async function synchronise<T extends { uid: string; remote?: { href: stri
 ): Promise<SyncReport> {
   const report: SyncReport = { received: 0, sent: 0, removedHere: 0, removedThere: 0, conflicts: [], errors: [] };
   let local = await kind.load();
+  // What the state knows of another kind (a to-do of a calendar of events) is not this kind's to read or remove.
+  const legacy: Component = kind.component === 'VCARD' ? 'VCARD' : 'VEVENT';
+  const ours = (href: string): boolean => {
+    const known = state.items[href];
+    return !known || (known.component ?? legacy) === kind.component;
+  };
   for (const [index, collection] of collections.entries()) {
     try {
-      const remote = await client.versions(collection);
+      const remote = new Map([...(await client.versions(collection))].filter(([href]) => ours(href)));
       const mine = local.filter((s) => s.item.remote && canonical(s.item.remote.href).startsWith(collection.url));
       const byHref = new Map(mine.map((s) => [canonical(s.item.remote!.href), s]));
       // What changed on the server, or is new there, is read together.
@@ -145,7 +186,7 @@ export async function synchronise<T extends { uid: string; remote?: { href: stri
         if (!got || !item) return undefined;
         const adopted = { ...kind.adopt(item, collection), remote: { href, etag: got.etag } } as T;
         const saved = await kind.save(adopted, at, kind.body(adopted));
-        state.items[href] = { etag: got.etag, digest: kind.digest(saved.item), raw: got.data };
+        state.items[href] = { etag: got.etag, digest: kind.digest(saved.item), raw: got.data, ...(kind.component === legacy ? {} : { component: kind.component }) };
         report.received++;
         return saved;
       };
@@ -154,7 +195,7 @@ export async function synchronise<T extends { uid: string; remote?: { href: stri
         const newTag = (await client.write(collection, href, data, etag)) ?? '';
         const item = { ...s.item, remote: { href, etag: newTag } } as T;
         const saved = await kind.save(item, s, undefined);
-        state.items[href] = { etag: newTag, digest: kind.digest(saved.item), raw: data };
+        state.items[href] = { etag: newTag, digest: kind.digest(saved.item), raw: data, ...(kind.component === legacy ? {} : { component: kind.component }) };
         report.sent++;
       };
       for (const [href, etag] of remote) {
@@ -176,7 +217,7 @@ export async function synchronise<T extends { uid: string; remote?: { href: stri
         if (at && !known) {
           // Known by its note only (the state was lost): the server's version.
           if (at.item.remote?.etag !== etag) await take(href, at);
-          else state.items[href] = { etag, digest: kind.digest(at.item), raw: read.get(href)?.data ?? kind.write(at.item) };
+          else state.items[href] = { etag, digest: kind.digest(at.item), raw: read.get(href)?.data ?? kind.write(at.item), ...(kind.component === legacy ? {} : { component: kind.component }) };
           continue;
         }
         const changedHere = kind.digest(at!.item) !== known!.digest;
