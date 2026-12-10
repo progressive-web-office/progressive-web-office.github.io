@@ -32,6 +32,16 @@ test('opens a canvas, adds a card, edits and connects it, undoes, and saves it a
   await page.mouse.move(target!.x + target!.width / 2, target!.y + target!.height / 2, { steps: 5 });
   await page.mouse.up();
   await expect(view.locator('.canvas-edge')).toHaveCount(3);
+  // The browser taking the pointer mid-way (WebKit starting a drag of its own) abandons the connection.
+  await from.hover();
+  await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2);
+  await page.mouse.down();
+  expect(await page.evaluate(() => document.querySelector('.canvas-node')!.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false);
+  await page.mouse.move(target!.x + target!.width / 2, target!.y + target!.height / 2, { steps: 5 });
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, clientX: 0, clientY: 0 })));
+  await page.mouse.up();
+  await expect(view.locator('.canvas-connecting')).toHaveCount(0);
+  await expect(view.locator('.canvas-edge')).toHaveCount(3);
 
   // Undo the edge (Ctrl+Z on the canvas), and redo it.
   await view.locator('.canvas-scroller').press('Control+z');

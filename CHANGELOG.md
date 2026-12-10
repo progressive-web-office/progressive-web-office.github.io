@@ -305,6 +305,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - A property written `key: [[Note]]`, without quotes, is read as a link to
   the note instead of YAML left as it is; it is quoted when changed
   (NOTE-008).
+- Connecting two cards of a canvas no longer fails when the browser starts a
+  drag or a text selection of its own (WebKit, Safari): the connection keeps
+  the pointer, and is abandoned if the browser takes it (CANVAS-003).
 
 - MDZ exports keep text links to embedded local images pointing at the
   packaged bytes, including images from different folders with the same name
