@@ -319,6 +319,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Removing the last item of a list property with Backspace no longer makes
+  Safari (WebKit) go back in its history and reload the application (NOTE-009).
+
 - A property written `key: [[Note]]`, without quotes, is read as a link to
   the note instead of YAML left as it is; it is quoted when changed
   (NOTE-008).

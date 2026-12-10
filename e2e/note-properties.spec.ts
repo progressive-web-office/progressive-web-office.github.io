@@ -52,9 +52,16 @@ test('shows the properties of a note above its page, changes them and writes the
   await expect(add).toHaveAttribute('placeholder', 'Backspace again removes #kick-off');
   await add.press('ArrowLeft');
   await expect(card.locator('.note-chip.marked')).toHaveCount(0);
+  // The field goes with the item it removes: Backspace must not fall back to the page (WebKit goes back in history).
+  await page.evaluate(() => {
+    const w = window as unknown as { backspaces: boolean[] };
+    w.backspaces = [];
+    window.addEventListener('keydown', (e) => e.key === 'Backspace' && w.backspaces.push(e.defaultPrevented));
+  });
   await add.press('Backspace');
   await add.press('Backspace');
   await expect(card.locator('.note-chip.tag')).toHaveText(['#meeting×']);
+  expect(await page.evaluate(() => (window as unknown as { backspaces: boolean[] }).backspaces)).toEqual([true, true]);
   await card.getByLabel('Add to tags').fill('kick-off');
   await card.getByLabel('Add to tags').press('Enter');
   await card.getByLabel('Name of the property').fill('status');

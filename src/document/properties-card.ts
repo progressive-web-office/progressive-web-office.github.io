@@ -240,6 +240,9 @@ export class PropertiesCard {
             e.preventDefault();
             add();
           } else if (e.key === 'Backspace' && !input.value && v.items.length) {
+            // Nothing to erase in the field: the key is ours. Removing the item draws the card again without this
+            // field, and WebKit would then hand the key to the page, which goes back in history.
+            e.preventDefault();
             if (marked) set({ ...v, items: v.items.slice(0, -1) });
             else {
               marked = chips.at(-1)!;
