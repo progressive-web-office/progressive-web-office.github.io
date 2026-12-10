@@ -896,6 +896,7 @@ export const fr: Record<MessageKey, string> = {
   'props.kind.raw': 'YAML',
   'props.remove': 'Supprimer la propriété {key}',
   'props.removeItem': 'Retirer {item}',
+  'props.removeAgain': 'Retour arrière encore : retire {item}',
   'props.addItem': 'Ajouter…',
   'props.addTo': 'Ajouter à {key}',
   'props.openLink': 'Ouvrir {target}',

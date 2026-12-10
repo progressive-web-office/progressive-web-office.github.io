@@ -896,6 +896,7 @@ export const zh: Record<MessageKey, string> = {
   'props.kind.raw': 'YAML',
   'props.remove': '删除属性 {key}',
   'props.removeItem': '移除 {item}',
+  'props.removeAgain': '再按退格键移除 {item}',
   'props.addItem': '添加…',
   'props.addTo': '添加到 {key}',
   'props.openLink': '打开 {target}',

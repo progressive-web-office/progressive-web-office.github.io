@@ -228,12 +228,27 @@ export class PropertiesCard {
           const items = typed.split(',').map((s) => s.trim().replace(tags ? /^#/ : /$^/, '')).filter(Boolean);
           if (items.length) set({ ...v, items: [...v.items, ...items.filter((x) => !v.items.includes(x))] });
         };
+        // NOTE-009: a first Backspace in the empty field marks the last item, a second removes it.
+        let marked: HTMLElement | undefined;
+        const unmark = (): void => {
+          marked?.classList.remove('marked');
+          marked = undefined;
+          input.placeholder = t('props.addItem');
+        };
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
             add();
-          } else if (e.key === 'Backspace' && !input.value && v.items.length) set({ ...v, items: v.items.slice(0, -1) });
+          } else if (e.key === 'Backspace' && !input.value && v.items.length) {
+            if (marked) set({ ...v, items: v.items.slice(0, -1) });
+            else {
+              marked = chips.at(-1)!;
+              marked.classList.add('marked');
+              input.placeholder = t('props.removeAgain', { item: marked.firstElementChild?.textContent ?? '' });
+            }
+          } else unmark();
         });
+        input.addEventListener('blur', unmark);
         input.addEventListener('change', add);
         return h('div', { class: 'note-chips' }, ...chips, input);
       }
