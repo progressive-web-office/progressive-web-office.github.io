@@ -38,7 +38,7 @@ import type { CodeRunner } from '../code/runner';
 import { blockToPm, blocksToPm, pmCiteRuns, pmCrossTargets, pmToBlocks, type PmCrossRefs } from './pm/convert';
 import { concealedDoc, livePlugin } from './pm/live';
 import { linkBubblePlugin } from './pm/link-bubble';
-import { attachNotePreview } from './note-preview';
+import { attachNotePreview, linkPreviewOn } from './note-preview';
 import { renderEmbed } from './embeds';
 import { loadLinkClick, saveLinkClick } from './link-click';
 import { schema } from './pm/schema';
@@ -468,9 +468,9 @@ export class DocumentEditor implements EditorView {
         },
       },
     );
-    // DOC-057: the beginning of a note shown when the pointer rests on a link to it.
+    // DOC-057: the beginning of a note shown when the pointer rests on a link to it (unless the host says no, DOC-058).
     this.stopPreview = attachNotePreview(this.view.dom, {
-      enabled: () => !!this.ctx.embedFile,
+      enabled: () => linkPreviewOn(this.ctx),
       render: (ref) => {
         const ctx = this.embedContext();
         return ctx ? renderEmbed(ref, ctx) : undefined;
@@ -2417,6 +2417,7 @@ export class DocumentEditor implements EditorView {
         }),
       pdfPage: async (bytes, page) => (await import('../pdf/page-picture')).pdfPagePicture(bytes, page),
       keep,
+      own: this.ctx.renderEmbed ? (target, bytes, part) => this.ctx.renderEmbed?.(target, bytes, part) : undefined,
     };
   }
 

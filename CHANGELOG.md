@@ -10,6 +10,13 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Embeds drawn by the host application** (MD-030): an application hosting
+  the editor may draw some embedded files itself (`renderEmbed`), such as a
+  view of a database, inside the embed's frame; when it draws nothing, the
+  editor shows the embed as before. It may also turn off the previews of
+  linked notes (`linkPreview: false`, DOC-058). See *Hooks for a host
+  application* in the development guide.
+
 - **Pictures: cropping, hiding, metadata** (IMG-005..IMG-009):
   - a PNG, JPEG or WebP file opened in the application is cropped and
     retouched in the photo editor (**✂️ Crop and retouch**), saved in its
@@ -263,6 +270,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Changed
 
+- The preview of a linked note (DOC-057) no longer starts while a mouse
+  button is held, nor after a key until the pointer moves, and a key hides
+  it, so that selecting text or typing near a link is not interrupted
+  (DOC-058).
 - Vector drawing and painting share a Rust point-to-segment distance function with a native API and a browser WebAssembly adapter (DRAW-014, DRAW-017, DRAW-018).
 
 - **A click follows a wiki link** (FOLDER-003): `[[note]]` links open their

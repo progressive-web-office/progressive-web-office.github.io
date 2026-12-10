@@ -134,6 +134,26 @@ as permitted by the license. The network source-offer provision applies to
 modified versions used interactively over a network. The full terms are in
 `LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.
 
+## Hooks for a host application
+
+An application that embeds PWO's editor (Ardoisix, for example) gives it a
+`ViewContext` (`src/app/views.ts`). Besides `embedFile`, which finds and
+reads the file of an embed, two optional members let it change how notes
+show other files:
+
+- `renderEmbed(target, bytes, part)` (MD-030) is called once the file of an
+  embed (`![[…]]`) has been read, before the editor draws it. `part` holds
+  the `path` found and what follows `#` (`heading`, `block` or `page`).
+  Return a DOM node to show inside the embed's frame — which keeps its title
+  and its **↗** — or `undefined` to let the editor show the embed. It is
+  asked for nested embeds too, and an exception counts as `undefined`. The
+  frame of an embed the host drew has the class `note-embed-host`.
+- `linkPreview: false` (DOC-058) turns off the preview of a note shown when
+  the pointer rests on a link to it (DOC-057). The preview is on whenever
+  `embedFile` is given, unless this is `false`. It does not start while a
+  mouse button is held, and after a key (other than a modifier) it is
+  hidden and none starts until the pointer moves.
+
 ## Markdown interoperability fixtures
 
 The versioned [Markdown interchange corpus](https://github.com/progressive-web-office/progressive-web-office.github.io/tree/main/tests/fixtures/markdown-interop)

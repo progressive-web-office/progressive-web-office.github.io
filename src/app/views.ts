@@ -102,6 +102,13 @@ export interface ViewContext {
   folderDataFiles?(): string[] | undefined;
   /** MD-027, MD-028: find and read the note or file an embed points to (a name, a path from the note or the folder). */
   embedFile?(target: string): Promise<{ path: string; bytes: Uint8Array } | undefined>;
+  /**
+   * MD-030: the host's own drawing of an embedded file (e.g. a view of a database), tried before
+   * the editor's; undefined to let the editor show it. `part` gives the file found and what follows `#`.
+   */
+  renderEmbed?(target: string, bytes: Uint8Array, part: import('../document/embeds').EmbedPart): Node | undefined;
+  /** DOC-058: false turns off the previews of notes shown when the pointer rests on a link (DOC-057). */
+  linkPreview?: boolean;
   /** DOC-036: read a file of the open folder, relative to this document. */
   readFolderFile?(path: string): Promise<Uint8Array>;
   /** DOC-036: write a file into the open folder, relative to this document; undefined when it cannot be written. */

@@ -116,7 +116,9 @@ A folder of Markdown notes works as a set of linked notes:
   <kbd>Ctrl</kbd>+click follows it, and so does a click while reading; a link
   to a note that does not exist yet offers to create it. The pointer resting
   on a link to a note shows the beginning of the note (with <kbd>Ctrl</kbd>
-  held, at once).
+  held, at once) — not while a mouse button is held, and after a key not
+  until the pointer moves, so that selecting text or typing near a link is
+  not interrupted; a key hides it.
 - **How a link finds its file** — for wiki links, embeds (`![[…]]`),
   pictures and the file cards of a canvas, in this order: the path relative
   to the file naming it (`Sessions/S1.md`, `../Index.md`); the path from the
