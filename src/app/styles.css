@@ -474,6 +474,22 @@ textarea.pdf-field { resize: none; }
 .photo-sliders { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
 .photo-slider { display: grid; gap: 2px; font-size: 0.85rem; }
 .photo-size { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+/* IMG-007, IMG-008: the properties of a picture. */
+.meta-dialog { max-width: min(96vw, 760px); }
+.meta-body { max-height: 60vh; overflow: auto; }
+.meta-group h3 { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 1rem; margin: 12px 0 4px; }
+.meta-table { width: 100%; border-collapse: collapse; }
+.meta-table th { text-align: left; font-weight: 500; vertical-align: top; padding: 3px 8px 3px 0; width: 32%; }
+.meta-table td { padding: 3px 0; vertical-align: top; }
+.meta-table td input { width: 100%; box-sizing: border-box; }
+.meta-name, .meta-reading { display: block; color: var(--muted); font-size: 0.8rem; font-weight: normal; }
+.meta-value { overflow-wrap: anywhere; }
+.meta-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.meta-add input[type=text] { flex: 1 1 12em; }
+.meta-error:empty { display: none; }
+.meta-error { color: var(--danger); }
+.meta-keep { margin-right: auto; }
+.meta-kept { margin: 4px 0; padding-left: 1.2em; }
 /* DRAW-001..DRAW-011: the drawing editor. */
 .draw-dialog { width: min(98vw, 1280px); max-width: none; height: min(96vh, 900px); display: none; flex-direction: column; gap: 6px; }
 .draw-dialog[open] { display: flex; }

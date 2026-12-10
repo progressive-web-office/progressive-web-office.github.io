@@ -17,7 +17,9 @@ export type PhotoMark =
   | { kind: 'highlight'; rect: Rect }
   | { kind: 'text'; at: [number, number]; text: string }
   /** MARK-001: a signature, upright, of the size chosen. */
-  | { kind: 'signature'; rect: Rect; image: CanvasImageSource };
+  | { kind: 'signature'; rect: Rect; image: CanvasImageSource }
+  /** IMG-006: a region hidden under an opaque rectangle; its pixels are replaced. */
+  | { kind: 'mask'; rect: Rect; color: string };
 
 export interface PhotoEdit {
   /** Quarter turns, clockwise. */
@@ -97,7 +99,13 @@ export function drawMarks(ctx: CanvasRenderingContext2D, marks: PhotoMark[], w: 
   const line = Math.max(3, Math.round(Math.min(w, h) / 120));
   for (const m of marks) {
     ctx.save();
-    if (m.kind === 'highlight') {
+    if (m.kind === 'mask') {
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.filter = 'none';
+      ctx.fillStyle = m.color;
+      ctx.fillRect(m.rect.x, m.rect.y, m.rect.w, m.rect.h);
+    } else if (m.kind === 'highlight') {
       ctx.fillStyle = 'rgba(255, 221, 0, 0.4)';
       ctx.fillRect(m.rect.x, m.rect.y, m.rect.w, m.rect.h);
       ctx.strokeStyle = 'rgba(230, 180, 0, 0.9)';

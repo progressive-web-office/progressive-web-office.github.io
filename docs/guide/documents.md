@@ -129,8 +129,10 @@ Double-click a picture to change its alternative text.
 then **Edit the picture…**:
 
 - **⟲ ⟳** turn it a quarter, **⇋** mirror it;
-- drag on it to **crop** it, or choose **▒ Blur** and drag over a region to
-  blur it — a face, a name, a number plate — before sharing the document;
+- drag on it to **crop** it, choose **▒ Blur** and drag over a region to
+  blur it — a face, a number plate —, or **■ Hide** to cover a region with
+  an opaque rectangle, its pixels replaced — a name, a number: a blurred
+  text may still be read;
 - **🖍 Highlight** a region, draw a red **➚ Arrow**, or click with **T Text**
   to write a label (red, outlined in white to be read on any background);
   **✍ Sign** puts a signature at the bottom right, then drag a box to place
@@ -141,7 +143,14 @@ then **Edit the picture…**:
 
 Nothing changes until **Apply**; then the change can be undone like any
 other (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). JPEG and WebP pictures stay in their
-format, the others become PNG.
+format, the others become PNG. When the picture held metadata (camera, date,
+GPS position…), you are asked whether to keep its description in the new
+picture.
+
+**Properties and metadata…**, in the same menu, lists the metadata of a
+PNG, JPEG or WebP picture — EXIF, GPS position, thumbnail, XMP, IPTC — to
+change, add or remove them without re-encoding it: see
+[Pictures: cropping, hiding, metadata](./pictures).
 
 ### Accessibility check
 

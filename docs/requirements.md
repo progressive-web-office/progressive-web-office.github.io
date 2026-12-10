@@ -650,6 +650,11 @@ place, so that the eyes do not move.
 | IMG-004 | C | 0.2.0 | The system shall let the user draw arrows, text and highlights on a picture, following its turns and mirroring. |
 | IMG-002 | C | — | The system shall offer minimal vector drawing (shapes, lines and arrows, text, freehand), saved as SVG and editable again in documents and presentations — see DRAW-001..DRAW-011. |
 | IMG-003 | S | 0.2.0 | When the user inserts or pastes a picture, the system shall offer to give it a caption (numbered as a figure) and an alternative text, and shall list the pictures without alternative text. |
+| IMG-005 | S | 0.2.0 | When a PNG, JPEG or WebP picture is open as a file, the system shall offer the photo editor (IMG-001), opened on its crop tool, next to the painting editor, and shall save the result in the picture's own format. |
+| IMG-006 | S | 0.2.0 | The photo editor shall let the user hide a region of a picture with an opaque rectangle (black by default, its colour chosen), the pixels of that region replaced in the saved picture so that they cannot be recovered from it; the blur tool shall say that it is not meant to hide a text. |
+| IMG-007 | S | 0.2.0 | When the user asks for the properties of a JPEG, PNG or WebP picture, open as a file or placed in a document, the system shall list its metadata by group with their values — EXIF (camera, date taken, the GPS position shown as coordinates, the thumbnail), XMP, IPTC, PNG text chunks, comments and other application segments. |
+| IMG-008 | S | 0.2.0 | The system shall let the user change, add and remove any metadata field of a JPEG, PNG or WebP picture — EXIF (the date taken and the GPS position included), XMP, IPTC, PNG text chunks and comments —, remove its thumbnail, a whole group or all its metadata, writing the picture again without re-encoding its pixels and keeping its orientation unless the user removes it too. |
+| IMG-009 | S | 0.2.0 | If an edit re-encodes a picture that holds metadata (photo or painting editor), then the system shall say so before applying it and offer to keep its descriptive fields (title, description, author, copyright, date taken); the GPS position and the thumbnail shall never be kept. |
 
 ## 9l. Teaching (TEACH)
 

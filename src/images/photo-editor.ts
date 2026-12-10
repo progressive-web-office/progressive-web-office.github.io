@@ -1,7 +1,8 @@
 /**
  * IMG-001: a picture edited in a dialog — turned, mirrored, lighter or with
- * more contrast, a region blurred (a face, a name, a number plate), cropped,
- * resized. The original is kept until "Apply".
+ * more contrast, a region blurred (a face, a number plate) or hidden under an
+ * opaque rectangle (a name, a number: IMG-006), cropped, resized. The
+ * original is kept until "Apply".
  */
 import { button, h } from '../app/dom';
 import { t } from '../i18n';
@@ -16,7 +17,7 @@ export interface EditedPhoto {
 }
 
 /** `sign`: after ✍ Sign, a drag places the signature again, its size chosen (MARK-001). */
-type Tool = 'crop' | 'blur' | 'highlight' | 'arrow' | 'text' | 'sign';
+type Tool = 'crop' | 'blur' | 'mask' | 'highlight' | 'arrow' | 'text' | 'sign';
 
 /** Largest side of the preview, in CSS pixels. */
 const PREVIEW = 640;
@@ -75,7 +76,7 @@ export async function editPhoto(host: HTMLElement, bytes: Uint8Array, mediaType:
         ctx.stroke();
         ctx.restore();
       }
-      if ((tool === 'blur' || tool === 'highlight') && pending) {
+      if ((tool === 'blur' || tool === 'mask' || tool === 'highlight') && pending) {
         const c = shown(pending);
         ctx.save();
         ctx.strokeStyle = '#f59e0b';
@@ -155,6 +156,7 @@ export async function editPhoto(host: HTMLElement, bytes: Uint8Array, mediaType:
       }
       if (tool === 'crop') update({ crop: r }, false);
       else if (tool === 'highlight') update({ marks: [...edit.marks, { kind: 'highlight', rect: r }] }, true);
+      else if (tool === 'mask') update({ marks: [...edit.marks, { kind: 'mask', rect: r, color: maskColour.value }] }, true);
       else update({ blurs: [...edit.blurs, r] }, true);
     };
     canvas.addEventListener('pointerup', release);
@@ -173,16 +175,19 @@ export async function editPhoto(host: HTMLElement, bytes: Uint8Array, mediaType:
       for (const input of dialog.querySelectorAll<HTMLInputElement>('input[name=photo-tool]')) input.checked = false;
       hint.textContent = t('photo.signHint');
     };
-    const hint = h('p', { class: 'hint' }, t('photo.hint'));
-    const toolRadio = (value: Tool, label: string): HTMLLabelElement => {
+    const hint = h('p', { class: 'hint', role: 'note' }, t('photo.hint'));
+    /** IMG-006: the blur is not meant to hide a text; the mask is. */
+    const hintOf = (value: Tool): string => (value === 'blur' ? t('photo.blurHint') : value === 'mask' ? t('photo.maskHint') : t('photo.hint'));
+    const toolRadio = (value: Tool, label: string, title?: string): HTMLLabelElement => {
       const input = h('input', { type: 'radio', name: 'photo-tool', value, checked: value === tool });
       input.addEventListener('change', () => {
         tool = value;
-        hint.textContent = t('photo.hint');
+        hint.textContent = hintOf(value);
         draw();
       });
-      return h('label', { class: 'photo-tool' }, input, ` ${label}`);
+      return h('label', { class: 'photo-tool', ...(title ? { title } : {}) }, input, ` ${label}`);
     };
+    const maskColour = h('input', { type: 'color', value: '#000000', 'aria-label': t('photo.maskColour'), title: t('photo.maskColour') });
     const dialog = h('dialog', { class: 'dialog photo-dialog', 'aria-labelledby': 'photo-title' });
     const finish = (value: EditedPhoto | null): void => {
       bitmap.close();
@@ -212,7 +217,7 @@ export async function editPhoto(host: HTMLElement, bytes: Uint8Array, mediaType:
         button(t('photo.turnLeft'), () => turn(270), { text: '⟲', title: t('photo.turnLeft') }),
         button(t('photo.turnRight'), () => turn(90), { text: '⟳', title: t('photo.turnRight') }),
         button(t('photo.flip'), flip, { text: '⇋', title: t('photo.flip') }),
-        h('span', { class: 'photo-tool-group', role: 'radiogroup', 'aria-label': t('photo.dragTool') }, toolRadio('crop', `✂ ${t('photo.crop')}`), toolRadio('blur', `▒ ${t('photo.blur')}`), toolRadio('highlight', `🖍 ${t('photo.highlight')}`), toolRadio('arrow', `➚ ${t('photo.arrow')}`), toolRadio('text', `T ${t('photo.text')}`)),
+        h('span', { class: 'photo-tool-group', role: 'radiogroup', 'aria-label': t('photo.dragTool') }, toolRadio('crop', `✂ ${t('photo.crop')}`), toolRadio('blur', `▒ ${t('photo.blur')}`, t('photo.blurHint')), toolRadio('mask', `■ ${t('photo.mask')}`), maskColour, toolRadio('highlight', `🖍 ${t('photo.highlight')}`), toolRadio('arrow', `➚ ${t('photo.arrow')}`), toolRadio('text', `T ${t('photo.text')}`)),
         signButton(() => void sign()),
         button(t('photo.undoMark'), () => update(edit.marks.length ? { marks: edit.marks.slice(0, -1) } : { blurs: edit.blurs.slice(0, -1) }, true), { text: `↶ ${t('photo.undoMark')}` }),
       ),
