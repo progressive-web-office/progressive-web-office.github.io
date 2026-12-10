@@ -38,3 +38,12 @@ describe('IMG-004 marks on a picture', () => {
     expect(flipMark({ kind: 'highlight', rect: { x: 0, y: 0, w: 10, h: 10 } }, 400)).toEqual({ kind: 'highlight', rect: { x: 390, y: 0, w: 10, h: 10 } });
   });
 });
+
+describe('IMG-006 a region hidden under an opaque rectangle', () => {
+  it('follows the picture when it is turned or mirrored, keeping its colour', async () => {
+    const { turnMark, flipMark } = await import('../src/images/photo');
+    const mask = { kind: 'mask' as const, rect: { x: 10, y: 20, w: 100, h: 50 }, color: '#000000' };
+    expect(turnMark(mask, 400, 300, 90)).toEqual({ ...mask, rect: { x: 230, y: 10, w: 50, h: 100 } });
+    expect(flipMark(mask, 400)).toEqual({ ...mask, rect: { x: 290, y: 20, w: 100, h: 50 } });
+  });
+});

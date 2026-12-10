@@ -10,6 +10,20 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Pictures: cropping, hiding, metadata** (IMG-005..IMG-009):
+  - a PNG, JPEG or WebP file opened in the application is cropped and
+    retouched in the photo editor (**✂️ Crop and retouch**), saved in its
+    own format;
+  - **■ Hide** covers a region with an opaque rectangle, its pixels
+    replaced in the saved picture; the blur says it is not meant for a text;
+  - **Properties and metadata…** lists the EXIF, GPS position, thumbnail,
+    XMP, IPTC, PNG texts and comments of a picture, to change, add or remove
+    any of them, a group or all (the orientation kept unless asked),
+    without re-encoding the pixels;
+  - after the photo or painting editor, a picture that held metadata keeps
+    its title, description, author, copyright and date when asked, never
+    its GPS position or thumbnail.
+
 - A versioned Markdown interchange corpus with synthetic notes, an attachment,
   typed properties and documented export losses (DOC-043, NOTE-001, MD-018).
 

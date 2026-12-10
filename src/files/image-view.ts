@@ -1,7 +1,9 @@
 /**
  * Pictures (FILE-023): shown fitted to the window or at their own size; an
  * SVG drawing edited in the drawing editor, a PNG, JPEG or WebP picture
- * painted on (DRAW-001, DRAW-008), and saved back.
+ * painted on (DRAW-001, DRAW-008), cropped and retouched in the photo editor
+ * (IMG-005), its metadata listed and changed (IMG-007, IMG-008), and saved
+ * back.
  */
 import { button, h } from '../app/dom';
 import type { EditorView, SaveVariant, ViewContext } from '../app/views';
@@ -26,6 +28,8 @@ export function pictureType(bytes: Uint8Array): string {
 
 /** Pictures the painting editor writes back in their own type; a layered one becomes OpenRaster (DRAW-013). */
 const PAINTABLE = ['image/png', 'image/jpeg', 'image/webp', ORA_TYPE];
+/** Pictures the photo editor and the properties handle (IMG-005, IMG-007). */
+const PHOTO = ['image/png', 'image/jpeg', 'image/webp'];
 
 export class ImageView implements EditorView {
   readonly element: HTMLElement;
@@ -53,7 +57,11 @@ export class ImageView implements EditorView {
     });
     const tools: HTMLElement[] = [zoom];
     if (this.type === 'image/svg+xml') tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
-    else if (PAINTABLE.includes(this.type)) tools.push(button(t('paint.edit'), () => void this.edit(), { icon: '🎨', className: 'primary' }));
+    else if (PAINTABLE.includes(this.type)) {
+      if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
+      tools.push(button(t('paint.edit'), () => void this.edit(), { icon: '🎨', className: PHOTO.includes(this.type) ? '' : 'primary' }));
+    }
+    if (PHOTO.includes(this.type)) tools.push(button(t('picmeta.open'), () => void this.properties(), { icon: 'ℹ️' }));
     this.element = h(
       'div',
       { class: 'picture-view' },
@@ -87,7 +95,10 @@ export class ImageView implements EditorView {
     } else if (PAINTABLE.includes(this.type)) {
       const { paintPicture } = await import('../paint/editor');
       const painted = await paintPicture(this.element, { bytes: this.bytes, mediaType: this.type }, undefined, { layered: true });
-      if (painted) {
+      // IMG-009: the painting is a new picture; the metadata of the old one are offered back.
+      const bytes = painted && PHOTO.includes(this.type) ? await this.keepMetadata(painted.bytes) : painted?.bytes;
+      if (painted && bytes) {
+        painted.bytes = bytes;
         out = painted.bytes;
         // DRAW-013: layers added to a PNG make it an OpenRaster picture, under a name saying so.
         if (painted.mediaType !== this.type) {
@@ -100,6 +111,36 @@ export class ImageView implements EditorView {
     } else return false;
     if (!out) return false;
     this.bytes = out;
+    this.show();
+    this.ctx.changed();
+    return true;
+  }
+
+  /** IMG-005: cropped, turned, retouched in the photo editor, saved in its own format. */
+  async editPhoto(): Promise<boolean> {
+    if (!PHOTO.includes(this.type)) return false;
+    const { editPhoto } = await import('../images/photo-editor');
+    const edited = await editPhoto(this.element, this.bytes, this.type);
+    const bytes = edited && (await this.keepMetadata(edited.bytes));
+    if (!bytes) return false;
+    this.bytes = bytes;
+    this.show();
+    this.ctx.changed();
+    return true;
+  }
+
+  /** IMG-009: asked when the picture held metadata; null when the user cancels. */
+  private async keepMetadata(edited: Uint8Array): Promise<Uint8Array | null> {
+    const { afterReencoding } = await import('../images/metadata-dialog');
+    return afterReencoding(this.element, this.bytes, edited);
+  }
+
+  /** IMG-007, IMG-008: the metadata of the picture, changed without re-encoding it. */
+  async properties(): Promise<boolean> {
+    const { editMetadata } = await import('../images/metadata-dialog');
+    const bytes = await editMetadata(this.element, this.bytes, this.fileName);
+    if (!bytes) return false;
+    this.bytes = bytes;
     this.show();
     this.ctx.changed();
     return true;

@@ -47,6 +47,7 @@ export default defineConfig({
           { text: 'Equations', link: '/guide/equations' },
           { text: 'Diagrams', link: '/guide/diagrams' },
           { text: 'Drawings and schematics', link: '/guide/drawing' },
+          { text: 'Pictures: cropping, hiding, metadata', link: '/guide/pictures' },
           { text: 'Canvases', link: '/guide/canvas' },
           { text: 'Code cells (Python, JavaScript)', link: '/guide/code' },
           { text: 'LaTeX', link: '/guide/latex' },

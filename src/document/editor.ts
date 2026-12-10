@@ -1205,7 +1205,13 @@ export class DocumentEditor implements EditorView {
         this.doc.resources.get(imgNode.attrs.image as string)?.mediaType === 'image/svg+xml'
           ? { label: t('draw.edit'), icon: '✏️', run: () => void this.editDrawing(imgPos) }
           : { label: t('photo.edit'), icon: '🎨', run: () => void this.editPhoto(imgPos) },
-        ...(['image/png', 'image/jpeg', 'image/webp'].includes(this.doc.resources.get(imgNode.attrs.image as string)?.mediaType ?? '') ? [{ label: t('paint.edit'), icon: '🖌', run: () => void this.paint(imgPos) }] : []),
+        ...(['image/png', 'image/jpeg', 'image/webp'].includes(this.doc.resources.get(imgNode.attrs.image as string)?.mediaType ?? '')
+          ? [
+              { label: t('paint.edit'), icon: '🖌', run: () => void this.paint(imgPos) },
+              // IMG-007, IMG-008: the metadata of the picture.
+              { label: t('picmeta.open'), icon: 'ℹ️', run: () => void this.pictureProperties(imgPos) },
+            ]
+          : []),
         { label: t('picture.describe'), icon: '🏷', run: () => void this.describeImage(imgPos, imgNode) },
         'separator',
       );
@@ -3117,13 +3123,30 @@ export class DocumentEditor implements EditorView {
     if (!node || !res || this.readOnly) return;
     const { editPhoto } = await import('../images/photo-editor');
     const edited = await editPhoto(this.element, res.data, res.mediaType);
-    if (!edited) return this.refocus();
+    // IMG-009: the metadata of the original, offered back.
+    const bytes = edited && (await (await import('../images/metadata-dialog')).afterReencoding(this.element, res.data, edited.bytes));
+    if (!edited || !bytes) return this.refocus();
     const current = this.view.state.doc.nodeAt(pos);
     if (current?.type !== schema.nodes.image) return;
-    const key = addResource(this.doc, edited.bytes, edited.mediaType, res.name);
+    const key = addResource(this.doc, bytes, edited.mediaType, res.name);
     // The shown width is kept (no wider than the picture), the height follows the new proportions.
     const width = Math.min((current.attrs.width as number | null) ?? edited.width, edited.width);
     this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, image: key, width, height: Math.round((width * edited.height) / edited.width) }));
+    this.refocus();
+  }
+
+  /** IMG-007, IMG-008: the metadata of a picture of the document, changed without re-encoding it; undone like any change. */
+  private async pictureProperties(pos: number): Promise<void> {
+    const node = this.view.state.doc.nodeAt(pos);
+    const res = node?.type === schema.nodes.image ? this.doc.resources.get(node.attrs.image as string) : undefined;
+    if (!node || !res) return;
+    const { editMetadata } = await import('../images/metadata-dialog');
+    const bytes = await editMetadata(this.element, res.data, res.name ?? '', { readOnly: this.readOnly });
+    if (!bytes || this.readOnly) return this.refocus();
+    const current = this.view.state.doc.nodeAt(pos);
+    if (current?.type !== schema.nodes.image) return;
+    const key = addResource(this.doc, bytes, res.mediaType, res.name);
+    this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, image: key }));
     this.refocus();
   }
 
@@ -3157,8 +3180,10 @@ export class DocumentEditor implements EditorView {
     const res = node?.type === schema.nodes.image ? this.doc.resources.get(node.attrs.image as string) : undefined;
     const { paintPicture } = await import('../paint/editor');
     const painted = await paintPicture(this.element, res ? { bytes: res.data, mediaType: res.mediaType } : undefined);
-    if (!painted) return this.refocus();
-    const key = addResource(this.doc, painted.bytes, painted.mediaType, res?.name ?? 'picture.png');
+    // IMG-009: the metadata of the original, offered back.
+    const bytes = painted && res ? await (await import('../images/metadata-dialog')).afterReencoding(this.element, res.data, painted.bytes) : painted?.bytes;
+    if (!painted || !bytes) return this.refocus();
+    const key = addResource(this.doc, bytes, painted.mediaType, res?.name ?? 'picture.png');
     const current = pos !== undefined ? this.view.state.doc.nodeAt(pos) : null;
     if (pos !== undefined && current?.type === schema.nodes.image) {
       // The shown width is kept (no wider than the picture), the height follows.
