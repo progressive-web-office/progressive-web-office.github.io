@@ -212,7 +212,7 @@ class MarkdownWriter {
         const first = group.runs[0];
         const callout = first && isTextRun(first) && !first.link && CALLOUT.test(first.text) ? CALLOUT.exec(first.text)![0] : undefined;
         if (callout) flushQuote();
-        const text = this.commented(group.runs, true) + blockIdSuffix(group);
+        const text = (this.asRead(group) ?? this.commented(group.runs, true)) + blockIdSuffix(group);
         quote.push({ text: callout ? text.replace(escapeInline(callout), callout) : text, head: !!callout && quote.length === 0 && !!group.joined && isCalloutTitle(group) });
       } else if (isCode) {
         if (!code.length) codeInfo = group.codeInfo ?? '';
@@ -224,6 +224,12 @@ class MarkdownWriter {
     flushQuote();
     flushCode();
     return parts;
+  }
+
+  /** MD-029: the lines of a paragraph as they were read (broken by hand), while its text is unchanged. */
+  private asRead(p: Paragraph): string | undefined {
+    const lines = this.doc.extras?.markdownLines as Record<string, string> | undefined;
+    return lines && !p.task && !p.blockId && !p.id ? lines[JSON.stringify(p.runs)] : undefined;
   }
 
   private paragraph(p: Paragraph): string {
@@ -243,7 +249,8 @@ class MarkdownWriter {
     const heading = /^h(\d)$/.exec(p.style);
     const inline = this.commented(p.runs, true);
     if (heading) return `${'#'.repeat(Number(heading[1]))} ${anchor}${inline.replace(/\n/g, ' ')}${blockIdSuffix(p)}`;
-    return (anchor + inline || '<br>') + blockIdSuffix(p);
+    // MD-029: an empty paragraph is a blank line, not `<br>`.
+    return anchor + (this.asRead(p) ?? inline) + blockIdSuffix(p);
   }
 
   /**
@@ -278,7 +285,7 @@ class MarkdownWriter {
       const pad = indent + ' '.repeat(marker.length);
       // MD-020: a task keeps its state; MD-025: a block identifier ends the item.
       const task = item.paragraph?.task !== undefined ? `[${item.paragraph.task}] ` : '';
-      const text = item.paragraph ? task + this.commented(item.paragraph.runs, false) + blockIdSuffix(item.paragraph) : '';
+      const text = item.paragraph ? task + (this.asRead(item.paragraph) ?? this.commented(item.paragraph.runs, false)) + blockIdSuffix(item.paragraph) : '';
       const [first = '', ...rest] = text.split('\n');
       lines.push(`${indent}${marker}${first}`.trimEnd(), ...rest.map((l) => `${pad}${l}`));
       for (const child of item.children) lines.push(this.list(child, pad));

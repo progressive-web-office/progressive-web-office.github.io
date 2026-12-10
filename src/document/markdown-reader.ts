@@ -596,6 +596,16 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
             return { ...r, text: r.text.replace(ANCHOR_RE, (_, id: string) => ((p.id ??= id), '')) };
           }),
         );
+        // MD-029: a paragraph of `<br>` alone (written by earlier versions for an empty one) is no paragraph.
+        if (!heading && !row && p.runs.length && p.runs.every((r) => isTextRun(r) && Object.keys(r).length === 1 && /^\n+$/.test(r.text)) && kids.every((k) => k.type === 'html_inline' || k.type === 'softbreak')) break;
+        // MD-029: a paragraph broken by hand on several lines keeps its lines while it is unchanged.
+        // Text only (a picture is written where the package puts it), its links written in it (not by reference).
+        const asWritten = p.runs.every((r) => isTextRun(r) && (!r.link || r.link.startsWith('wiki:') || tok.content.includes(`(${r.link}`) || tok.content.includes(`<${r.link}>`)));
+        if (!heading && !row && brk <= 0 && task === undefined && !p.blockId && !p.id && asWritten && kids.some((k) => k.type === 'softbreak')) {
+          const lines = (doc.extras?.markdownLines ?? {}) as Record<string, string>;
+          lines[JSON.stringify(p.runs)] = tok.content;
+          doc.extras = { ...doc.extras, markdownLines: lines };
+        }
         push(p);
         break;
       }
@@ -656,6 +666,8 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
           blocks.push({ type: 'bibliography' });
           break;
         }
+        // MD-029: `<br>` alone on its line (written by earlier versions for an empty paragraph) is no paragraph.
+        if (/^(?:<br\s*\/?>\s*)+$/i.test(tok.content.trim())) break;
         const p = newParagraph();
         const html = tok.content.replace(/\n+$/, '');
         // MD-018: pictures given as HTML (`<img>`, `<p align="center"><img …></p>`) are pictures.
