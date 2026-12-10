@@ -790,6 +790,7 @@ Canvases in the open JSON Canvas 1.0 format (`.canvas`).
 | CANVAS-002 | S | 0.2.0 | The user shall move around a canvas and zoom (wheel, pinch, keys, fit to the whole canvas), and open the note or file of a file node and the address of a link node. |
 | CANVAS-003 | S | 0.2.0 | The user shall add text, file, link and group nodes, move and resize nodes (a group moving the nodes inside it), edit the text of a text node and the label of a group or edge, connect two nodes by dragging from a side of one to another, change colours, and delete nodes and edges; every change shall be undoable. |
 | CANVAS-004 | S | 0.2.0 | A canvas shall be saved in the JSON Canvas 1.0 format, keeping the fields and node types the system does not know, and a new canvas shall be made from the folder panel. |
+| CANVAS-006 | S | 0.2.0 | When the user clicks a connection of a canvas, the system shall select it and show a bar beside it, within the visible part of the canvas, to change its label, its direction (no arrow, an arrow at its end, at its start, at both: `fromEnd`/`toEnd`) and its colour, and to delete it; Escape shall let the connection go; dragging an end of the connection selected onto a card shall attach it to the side of that card nearest the pointer. |
 
 ## 9y. Databases (DB)
 

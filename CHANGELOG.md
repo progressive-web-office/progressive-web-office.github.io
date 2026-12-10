@@ -16,6 +16,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   editor shows the embed as before. It may also turn off the previews of
   linked notes (`linkPreview: false`, DOC-058). See *Hooks for a host
   application* in the development guide.
+- **Canvas connections edited from a bar** (CANVAS-006): a click on a
+  connection shows its label, direction (none, →, ←, ↔), colour and Delete,
+  kept within the visible canvas; its ends are dragged to other cards or
+  sides.
 
 - **Pictures: cropping, hiding, metadata** (IMG-005..IMG-009):
   - a PNG, JPEG or WebP file opened in the application is cropped and
