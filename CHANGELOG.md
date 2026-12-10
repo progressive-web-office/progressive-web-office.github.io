@@ -312,6 +312,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Connecting two cards of a canvas no longer fails when the browser starts a
   drag or a text selection of its own (WebKit, Safari): the connection keeps
   the pointer, and is abandoned if the browser takes it (CANVAS-003).
+- Saving a Markdown note no longer rewrites its paragraphs broken by hand on
+  one line, nor writes `<br>` for an empty paragraph; lines holding only
+  `<br>` left by earlier versions are dropped (MD-029).
 
 - MDZ exports keep text links to embedded local images pointing at the
   packaged bytes, including images from different folders with the same name

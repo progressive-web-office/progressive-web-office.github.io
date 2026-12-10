@@ -870,6 +870,11 @@ document and read back when it is opened again:
   `javascript:` links; pictures only when carried in the file) and cannot
   be edited in the visual editor — edit it in the **Source** mode. Inline
   HTML is shown as written; only `<u>…</u>` and `<br>` are interpreted.
+- **Lines broken by hand**: a paragraph, list item or quote written on
+  several lines keeps its lines when the note is saved, as long as its text
+  is not changed; changed, it is written again on one line (MD-029). An
+  empty paragraph is saved as a blank line; a line holding only `<br>`, left
+  by earlier versions, is dropped.
 - **Comments**: `%%hidden%%`, or a block between two `%%` lines, are shown
   faint while editing, hidden in **Reading** mode, kept when saved, and left
   out of Word, OpenDocument, LaTeX and PDF files.
