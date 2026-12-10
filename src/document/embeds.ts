@@ -3,7 +3,8 @@
  * `![[note#^id]]` shown in place, read-only — the whole note, the section
  * under the heading or the block — nested embeds up to three levels, an embed
  * of a note already shown not repeated; `![[file.pdf#page=N]]` as the picture
- * of that page; audio and video files as players.
+ * of that page; audio and video files as players. MD-030: the application
+ * hosting the editor may draw some embeds itself (`own`).
  */
 import type { Block, Paragraph, RichDocument } from './model';
 
@@ -109,6 +110,28 @@ export interface EmbedContext {
   pdfPage?: (bytes: Uint8Array, page: number) => Promise<string>;
   /** Keep a URL, revoked when the editor goes. */
   keep?: (url: string) => void;
+  /** MD-030: the host's own drawing of the file, tried first; undefined to let the editor show it. */
+  own?: EmbedHook;
+}
+
+/** What the host is given of an embed (MD-030): the file found and the part after `#`. */
+export interface EmbedPart {
+  path: string;
+  heading?: string;
+  block?: string;
+  page?: number;
+}
+
+export type EmbedHook = (target: string, bytes: Uint8Array, part: EmbedPart) => Node | undefined;
+
+/** MD-030: what the host draws of an embed; a host that fails is ignored. */
+function drawnByHost(hook: EmbedHook | undefined, target: string, file: EmbeddedFile, part: Omit<EmbedPart, 'path'>): Node | undefined {
+  if (!hook) return undefined;
+  try {
+    return hook(target, file.bytes, { path: file.path, heading: part.heading, block: part.block, page: part.page }) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** An embed, drawn now and filled when its file has been read. */
@@ -127,6 +150,11 @@ export function renderEmbed(ref: string, ctx: EmbedContext, depth = 1, shown: Re
     const file = await ctx.load(part.target).catch(() => undefined);
     if (!file) return void (body.textContent = ctx.labels.missing(name));
     body.replaceChildren();
+    const own = drawnByHost(ctx.own, part.target, file, part);
+    if (own) {
+      el.classList.add('note-embed-host');
+      return void body.append(own);
+    }
     if (kind === 'audio' || kind === 'video') {
       const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: (AUDIO[ext] ?? VIDEO[ext])! }));
       ctx.keep?.(url);
