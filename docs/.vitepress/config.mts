@@ -95,6 +95,7 @@ export default defineConfig({
           { text: 'Offline synchronisation', link: '/offline-sync' },
           { text: 'Plugins (proposal)', link: '/plugins' },
           { text: 'Pseudonymisation (design)', link: '/design/pseudonymisation' },
+          { text: 'Modules: PWA and native (design, draft)', link: '/design/modules' },
           { text: 'DigitalSignalix', link: '/digitalsignalix' },
           { text: 'Brand', link: '/brand' },
         ],
