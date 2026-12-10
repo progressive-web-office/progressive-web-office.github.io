@@ -42,5 +42,20 @@
       "tags": { "type": "text_list", "value": ["circle", "square"] },
       "keywords": { "type": "text_list", "value": ["grid", "light, blue"] }
     }
+  },
+  "event-utc": {
+    "source": {
+      "title": { "type": "text", "value": "Weekly sync" },
+      "type": { "type": "text", "value": "[[Event]]" },
+      "start": { "type": "text", "value": "2026-10-05T07:30:00Z" },
+      "end": { "type": "text", "value": "2026-10-05T08:30:00Z" },
+      "all day": { "type": "boolean", "value": false },
+      "time zone": { "type": "text", "value": "Europe/Paris" },
+      "recurrence": { "type": "text", "value": "FREQ=WEEKLY;BYDAY=MO" },
+      "exceptions": { "type": "text_list", "value": ["2026-10-19T07:30:00Z"] },
+      "moved": { "type": "text_list", "value": ["2026-10-12T07:30:00Z=2026-10-12T09:00:00Z/2026-10-12T10:00:00Z"] },
+      "offset": { "type": "text", "value": "2026-10-05T09:30:00+02:00" },
+      "floating": { "type": "text", "value": "2026-10-05T09:30" }
+    }
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDuration, fold, occurrences, readCalendar, readDate, writeCalendar, type CalEvent } from '../src/pim/ical';
 import { readContacts, writeContact } from '../src/pim/vcard';
 import { contactNote, contactOfNote, eventNote, eventOfNote, eventPath, isEventNote, isPersonNote, withValues } from '../src/pim/notes';
+import { userZone, wallToStored } from '../src/pim/time';
 
 // CAL-001, CAL-003, CONTACT-001, CONTACT-003: events and contacts, as notes and as iCalendar / vCard.
 
@@ -64,6 +65,8 @@ describe('CAL-003 iCalendar', () => {
       recurrence: 'FREQ=WEEKLY;BYDAY=MO;COUNT=4',
       reminders: [15],
       exceptions: [local('2026-10-12T07:00Z')],
+      // CAL-010: the zone of its times kept.
+      timeZone: 'Europe/Paris',
     });
     expect(holiday).toMatchObject({ title: 'All Saints Day', start: '2026-11-01', end: '2026-11-02', allDay: true });
   });
@@ -155,17 +158,18 @@ describe('CAL-001 CONTACT-001 events and contacts as notes', () => {
   it('writes an event as a note, its attendees who are notes as links, and reads it back', () => {
     const text = eventNote({ ...event, calendar: 'Work' }, '', (name) => name === 'Ada Lovelace');
     expect(text).toBe(
-      '---\ntitle: Kick-off\ntype: "[[Event]]"\nstart: 2026-10-05T09:00\nend: 2026-10-05T10:30\nlocation: Room 12\nattendees:\n  - "[[Ada Lovelace]]"\n  - charles@example.org\ncalendar: Work\ntags:\n  - work\nuid: kick-off@example.org\n---\n\nAgenda.\n',
+      // CAL-008: in UTC, with the zone they were entered in.
+      `---\ntitle: Kick-off\ntype: "[[Event]]"\nstart: ${wallToStored('2026-10-05T09:00')}\nend: ${wallToStored('2026-10-05T10:30')}\ntime zone: ${userZone()}\nlocation: Room 12\nattendees:\n  - "[[Ada Lovelace]]"\n  - charles@example.org\ncalendar: Work\ntags:\n  - work\nuid: kick-off@example.org\n---\n\nAgenda.\n`,
     );
     expect(isEventNote(text)).toBe(true);
-    expect(eventOfNote(text)).toEqual({ ...event, calendar: 'Work' });
+    expect(eventOfNote(text)).toEqual({ ...event, calendar: 'Work', timeZone: userZone() });
     expect(eventPath('Events', event)).toBe('Events/2026/10/05/2026-10-05 Kick-off.md');
   });
 
   it('updates an event note, keeping its other properties and its text', () => {
     const mine = '---\ntitle: Kick-off\ntype: "[[Event]]"\nstart: 2026-10-05T09:00\nmood: good\n---\n\nMy notes [[Ada Lovelace]].\n';
     const updated = eventNote({ ...event, start: '2026-10-06T14:00', end: undefined, remote: { href: 'https://cloud.example.org/dav/k.ics', etag: '"2"' } }, mine);
-    expect(updated).toContain('start: 2026-10-06T14:00\nmood: good\n');
+    expect(updated).toContain(`start: ${wallToStored('2026-10-06T14:00')}\nmood: good\n`);
     expect(updated).toContain('caldav: https://cloud.example.org/dav/k.ics\netag: "\\"2\\""');
     expect(updated.endsWith('\nMy notes [[Ada Lovelace]].\n')).toBe(true);
     expect(eventOfNote(updated)?.remote).toEqual({ href: 'https://cloud.example.org/dav/k.ics', etag: '"2"' });
@@ -199,7 +203,7 @@ describe('CAL-001 events filed by day', () => {
     await provider.write(first.path, new Blob([`${first.text}My notes.\n`]));
     const moved = await saveEvent(provider, { ...first.item, start: '2026-11-02T10:00' }, { ...first, text: await readText(provider, first.path) });
     expect(moved).toMatchObject({ path: 'Events/2026/11/02/2026-10-05 Kick-off.md', movedFrom: first.path });
-    expect(await readText(provider, moved.path)).toContain('start: 2026-11-02T10:00\n');
+    expect(await readText(provider, moved.path)).toContain(`start: ${wallToStored('2026-11-02T10:00')}\n`);
     expect(await readText(provider, moved.path)).toContain('My notes.');
     await expect(readText(provider, first.path)).rejects.toThrow();
     // An event kept elsewhere by the user stays where it is.

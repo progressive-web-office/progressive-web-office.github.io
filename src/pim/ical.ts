@@ -1,10 +1,12 @@
 /**
  * CAL-003: iCalendar (RFC 5545) events read and written — the format of
- * calendar files (.ics) and of CalDAV servers. Times are kept as the
+ * calendar files (.ics) and of CalDAV servers. In memory, times are the
  * user's local wall time (`2026-10-05T09:00`), or a day (`2026-10-05`)
  * for an event of whole days; times given in UTC or in a time zone are
- * converted to it.
+ * converted to it, the zone kept as the event's (CAL-010). Notes keep them
+ * in UTC (CAL-008).
  */
+import { isZone, userZone, wallTime, wallToUtc, zoneOffset, zonedToUtc } from './time';
 
 export interface CalEvent {
   uid: string;
@@ -26,6 +28,16 @@ export interface CalEvent {
   url?: string;
   /** NOTIF-001: reminders, in minutes before the start (VALARM). */
   reminders?: number[];
+  /** CAL-008, CAL-010: the time zone the event was entered in (IANA name); its repetitions follow it. */
+  timeZone?: string;
+  /** CAL-009: occurrences moved on their own (RECURRENCE-ID): the start they replace, their start and end. */
+  moved?: MovedOccurrence[];
+}
+
+export interface MovedOccurrence {
+  from: string;
+  start: string;
+  end?: string;
 }
 
 /** The minutes before the start of an alarm's trigger (`-PT10M`, `-P1D`, `PT0S`); undefined after the start or not relative. */
@@ -103,25 +115,6 @@ export function fold(line: string): string {
 const pad = (n: number, w = 2): string => String(n).padStart(w, '0');
 const localIso = (d: Date): string => `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-/** The offset of a time zone at a time, in minutes (from the browser's time zone data). */
-function zoneOffset(utcMs: number, zone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcMs));
-  const get = (t: string): number => Number(parts.find((p) => p.type === t)?.value);
-  return (Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - utcMs) / 60_000;
-}
-
-/** A wall time of a time zone, as a moment. */
-function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, zone: string): number {
-  const guess = Date.UTC(y, mo - 1, d, h, mi, s);
-  try {
-    const first = guess - zoneOffset(guess, zone) * 60_000;
-    return guess - zoneOffset(first, zone) * 60_000;
-  } catch {
-    // A zone the browser does not know: taken as the local time.
-    return new Date(y, mo - 1, d, h, mi, s).getTime();
-  }
-}
-
 /** A DATE or DATE-TIME value as the event keeps it: a day, or a local time. */
 export function readDate(value: string, params: Record<string, string> = {}): { value: string; allDay: boolean } | undefined {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value.trim());
@@ -135,19 +128,31 @@ export function readDate(value: string, params: Record<string, string> = {}): { 
   return { value: `${y}-${mo}-${d}T${h}:${mi}`, allDay: false };
 }
 
-/** A day or a local time as iCalendar writes it: a DATE, or a DATE-TIME in UTC. */
-export function writeDate(value: string): { params: string; value: string } {
+/**
+ * A day or a local time as iCalendar writes it: a DATE, a DATE-TIME in UTC,
+ * or the wall time of `zone` with its TZID (CAL-010).
+ */
+export function writeDate(value: string, zone?: string): { params: string; value: string } {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return { params: ';VALUE=DATE', value: value.replace(/-/g, '') };
   const d = new Date(value);
+  if (zone) {
+    const wall = wallTime(d.getTime(), zone);
+    return { params: `;TZID=${zone}`, value: `${wall.replace(/[-:]/g, '')}00` };
+  }
   return { params: '', value: `${pad(d.getUTCFullYear(), 4)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z` };
 }
+
+/** The zone a repeating timed event is written in; others are written in UTC. */
+const zoneOfWrite = (e: CalEvent): string | undefined => (!e.allDay && e.recurrence && e.timeZone && !/^(Etc\/)?(UTC|GMT|Zulu)$/i.test(e.timeZone) && isZone(e.timeZone) ? e.timeZone : undefined);
 
 // --- events --------------------------------------------------------------------
 
 /** The events (VEVENT) of an iCalendar text; the others components are left out. */
 export function readCalendar(text: string): CalEvent[] {
   const events: CalEvent[] = [];
-  let current: Partial<CalEvent> | undefined;
+  /** CAL-009: occurrences of their own (RECURRENCE-ID), joined to their event at the end. */
+  const overrides: { uid: string; from: string; start: string; end?: string; cancelled: boolean }[] = [];
+  let current: (Partial<CalEvent> & { recurrenceId?: string; cancelled?: boolean }) | undefined;
   let depth = 0;
   for (const p of contentLines(text)) {
     if (p.name === 'BEGIN') {
@@ -158,7 +163,8 @@ export function readCalendar(text: string): CalEvent[] {
     if (p.name === 'END') {
       if (depth > 0) depth--;
       else if (current && p.value.toUpperCase() === 'VEVENT') {
-        if (current.start) events.push({ uid: current.uid ?? crypto.randomUUID(), title: current.title ?? '', allDay: !!current.allDay, ...(current as object), start: current.start } as CalEvent);
+        if (current.recurrenceId && current.uid) overrides.push({ uid: current.uid, from: current.recurrenceId, start: current.start ?? current.recurrenceId, ...(current.end ? { end: current.end } : {}), cancelled: !!current.cancelled });
+        else if (current.start) events.push({ uid: current.uid ?? crypto.randomUUID(), title: current.title ?? '', allDay: !!current.allDay, ...(current as object), start: current.start } as CalEvent);
         current = undefined;
       }
       continue;
@@ -182,9 +188,21 @@ export function readCalendar(text: string): CalEvent[] {
         if (d) {
           current.start = d.value;
           current.allDay = d.allDay;
+          // CAL-010: the zone of its times kept as the event's.
+          // A time in UTC repeats in UTC (RFC 5545 §3.3.10); a floating one in the reader's wall time.
+          if (!d.allDay && p.params.TZID && isZone(p.params.TZID)) current.timeZone = p.params.TZID;
+          else if (!d.allDay && /Z$/i.test(p.value.trim())) current.timeZone = 'UTC';
         }
         break;
       }
+      case 'RECURRENCE-ID': {
+        const d = readDate(p.value, p.params);
+        if (d) current.recurrenceId = d.value;
+        break;
+      }
+      case 'STATUS':
+        current.cancelled = p.value.toUpperCase() === 'CANCELLED';
+        break;
       case 'DTEND': {
         const d = readDate(p.value, p.params);
         if (d) current.end = d.value;
@@ -223,6 +241,17 @@ export function readCalendar(text: string): CalEvent[] {
       }
     }
   }
+  for (const o of overrides) {
+    const master = events.find((e) => e.uid === o.uid && e.recurrence);
+    if (!master) continue;
+    if (o.cancelled) (master.exceptions ??= []).push(o.from);
+    else (master.moved ??= []).push({ from: o.from, start: o.start, ...(o.end ? { end: o.end } : {}) });
+  }
+  // An event read without its own properties (`recurrenceId` and `cancelled` are only for occurrences).
+  for (const e of events) {
+    delete (e as { recurrenceId?: string }).recurrenceId;
+    delete (e as { cancelled?: boolean }).cancelled;
+  }
   return events;
 }
 
@@ -244,13 +273,14 @@ export function addDuration(start: string, duration: string): string | undefined
   return localIso(d);
 }
 
-/** One VEVENT, its lines folded. */
-export function writeEvent(e: CalEvent, stamp = new Date()): string {
+/** The VEVENT of an event, its lines unfolded. */
+function masterLines(e: CalEvent, stamp: Date): string[] {
+  const zone = zoneOfWrite(e);
   const lines = ['BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${writeDate(localIso(stamp)).value}`];
-  const start = writeDate(e.start);
+  const start = writeDate(e.start, zone);
   lines.push(`DTSTART${start.params}:${start.value}`);
   if (e.end) {
-    const end = writeDate(e.end);
+    const end = writeDate(e.end, zone);
     lines.push(`DTEND${end.params}:${end.value}`);
   }
   lines.push(`SUMMARY:${escapeText(e.title)}`);
@@ -259,19 +289,94 @@ export function writeEvent(e: CalEvent, stamp = new Date()): string {
   if (e.url) lines.push(`URL:${e.url}`);
   if (e.recurrence) lines.push(`RRULE:${e.recurrence}`);
   for (const x of e.exceptions ?? []) {
-    const d = writeDate(x);
+    const d = writeDate(x, zone);
     lines.push(`EXDATE${d.params}:${d.value}`);
   }
   if (e.categories?.length) lines.push(`CATEGORIES:${e.categories.map(escapeText).join(',')}`);
   for (const who of e.attendees ?? []) lines.push(/@/.test(who) && !/\s/.test(who) ? `ATTENDEE:mailto:${who}` : `ATTENDEE;CN="${who.replace(/"/g, "'")}":invalid:nomail`);
   for (const m of e.reminders ?? []) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(e.title)}`, `TRIGGER:${trigger(m)}`, 'END:VALARM');
   lines.push('END:VEVENT');
-  return lines.map(fold).join('\r\n');
+  return lines;
 }
 
-/** A calendar file holding these events. */
+/** CAL-009: the occurrences moved on their own, each a VEVENT with its RECURRENCE-ID. */
+function movedLines(e: CalEvent, stamp: Date): string[] {
+  const zone = zoneOfWrite(e);
+  return (e.moved ?? []).flatMap((m) => {
+    const from = writeDate(m.from, zone);
+    const start = writeDate(m.start, zone);
+    const end = m.end ? writeDate(m.end, zone) : undefined;
+    return ['BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${writeDate(localIso(stamp)).value}`, `RECURRENCE-ID${from.params}:${from.value}`, `DTSTART${start.params}:${start.value}`, ...(end ? [`DTEND${end.params}:${end.value}`] : []), `SUMMARY:${escapeText(e.title)}`, 'END:VEVENT'];
+  });
+}
+
+/** The VEVENTs of an event — the event, then its moved occurrences — their lines folded. */
+export function writeEvent(e: CalEvent, stamp = new Date()): string {
+  return [...masterLines(e, stamp), ...movedLines(e, stamp)].map(fold).join('\r\n');
+}
+
+/** A calendar file holding these events, with the time zones their times are written in. */
 export function writeCalendar(events: CalEvent[], stamp = new Date()): string {
-  return [`BEGIN:VCALENDAR`, 'VERSION:2.0', 'PRODID:-//Progressive Web Office//Calendar//EN', 'CALSCALE:GREGORIAN', ...events.map((e) => writeEvent(e, stamp)), 'END:VCALENDAR', ''].join('\r\n');
+  const zones = timeZonesOf(events);
+  return [`BEGIN:VCALENDAR`, 'VERSION:2.0', 'PRODID:-//Progressive Web Office//Calendar//EN', 'CALSCALE:GREGORIAN', ...zones, ...events.map((e) => writeEvent(e, stamp)), 'END:VCALENDAR', ''].join('\r\n');
+}
+
+/** The VTIMEZONEs of the zones events are written in, covering their years. */
+function timeZonesOf(events: CalEvent[]): string[] {
+  const years = new Map<string, [number, number]>();
+  for (const e of events) {
+    const zone = zoneOfWrite(e);
+    if (!zone) continue;
+    const y = Number(e.start.slice(0, 4));
+    const until = /UNTIL=(\d{4})/.exec(e.recurrence ?? '')?.[1];
+    const last = Math.min(y + 50, until ? Number(until) : y + 10);
+    const [a, b] = years.get(zone) ?? [y - 1, last];
+    years.set(zone, [Math.min(a, y - 1), Math.max(b, last)]);
+  }
+  return [...years].map(([zone, [a, b]]) => vtimezone(zone, a, b));
+}
+
+const offsetText = (minutes: number): string => `${minutes < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(minutes) / 60))}${pad(Math.abs(minutes) % 60)}`;
+
+/**
+ * CAL-010: a VTIMEZONE for a zone, from the browser's time zone data: each
+ * change of offset between the start of `fromYear` and the end of `toYear`
+ * an observance of its own (DAYLIGHT when the clocks go forward).
+ */
+export function vtimezone(zone: string, fromYear: number, toYear: number): string {
+  const lines = ['BEGIN:VTIMEZONE', `TZID:${zone}`];
+  const first = Date.UTC(fromYear, 0, 1);
+  const last = Date.UTC(toYear + 1, 0, 1);
+  const day = 86_400_000;
+  let at = first;
+  let offset = zoneOffset(at, zone);
+  const changes: [number, number, number][] = [];
+  for (let t = first + day; t <= last; t += day) {
+    const next = zoneOffset(t, zone);
+    if (next === offset) {
+      at = t;
+      continue;
+    }
+    // The minute of the change, between `at` and `t`.
+    let lo = at;
+    let hi = t;
+    while (hi - lo > 60_000) {
+      const mid = lo + Math.floor((hi - lo) / 120_000) * 60_000;
+      if (zoneOffset(mid, zone) === offset) lo = mid;
+      else hi = mid;
+    }
+    changes.push([hi, offset, next]);
+    offset = next;
+    at = t;
+  }
+  const wall = (t: number, off: number): string => new Date(t + off * 60_000).toISOString().replace(/[-:]/g, '').slice(0, 15);
+  if (!changes.length) lines.push('BEGIN:STANDARD', `DTSTART:${wall(first, offset)}`, `TZOFFSETFROM:${offsetText(offset)}`, `TZOFFSETTO:${offsetText(offset)}`, 'END:STANDARD');
+  for (const [t, from, to] of changes) {
+    const kind = to > from ? 'DAYLIGHT' : 'STANDARD';
+    lines.push(`BEGIN:${kind}`, `DTSTART:${wall(t, from)}`, `TZOFFSETFROM:${offsetText(from)}`, `TZOFFSETTO:${offsetText(to)}`, `END:${kind}`);
+  }
+  lines.push('END:VTIMEZONE');
+  return lines.join('\r\n');
 }
 
 // --- recurrence ----------------------------------------------------------------
@@ -280,11 +385,39 @@ const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
 /**
  * The starts of the occurrences of an event between two days (`from`
- * included, `to` excluded, `YYYY-MM-DD`): DAILY, WEEKLY (BYDAY), MONTHLY
- * (BYMONTHDAY, or the day of the start) and YEARLY rules, with INTERVAL,
- * COUNT and UNTIL; EXDATE left out. At most 1000 occurrences.
+ * included, `to` excluded, `YYYY-MM-DD`), as wall times of `viewer` (the
+ * user's zone): DAILY, WEEKLY (BYDAY), MONTHLY (BYMONTHDAY, or the day of
+ * the start) and YEARLY rules, with INTERVAL, COUNT and UNTIL; EXDATE left
+ * out. CAL-009: the rule is followed in the event's time zone, so that its
+ * wall time there stays the same when the clocks change; an occurrence
+ * moved on its own is at its new start. At most 1000 occurrences.
  */
-export function occurrences(e: Pick<CalEvent, 'start' | 'end' | 'recurrence' | 'exceptions'>, from: string, to: string): string[] {
+export function occurrences(e: Pick<CalEvent, 'start' | 'end' | 'recurrence' | 'exceptions' | 'timeZone' | 'moved'>, from: string, to: string, viewer = userZone()): string[] {
+  const timed = e.start.length > 10;
+  const zone = timed && e.recurrence && e.timeZone && e.timeZone !== viewer && isZone(e.timeZone) ? e.timeZone : undefined;
+  const moved = new Map((e.moved ?? []).map((m) => [m.from.slice(0, 16), m.start]));
+  const inWindow = (s: string): boolean => s.slice(0, 10) >= from && s.slice(0, 10) < to;
+  if (!zone && !moved.size) return expand(e, from, to);
+  const shift = (d: string, days: number): string => {
+    const x = new Date(`${d}T00:00Z`);
+    x.setUTCDate(x.getUTCDate() + days);
+    return x.toISOString().slice(0, 10);
+  };
+  // Wide enough for a moved occurrence or a change of zone to fall in the window.
+  const [a, b] = [shift(from, -31), shift(to, 31)];
+  const toViewer = (wall: string): string => (zone ? wallTime(wallToUtc(wall, zone), viewer) : wall);
+  const toZone = (wall: string): string => (zone ? wallTime(wallToUtc(wall, viewer), zone) : wall);
+  const skip = new Set((e.exceptions ?? []).map((x) => x.slice(0, 10)));
+  const starts = expand({ ...e, start: toZone(e.start), exceptions: [] }, a, b)
+    .map(toViewer)
+    .filter((s) => !skip.has(s.slice(0, 10)))
+    .map((s) => moved.get(s.slice(0, 16)) ?? s)
+    .filter(inWindow);
+  return [...new Set(starts)].sort().slice(0, 1000);
+}
+
+/** The occurrences of a rule, in the wall time of the event's start. */
+function expand(e: Pick<CalEvent, 'start' | 'end' | 'recurrence' | 'exceptions'>, from: string, to: string): string[] {
   const day = (s: string): string => s.slice(0, 10);
   if (!e.recurrence) return day(e.start) < to && day(e.end ?? e.start) >= from ? [e.start] : [];
   const rule = Object.fromEntries(e.recurrence.split(';').map((p) => p.split('=') as [string, string]));
@@ -328,20 +461,45 @@ export function occurrences(e: Pick<CalEvent, 'start' | 'end' | 'recurrence' | '
 
 // --- writing back to a server --------------------------------------------------
 
-/** The unfolded lines of a text. */
-/** The lines of a calendar without the alarms of its (first) event. */
+/** The lines of a calendar without the alarms of its event. */
 function withoutAlarmsOfEvent(lines: string[]): string[] {
+  const [first, last] = masterRange(lines);
   const out: string[] = [];
-  let inEvent = false;
   let inAlarm = false;
-  for (const l of lines) {
-    if (/^BEGIN:VEVENT$/i.test(l)) inEvent = true;
+  lines.forEach((l, i) => {
+    const inEvent = i > first && i < last;
     if (inEvent && /^BEGIN:VALARM$/i.test(l)) inAlarm = true;
     if (!inAlarm) out.push(l);
     if (inAlarm && /^END:VALARM$/i.test(l)) inAlarm = false;
-    if (/^END:VEVENT$/i.test(l)) inEvent = false;
-  }
+  });
   return out;
+}
+
+/** The lines of the event of a calendar (its BEGIN and END:VEVENT): the first VEVENT without a RECURRENCE-ID. */
+function masterRange(lines: string[]): [number, number] {
+  let begin = -1;
+  let depth = 0;
+  let isOccurrence = false;
+  let fallback: [number, number] | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (begin < 0) {
+      if (/^BEGIN:VEVENT$/i.test(l)) {
+        begin = i;
+        depth = 0;
+        isOccurrence = false;
+      }
+      continue;
+    }
+    if (/^BEGIN:/i.test(l)) depth++;
+    else if (/^END:VEVENT$/i.test(l) && depth === 0) {
+      fallback ??= [begin, i];
+      if (!isOccurrence) return [begin, i];
+      begin = -1;
+    } else if (/^END:/i.test(l)) depth--;
+    else if (depth === 0 && nameOf(l) === 'RECURRENCE-ID') isOccurrence = true;
+  }
+  return fallback ?? [-1, -1];
 }
 
 const unfolded = (text: string): string[] => text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/).filter((l) => l.length);
@@ -370,32 +528,31 @@ export function mergeEvent(raw: string, e: CalEvent, stamp = new Date()): string
     return out;
   };
   const known = new Set(['DTSTAMP', 'DTSTART', 'DTEND', 'DURATION', 'SUMMARY', 'LOCATION', 'DESCRIPTION', 'URL', 'RRULE', 'EXDATE', 'CATEGORIES', ...(sameAttendees ? [] : ['ATTENDEE'])]);
-  const written = unfolded(writeEvent(e, stamp));
+  const written = masterLines(e, stamp);
   const ours = (sameAlarms ? withoutAlarms(written) : written).filter((l) => !/^(BEGIN|END):VEVENT$/.test(l) && nameOf(l) !== 'UID' && (sameAttendees ? nameOf(l) !== 'ATTENDEE' : true));
+  const source = sameAlarms ? lines : withoutAlarmsOfEvent(lines);
+  // CAL-009: the event itself, not one of its occurrences moved on its own (RECURRENCE-ID).
+  const [first, last] = masterRange(source);
   const out: string[] = [];
-  let inEvent = false;
   let depth = 0;
-  let done = false;
-  for (const line of sameAlarms ? lines : withoutAlarmsOfEvent(lines)) {
+  source.forEach((line, i) => {
+    if (i <= first || i >= last) {
+      out.push(line);
+      return;
+    }
     const n = nameOf(line);
-    if (!inEvent && line.toUpperCase() === 'BEGIN:VEVENT' && !done) {
-      inEvent = true;
-      out.push(line);
-      continue;
-    }
-    if (inEvent) {
-      if (n === 'BEGIN') depth++;
-      if (n === 'END' && depth > 0) depth--;
-      else if (n === 'END' && line.toUpperCase() === 'END:VEVENT') {
-        inEvent = false;
-        done = true;
-      }
-      if (depth === 0 && known.has(n)) continue;
-      out.push(line);
-      if (n === 'UID' && depth === 0) out.push(...ours);
-      continue;
-    }
+    if (n === 'BEGIN') depth++;
+    if (n === 'END' && depth > 0) depth--;
+    if (depth === 0 && known.has(n)) return;
     out.push(line);
+    if (n === 'UID' && depth === 0) out.push(...ours);
+  });
+  // CAL-010: the time zone its times are now written in, when the calendar lacks it.
+  const zone = zoneOfWrite(e);
+  if (zone && !out.some((l) => l === `TZID:${zone}`)) {
+    const at = out.findIndex((l) => /^BEGIN:(VEVENT|VTODO|VJOURNAL)$/i.test(l));
+    const y = Number(e.start.slice(0, 4));
+    out.splice(at < 0 ? out.length : at, 0, ...vtimezone(zone, y - 1, y + 10).split('\r\n'));
   }
   return out.map(fold).join('\r\n') + '\r\n';
 }

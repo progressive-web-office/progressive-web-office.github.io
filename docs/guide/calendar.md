@@ -76,6 +76,47 @@ note of `Events`; an event already imported is updated, not repeated. **⇩**
 exports the events as a `.ics` file (CAL-003). Times given in a time zone
 or in UTC are shown at your local time; repeating events follow their rule.
 
+## Times and time zones
+
+An event note keeps its times in **UTC** — the `Z` at the end — with the
+time zone it belongs to (CAL-008):
+
+```markdown
+---
+title: Weekly sync
+type: "[[Event]]"
+start: 2026-10-05T07:00:00Z
+end: 2026-10-05T07:30:00Z
+time zone: Europe/Paris
+recurrence: FREQ=WEEKLY;BYDAY=MO
+---
+```
+
+The calendar shows and takes times at **your local time**: the note above
+is at 09:00 in Paris, 03:00 in New York. A time written without `Z` (by
+hand, or by an earlier version) is read as local time, and written in UTC
+when the event is changed.
+
+A repeating event keeps the **wall time of its time zone** across daylight
+saving changes (CAL-009): a weekly meeting at 09:00 in New York stays at
+09:00 there, so it moves by an hour in Paris for the weeks when only one of
+the two has changed its clocks. An event whose start is given in UTC
+repeats in UTC.
+
+An occurrence moved or cancelled in another calendar is kept in the note:
+
+```yaml
+exceptions:
+  - 2026-10-19T07:00:00Z
+moved:
+  - 2026-10-12T07:00:00Z=2026-10-12T09:00:00Z/2026-10-12T09:30:00Z
+```
+
+— the occurrence of 12 October moved two hours later, the one of 19
+October cancelled. Exported or sent to a CalDAV server, a repeating event
+is written with its time zone and a `VTIMEZONE` built from your browser's
+time zone data, so other calendars repeat it at the same hour (CAL-010).
+
 ## Contacts
 
 **👥 Contacts** (start screen, command palette) shows the people of the

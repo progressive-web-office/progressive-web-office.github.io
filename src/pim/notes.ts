@@ -6,7 +6,8 @@
  */
 import { parseFrontMatter, writeFrontMatter } from '../document/frontmatter';
 import { changed, readProperties, writeProperties, type Property, type PropertyValue } from '../document/note-properties';
-import type { CalEvent } from './ical';
+import type { CalEvent, MovedOccurrence } from './ical';
+import { isZone, storedToWall, userZone, wallToStored } from './time';
 import type { Contact } from './vcard';
 
 /** Where a note was synchronised from (CAL-006, CONTACT-005): its address on the server and its version. */
@@ -36,7 +37,7 @@ function valuesOf(text: string): { values: Map<string, Value>; body: string } {
 }
 
 const asValue = (v: Value): PropertyValue | undefined =>
-  v === undefined || (Array.isArray(v) && !v.length) || v === '' ? undefined : Array.isArray(v) ? { kind: 'list', items: v } : typeof v === 'boolean' ? { kind: 'bool', value: v } : /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) ? { kind: 'date', value: v } : { kind: 'text', text: v };
+  v === undefined || (Array.isArray(v) && !v.length) || v === '' ? undefined : Array.isArray(v) ? { kind: 'list', items: v } : typeof v === 'boolean' ? { kind: 'bool', value: v } : /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}Z)?)?$/.test(v) ? { kind: 'date', value: v } : { kind: 'text', text: v };
 
 /**
  * A note with these properties set (`undefined` removes one), the others
@@ -90,14 +91,16 @@ export function eventOfNote(text: string, fallbackTitle = ''): (CalEvent & { cal
   const allDay = values.get('all day') === true || !/T\d/.test(start);
   const href = str(values.get('caldav'));
   const description = body.trim();
+  // CAL-008: kept in UTC, read as local time; a time without a zone is a local time already.
+  const time = (v: string): string => (allDay ? v.slice(0, 10) : v.length > 10 ? storedToWall(v) : v);
   const event: CalEvent & { calendar?: string; remote?: Remote } = {
     uid: str(values.get('uid')) ?? '',
     title: str(values.get('title')) ?? fallbackTitle,
-    start: allDay ? start.slice(0, 10) : start.slice(0, 16),
+    start: time(start),
     allDay,
   };
   const end = str(values.get('end'));
-  if (end) event.end = allDay ? end.slice(0, 10) : end.slice(0, 16);
+  if (end) event.end = time(end);
   const set = <K extends keyof typeof event>(k: K, v: (typeof event)[K] | undefined): void => {
     if (v !== undefined && !(Array.isArray(v) && !v.length)) event[k] = v;
   };
@@ -105,7 +108,10 @@ export function eventOfNote(text: string, fallbackTitle = ''): (CalEvent & { cal
   set('attendees', list(values.get('attendees'))?.map(unlink));
   set('categories', list(values.get('tags'))?.map((t) => t.replace(/^#/, '')));
   set('recurrence', str(values.get('recurrence')));
-  set('exceptions', list(values.get('exceptions')));
+  set('exceptions', list(values.get('exceptions'))?.map(time));
+  set('moved', list(values.get('moved'))?.map((m) => readMoved(m, time)).filter((m): m is MovedOccurrence => !!m));
+  const zone = str(values.get('time zone'));
+  if (!allDay && zone && isZone(zone)) event.timeZone = zone;
   set('url', str(values.get('url')));
   const reminders = (list(values.get('reminders')) ?? []).map((m) => Number(m)).filter((m) => Number.isFinite(m) && m >= 0);
   set('reminders', reminders);
@@ -121,19 +127,23 @@ export function eventOfNote(text: string, fallbackTitle = ''): (CalEvent & { cal
  */
 export function eventNote(e: CalEvent & { calendar?: string; remote?: Remote }, text = '', isNote: (name: string) => boolean = () => false): string {
   const link = (name: string): string => (isNote(name) ? `[[${name}]]` : name);
+  // CAL-008: times in UTC, with the zone they were entered in.
+  const time = (v: string): string => (e.allDay || v.length <= 10 ? v : wallToStored(v));
   return withValues(
     text,
     [
       ['type', EVENT_TYPE],
       ['title', e.title],
-      ['start', e.start],
-      ['end', e.end],
+      ['start', time(e.start)],
+      ['end', e.end && time(e.end)],
       ['all day', e.allDay || undefined],
+      ['time zone', e.allDay ? undefined : (e.timeZone ?? userZone())],
       ['location', e.location],
       ['attendees', e.attendees?.map(link)],
       ['calendar', e.calendar],
       ['recurrence', e.recurrence],
-      ['exceptions', e.exceptions],
+      ['exceptions', e.exceptions?.map(time)],
+      ['moved', e.moved?.length ? e.moved.map((m) => `${time(m.from)}=${time(m.start)}${m.end ? `/${time(m.end)}` : ''}`) : undefined],
       ['tags', e.categories],
       ['url', e.url],
       ['reminders', e.reminders?.length ? e.reminders.map(String) : undefined],
@@ -144,6 +154,13 @@ export function eventNote(e: CalEvent & { calendar?: string; remote?: Remote }, 
     // The description is the text of the note; a note already written keeps its own.
     text ? undefined : e.description ? `${e.description}\n` : '',
   );
+}
+
+/** CAL-009: `2026-10-12T07:00:00Z=2026-10-13T12:00:00Z/2026-10-13T13:00:00Z`, the occurrence it replaces, its start and end. */
+function readMoved(v: string, time: (s: string) => string): MovedOccurrence | undefined {
+  const m = /^\s*([^=]+)=([^/]+)(?:\/(.+))?$/.exec(v);
+  if (!m) return undefined;
+  return { from: time(m[1]!.trim()), start: time(m[2]!.trim()), ...(m[3] ? { end: time(m[3].trim()) } : {}) };
 }
 
 // --- contacts ------------------------------------------------------------------

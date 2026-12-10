@@ -3,7 +3,8 @@ import { openApp } from './helpers';
 
 // CAL-001..CAL-005: the calendar of the events, kept as notes of the folder.
 
-test.use({ viewport: { width: 1280, height: 900 } });
+// Paris: times taken at local time, kept in UTC (CAL-008).
+test.use({ viewport: { width: 1280, height: 900 }, timezoneId: 'Europe/Paris' });
 
 /** A file of the browser's storage (Documents), or undefined. */
 const stored = (page: Page, path: string) =>
@@ -40,7 +41,7 @@ test('creates, moves and changes events kept as notes, linked from their daily n
   const chip = calendar.locator('.calendar-cell[data-day="2026-10-05"] .calendar-event');
   await expect(chip).toContainText('Kick-off');
   await expect.poll(() => stored(page, 'Events/2026/10/05/2026-10-05 Kick-off.md')).toBe(
-    '---\ntitle: Kick-off\ntype: "[[Event]]"\nstart: 2026-10-05T09:30\nend: 2026-10-05T10:30\nlocation: Room 12\nattendees:\n  - Ada Lovelace\n  - charles@example.org\ncalendar: Work\nuid: ' +
+    '---\ntitle: Kick-off\ntype: "[[Event]]"\nstart: 2026-10-05T07:30:00Z\nend: 2026-10-05T08:30:00Z\ntime zone: Europe/Paris\nlocation: Room 12\nattendees:\n  - Ada Lovelace\n  - charles@example.org\ncalendar: Work\nuid: ' +
       (await stored(page, 'Events/2026/10/05/2026-10-05 Kick-off.md'))!.match(/uid: (.*)/)![1] +
       '\n---\n\nThe agenda.\n',
   );
@@ -49,7 +50,7 @@ test('creates, moves and changes events kept as notes, linked from their daily n
   await chip.dragTo(calendar.locator('.calendar-cell[data-day="2026-10-07"]'), { targetPosition: { x: 50, y: 70 } });
   await expect(calendar.locator('.calendar-cell[data-day="2026-10-07"] .calendar-event')).toContainText('Kick-off');
   // Its note follows it to the folder of its new day, under the same name.
-  await expect.poll(async () => (await stored(page, 'Events/2026/10/07/2026-10-05 Kick-off.md'))?.match(/start: (.*)/)?.[1]).toBe('2026-10-07T09:30');
+  await expect.poll(async () => (await stored(page, 'Events/2026/10/07/2026-10-05 Kick-off.md'))?.match(/start: (.*)/)?.[1]).toBe('2026-10-07T07:30:00Z');
   expect(await stored(page, 'Events/2026/10/05/2026-10-05 Kick-off.md')).toBeUndefined();
 
   // Changed in its window: its other properties and its text kept.

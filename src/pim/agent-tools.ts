@@ -7,6 +7,7 @@
  */
 import type { AgentTool } from '../ai/tools';
 import { occurrences } from './ical';
+import { storedToWall, wallToStored } from './time';
 import { INTERACTION_KINDS } from './interactions';
 import { contactTimeline, logInteraction, type PeopleHost } from './people';
 import { loadContacts, loadEvents, saveContact, saveEvent, type StoredContact, type StoredEvent } from './store';
@@ -130,7 +131,7 @@ export function pimAgentTools(host: PimToolsHost): AgentTool[] {
         const from = str(input.from);
         const to = str(input.to);
         if (!from || !to || !DAY.test(from) || !DAY.test(to)) return 'from and to are written YYYY-MM-DD.';
-        const out = (await loadEvents(host.provider)).flatMap((s) => occurrences(s.item, from, to).map((start) => ({ title: s.item.title, start, all_day: s.item.allDay, location: s.item.location ?? null, attendees: s.item.attendees ?? [], calendar: s.item.calendar ?? null, note: s.path })));
+        const out = (await loadEvents(host.provider)).flatMap((s) => occurrences(s.item, from, to).map((start) => ({ title: s.item.title, start, ...(s.item.allDay ? {} : { start_utc: wallToStored(start) }), all_day: s.item.allDay, location: s.item.location ?? null, attendees: s.item.attendees ?? [], calendar: s.item.calendar ?? null, note: s.path })));
         return JSON.stringify(out.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 200));
       },
     },
@@ -141,7 +142,7 @@ export function pimAgentTools(host: PimToolsHost): AgentTool[] {
         type: 'object',
         properties: {
           title: { type: 'string' },
-          start: { type: 'string', description: 'YYYY-MM-DDTHH:mm (local time), or YYYY-MM-DD for a whole day' },
+          start: { type: 'string', description: 'YYYY-MM-DDTHH:mm (the user’s local time), an ISO 8601 time in UTC or with an offset (2026-10-05T07:00:00Z), or YYYY-MM-DD for a whole day' },
           end: { type: 'string', description: 'Same form; for whole days, the day after the last one' },
           location: { type: 'string' },
           attendees: { type: 'array', items: { type: 'string' } },
@@ -158,13 +159,15 @@ export function pimAgentTools(host: PimToolsHost): AgentTool[] {
         const end = str(input.end);
         if (end && !(DAY.test(end) || TIME.test(end))) return 'The end is written as the start.';
         const allDay = DAY.test(start);
+        // CAL-008: a time in UTC or with an offset, made the user's local time; the note keeps it in UTC.
+        const wall = (v: string): string => storedToWall(v).slice(0, 16);
         const attendees = strings(input.attendees);
         const event: StoredEvent = {
           uid: '',
           title,
-          start: allDay ? start : start.slice(0, 16),
+          start: allDay ? start : wall(start),
           allDay,
-          ...(end ? { end: allDay ? end.slice(0, 10) : end.slice(0, 16) } : {}),
+          ...(end ? { end: allDay ? end.slice(0, 10) : wall(end) } : {}),
           ...(str(input.location) ? { location: str(input.location)! } : {}),
           ...(attendees?.length ? { attendees } : {}),
           ...(str(input.calendar) ? { calendar: str(input.calendar)! } : {}),
