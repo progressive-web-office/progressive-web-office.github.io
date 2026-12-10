@@ -4,23 +4,29 @@
  * read, written and removed.
  */
 import { readText, walk, type StorageProvider } from '../fs';
-import { contactNote, contactOfNote, contactPath, eventFolder, eventNote, eventOfNote, eventPath, isPersonNote, type Remote } from './notes';
+import { contactNote, contactOfNote, contactPath, eventFolder, eventNote, eventOfNote, eventPath, isPersonNote, taskNote, taskOfNote, taskPath, type NoteTask, type Remote } from './notes';
 import type { CalEvent } from './ical';
 import type { Contact } from './vcard';
 
 export interface PimSettings {
   events: string;
   people: string;
+  /** TASK-001: the folder of the task notes. */
+  tasks: string;
 }
 
 const KEY = 'pwo.pim';
-export const DEFAULT_PIM: PimSettings = { events: 'Events', people: 'People' };
+export const DEFAULT_PIM: PimSettings = { events: 'Events', people: 'People', tasks: 'Tasks' };
 const clean = (folder: string): string => folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
 
 export function loadPimSettings(): PimSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PimSettings>;
-    return { events: typeof saved.events === 'string' ? clean(saved.events) : DEFAULT_PIM.events, people: typeof saved.people === 'string' ? clean(saved.people) : DEFAULT_PIM.people };
+    const folder = (k: keyof PimSettings): string => {
+      const v = saved[k];
+      return typeof v === 'string' ? clean(v) : DEFAULT_PIM[k];
+    };
+    return { events: folder('events'), people: folder('people'), tasks: folder('tasks') };
   } catch {
     return { ...DEFAULT_PIM };
   }
@@ -28,7 +34,7 @@ export function loadPimSettings(): PimSettings {
 
 export function savePimSettings(settings: PimSettings): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ events: clean(settings.events), people: clean(settings.people) }));
+    localStorage.setItem(KEY, JSON.stringify({ events: clean(settings.events), people: clean(settings.people), tasks: clean(settings.tasks) }));
   } catch {
     /* not kept */
   }
@@ -36,6 +42,7 @@ export function savePimSettings(settings: PimSettings): void {
 
 export type StoredEvent = CalEvent & { calendar?: string; remote?: Remote };
 export type StoredContact = Contact & { remote?: Remote };
+export type StoredTask = NoteTask;
 
 export interface Stored<T> {
   path: string;
@@ -66,6 +73,16 @@ export async function loadEvents(provider: StorageProvider, folder = loadPimSett
   const out: Stored<StoredEvent>[] = [];
   for (const n of await notesIn(provider, folder)) {
     const item = eventOfNote(n.text, baseName(n.path));
+    if (item) out.push({ ...n, item });
+  }
+  return out;
+}
+
+/** TASK-001: the tasks of the folder: its task notes. */
+export async function loadTasks(provider: StorageProvider, folder = loadPimSettings().tasks): Promise<Stored<StoredTask>[]> {
+  const out: Stored<StoredTask>[] = [];
+  for (const n of await notesIn(provider, folder)) {
+    const item = taskOfNote(n.text, baseName(n.path));
     if (item) out.push({ ...n, item });
   }
   return out;
@@ -115,6 +132,17 @@ export async function saveContact(provider: StorageProvider, contact: StoredCont
   const item = { ...contact, uid };
   const text = contactNote(item, at?.text ?? '', isNote);
   const path = at?.path ?? (await freePath(provider, contactPath(loadPimSettings().people, item)));
+  await provider.write(path, new Blob([text]));
+  return { path, text, item };
+}
+
+/** Write a task: into its note (`text` kept but for its fields; `body` replaces its text), or a new note of the tasks folder. */
+export async function saveTask(provider: StorageProvider, task: StoredTask, at?: Stored<StoredTask>, body?: string): Promise<Stored<StoredTask>> {
+  const uid = task.uid || `${crypto.randomUUID()}@pwo`;
+  const item = { ...task, uid };
+  let text = taskNote(item, at?.text ?? '');
+  if (body !== undefined && at) text = text.slice(0, text.indexOf('\n---\n') + 5) + (body.trim() ? `\n${body.trim()}\n` : '');
+  const path = at?.path ?? (await freePath(provider, taskPath(loadPimSettings().tasks, item)));
   await provider.write(path, new Blob([text]));
   return { path, text, item };
 }

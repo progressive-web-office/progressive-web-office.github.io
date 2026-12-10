@@ -21,7 +21,12 @@ export interface Collection {
   url: string;
   name: string;
   colour?: string;
+  /** Of a calendar: what it holds (TASK-004) — events, to-dos; not said: any. */
+  components?: ('VEVENT' | 'VTODO')[];
 }
+
+/** Whether a calendar may hold a kind of component: events (`VEVENT`) or to-dos (`VTODO`). */
+export const holds = (c: Collection, component: 'VEVENT' | 'VTODO'): boolean => !c.components || c.components.includes(component);
 
 export class DavSyncError extends Error {
   constructor(
@@ -129,12 +134,13 @@ export class DavSyncClient {
       const type = r.prop(NS.d, 'resourcetype');
       const isKind = kind === 'calendar' ? !!type && !!first(type, NS.c, 'calendar') : !!type && !!first(type, NS.card, 'addressbook');
       if (!isKind) continue;
-      // Calendars holding events (not only tasks).
+      // Calendars holding events, to-dos (TASK-004) or both.
       const comps = r.prop(NS.c, 'supported-calendar-component-set');
-      if (kind === 'calendar' && comps && !all(comps, NS.c, 'comp').some((c) => c.getAttribute('name') === 'VEVENT')) continue;
+      const components = comps ? (['VEVENT', 'VTODO'] as const).filter((n) => all(comps, NS.c, 'comp').some((c) => c.getAttribute('name')?.toUpperCase() === n)) : undefined;
+      if (kind === 'calendar' && components && !components.length) continue;
       const url = r.href.endsWith('/') ? r.href : `${r.href}/`;
       const colour = r.prop(NS.apple, 'calendar-color')?.textContent?.trim().slice(0, 7);
-      out.push({ kind, url, name: r.prop(NS.d, 'displayname')?.textContent?.trim() || decodeURIComponent(url.split('/').filter(Boolean).pop() ?? ''), ...(colour ? { colour } : {}) });
+      out.push({ kind, url, name: r.prop(NS.d, 'displayname')?.textContent?.trim() || decodeURIComponent(url.split('/').filter(Boolean).pop() ?? ''), ...(colour ? { colour } : {}), ...(kind === 'calendar' && components ? { components: [...components] } : {}) });
     }
     return out;
   }

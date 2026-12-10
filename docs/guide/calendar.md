@@ -117,6 +117,46 @@ October cancelled. Exported or sent to a CalDAV server, a repeating event
 is written with its time zone and a `VTIMEZONE` built from your browser's
 time zone data, so other calendars repeat it at the same hour (CAL-010).
 
+## Tasks
+
+**Tasks**, beside Month, Week, Day and Agenda, lists the tasks of the
+folder (TASK-002): those to do by due date — late ones in red, a **!** for
+a high priority — then, folded, those done. Type a title and press
+<kbd>Enter</kbd> to add one; tick its box when it is done (the time is
+kept), untick it to do it again; click it to change its due day and time,
+status, priority, list and description, to remove it or open its note.
+
+Each task is a note of the `Tasks` folder (TASK-001), linked, tagged and
+found like the others:
+
+```markdown
+---
+title: Send the report
+type: "[[Task]]"
+status: in-process
+due: 2026-10-07T15:00:00Z
+priority: 1
+percent: 40
+list: Work
+tags:
+  - work
+---
+
+Two pages, with the figures.
+```
+
+`status` is `needs-action`, `in-process`, `completed` or `cancelled`;
+`due`, `start` and `completed` are kept in UTC like the times of events, or
+as a day. The `- [ ]` items of a note stay items of that note: they are not
+tasks of this list.
+
+**⇪** imports the to-dos of a `.ics` file as task notes along with its
+events, and **⇩** exports them with the events (TASK-003). With a server,
+the calendars ticked in **☁** bring their to-dos too — Nextcloud's task
+lists, or a calendar holding both events and to-dos — kept in step both
+ways as events are (TASK-004); a new task goes to the list named by its
+`list`, else the first one.
+
 ## Contacts
 
 **👥 Contacts** (start screen, command palette) shows the people of the

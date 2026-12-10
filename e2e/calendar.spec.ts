@@ -111,3 +111,59 @@ test('imports the events of a .ics file as notes and exports them (CAL-003)', as
   expect(ics).toContain('DTSTART;VALUE=DATE:20261011\r\n');
   expect(errors).toEqual([]);
 });
+
+test('lists the task notes, adds, checks and changes them, and exports them as to-dos (TASK-001..TASK-003)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 7, 10, 0));
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  const calendar = page.getByRole('application', { name: 'Calendar' });
+  await calendar.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await expect(calendar.locator('.calendar-title')).toHaveText('Tasks');
+  await expect(calendar.getByText('No task to do.')).toBeVisible();
+
+  // Added by its title: a task note of the Tasks folder.
+  await calendar.getByLabel('Add a task…').fill('Send the report');
+  await calendar.getByLabel('Add a task…').press('Enter');
+  await calendar.getByLabel('Add a task…').fill('Water the plants');
+  await calendar.getByLabel('Add a task…').press('Enter');
+  await expect(calendar.locator('.calendar-task-title')).toHaveText(['Send the report', 'Water the plants']);
+  await expect.poll(() => stored(page, 'Tasks/Send the report.md')).toMatch(/^---\ntitle: Send the report\ntype: "\[\[Task\]\]"\nstatus: needs-action\nuid: .+@pwo\n---\n/);
+
+  // Changed in its window: due yesterday (late), high priority, a list.
+  await calendar.getByRole('button', { name: 'Water the plants' }).click();
+  const edit = page.getByRole('dialog', { name: 'Task' });
+  await edit.getByLabel('Due date').fill('2026-10-06');
+  await edit.getByLabel('Priority').selectOption({ label: 'High' });
+  await edit.getByLabel('List').fill('Home');
+  await edit.getByLabel('Description').fill('The ferns first.');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  // Due first, then those without a date.
+  await expect(calendar.locator('.calendar-task-title')).toHaveText(['Water the plants', 'Send the report']);
+  await expect(calendar.locator('.calendar-task.late')).toContainText('late');
+  await expect.poll(() => stored(page, 'Tasks/Water the plants.md')).toContain('due: 2026-10-06\npriority: 1\nlist: Home\n');
+  expect(await stored(page, 'Tasks/Water the plants.md')).toMatch(/\nThe ferns first\.\n$/);
+
+  // Checked done: its time kept, in UTC; listed among those done.
+  await calendar.getByLabel('Done: Water the plants').check();
+  await expect(calendar.locator('.calendar-tasks-done summary')).toHaveText('Done (1)');
+  await expect.poll(() => stored(page, 'Tasks/Water the plants.md')).toMatch(/\nstatus: completed\n[\s\S]*\ncompleted: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z\n/);
+  await calendar.locator('.calendar-tasks-done summary').click();
+  await calendar.getByLabel('Done: Water the plants').uncheck();
+  await expect(calendar.locator('.calendar-tasks-done')).toHaveCount(0);
+  await expect.poll(() => stored(page, 'Tasks/Water the plants.md')).not.toContain('completed:');
+  await page.screenshot({ path: 'test-results/calendar-tasks.png' });
+
+  // Exported with the events, as to-dos.
+  const download = page.waitForEvent('download');
+  await calendar.getByRole('button', { name: 'Export the events (.ics)' }).click();
+  const ics = await (await download).createReadStream().then(async (s) => {
+    const chunks: Buffer[] = [];
+    for await (const c of s) chunks.push(c as Buffer);
+    return Buffer.concat(chunks).toString();
+  });
+  expect(ics).toContain('BEGIN:VTODO\r\n');
+  expect(ics).toContain('SUMMARY:Water the plants\r\n');
+  expect(ics).toContain('DUE;VALUE=DATE:20261006\r\n');
+  expect(ics).toContain('PRIORITY:1\r\n');
+  expect(errors).toEqual([]);
+});
