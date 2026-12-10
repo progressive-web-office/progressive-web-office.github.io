@@ -180,6 +180,9 @@ written until changed, then quoted (NOTE-008).
   and its pencil ✎ changes it. *Add a property* (or **View › Add a
   property…**) adds one with its type; the ✕ of a row removes it. The front
   matter is written back in its order, the other lines as they were.
+- In the field of a list (tags, aliases, links), <kbd>Backspace</kbd> when
+  it is empty marks the last item, and a second <kbd>Backspace</kbd>
+  removes it; any other key leaves it (NOTE-009).
 - **Read** shows the values only, drawn: links, chips, dates in words.
 - **YAML** shows the whole front matter as text, to change at once — taken
   back when you leave the field.

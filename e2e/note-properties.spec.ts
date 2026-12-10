@@ -45,6 +45,18 @@ test('shows the properties of a note above its page, changes them and writes the
   await card.getByLabel('Add to tags').fill('kick-off');
   await card.getByLabel('Add to tags').press('Enter');
   await card.getByRole('button', { name: 'Remove #team' }).click();
+  // NOTE-009: a first Backspace in the empty field only marks the last item; another key unmarks it.
+  const add = card.getByLabel('Add to tags');
+  await add.press('Backspace');
+  await expect(card.locator('.note-chip.tag.marked')).toHaveText('#kick-off×');
+  await expect(add).toHaveAttribute('placeholder', 'Backspace again removes #kick-off');
+  await add.press('ArrowLeft');
+  await expect(card.locator('.note-chip.marked')).toHaveCount(0);
+  await add.press('Backspace');
+  await add.press('Backspace');
+  await expect(card.locator('.note-chip.tag')).toHaveText(['#meeting×']);
+  await card.getByLabel('Add to tags').fill('kick-off');
+  await card.getByLabel('Add to tags').press('Enter');
   await card.getByLabel('Name of the property').fill('status');
   await card.getByLabel('Name of the property').press('Enter');
   await card.getByLabel('status', { exact: true }).fill('open');

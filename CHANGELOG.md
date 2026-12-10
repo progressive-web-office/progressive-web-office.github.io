@@ -274,6 +274,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   button is held, nor after a key until the pointer moves, and a key hides
   it, so that selecting text or typing near a link is not interrupted
   (DOC-058).
+- In the empty field of a list property, a first Backspace marks the last
+  item and a second removes it, instead of removing it at once (NOTE-009).
+
 - Vector drawing and painting share a Rust point-to-segment distance function with a native API and a browser WebAssembly adapter (DRAW-014, DRAW-017, DRAW-018).
 
 - **A click follows a wiki link** (FOLDER-003): `[[note]]` links open their
