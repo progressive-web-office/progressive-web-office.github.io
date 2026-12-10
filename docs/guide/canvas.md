@@ -53,6 +53,13 @@ choose.
   its label.
 - **Connect** two cards by dragging from one of the dots on the sides of a
   card to another card.
+- **Click an arrow** (its line or its label) to select it: a bar under it
+  changes its **label**, its **direction** (no arrow, → at the end, ← at
+  the start, ↔ at both ends) and its **colour**, or deletes it; it stays
+  within the visible canvas (above the arrow when there is no room below,
+  on two lines when the canvas is narrow), and <kbd>Esc</kbd> closes it. Drag one of
+  the two round ends of the arrow selected onto another card, or another
+  side, to attach it there (CANVAS-006).
 - Choose a **colour** for the selected cards and arrows, **Delete** (or the
   Delete key) removes them — with the arrows of the cards removed.
 - Shift+click adds to the selection; Ctrl+A selects every card.

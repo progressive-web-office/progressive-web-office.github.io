@@ -28,6 +28,14 @@
   background: var(--surface); border: 1px solid var(--border); font-size: 0.85rem; white-space: nowrap; cursor: pointer; min-width: 1em; min-height: 1em;
 }
 .canvas-edge-label.selected { outline: 2px solid var(--accent); }
+/* CANVAS-006: the ends of the connection selected, and its bar. */
+.canvas-edge-end { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; pointer-events: all; cursor: move; }
+.canvas-edge-bar {
+  position: absolute; transform-origin: 0 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px; z-index: 3;
+  box-sizing: border-box; width: max-content; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); white-space: nowrap;
+}
+.canvas-edge-bar input { width: 10em; min-width: 0; flex: 1 1 6em; }
 .canvas-layer { position: absolute; left: 0; top: 0; }
 .canvas-node {
   --canvas-colour: var(--border);

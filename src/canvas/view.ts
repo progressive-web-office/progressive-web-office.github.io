@@ -40,14 +40,22 @@ const MIN_SIZE = 40;
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 4;
 const HISTORY = 100;
+/** The edge bar: its distance from the middle of its connection and from the sides of the canvas, in pixels. */
+const BAR_GAP = 18;
+const BAR_INSET = 8;
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
 const NOTE = /\.(md|markdown)$/i;
+/** CANVAS-006: the arrows of a connection: none, at its end, at its start, at both. */
+const DIRECTIONS = ['none', 'forward', 'backward', 'both'] as const;
+type Direction = (typeof DIRECTIONS)[number];
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', svg: 'image/svg+xml' };
 
 type Drag =
   | { kind: 'move'; start: Point; moved: boolean; before: string; nodes: { node: CanvasNode; x: number; y: number }[] }
   | { kind: 'resize'; start: Point; moved: boolean; before: string; node: CanvasNode; width: number; height: number }
   | { kind: 'connect'; from: CanvasNode; side: CanvasSide; path: SVGPathElement }
+  /** CANVAS-006: an end of a connection carried to another card. */
+  | { kind: 'reattach'; edge: CanvasEdge; end: 'from' | 'to'; path: SVGPathElement }
   | { kind: 'pan'; x: number; y: number };
 
 /** A node to add: its type, size, fields and (otherwise the middle of the view) its place. */
@@ -175,6 +183,7 @@ export class CanvasView implements EditorView {
       if (this.drag) e.preventDefault();
     });
     this.scroller.addEventListener('dblclick', (e) => this.doubleClick(e));
+    this.scroller.addEventListener('scroll', () => this.placeEdgeBar(), { passive: true });
     this.scroller.addEventListener('keydown', (e) => this.key(e));
     this.scroller.addEventListener('click', (e) => this.click(e));
     this.render();
@@ -232,6 +241,7 @@ export class CanvasView implements EditorView {
     this.surface.style.width = `${w * this.zoom}px`;
     this.surface.style.height = `${hgt * this.zoom}px`;
     this.zoomLabel.textContent = t('canvas.zoom', { zoom: Math.round(this.zoom * 100) });
+    this.placeEdgeBar();
     this.ctx.statusChanged();
   }
 
@@ -394,6 +404,25 @@ export class CanvasView implements EditorView {
         head.setAttribute('fill', colour);
         group.append(head);
       }
+      // CANVAS-006: the ends of the connection selected, to carry to other cards.
+      if (selected && !this.readOnly) {
+        for (const [end, at] of [
+          ['from', g.from],
+          ['to', g.to],
+        ] as const) {
+          const dot = document.createElementNS(SVG_NS, 'circle');
+          dot.setAttribute('cx', String(at.x));
+          dot.setAttribute('cy', String(at.y));
+          dot.setAttribute('r', '6');
+          dot.setAttribute('class', 'canvas-edge-end');
+          dot.dataset.end = end;
+          dot.dataset.edgeEnd = edge.id;
+          const tip = document.createElementNS(SVG_NS, 'title');
+          tip.textContent = t('canvas.edgeEnd');
+          dot.append(tip);
+          group.append(dot);
+        }
+      }
       parts.push(group);
       if (typeof edge.label === 'string' && edge.label) {
         const label = h('div', { class: `canvas-edge-label${selected ? ' selected' : ''}`, 'data-edge': edge.id }, edge.label);
@@ -403,7 +432,109 @@ export class CanvasView implements EditorView {
       }
     }
     this.svg.replaceChildren(...parts);
-    this.labels.replaceChildren(...labels);
+    this.labels.replaceChildren(...labels, ...this.edgeBar(byId));
+    this.placeEdgeBar();
+  }
+
+  /**
+   * CANVAS-006: the bar the same size at every zoom, below the middle of its connection — above it when there is
+   * no room below — moved sideways and wrapped to stay within the visible part of the canvas.
+   */
+  private placeEdgeBar(): void {
+    const bar = this.labels.querySelector<HTMLElement>('.canvas-edge-bar');
+    if (!bar) return;
+    const scale = `scale(${1 / this.zoom})`;
+    bar.style.transform = scale;
+    const view = this.scroller.getBoundingClientRect();
+    const room = this.scroller.clientWidth - 2 * BAR_INSET;
+    if (room > 0) bar.style.maxWidth = `${room}px`;
+    const r = bar.getBoundingClientRect();
+    if (!view.width || !r.width) return;
+    // r.left, r.top: the middle of the connection on the screen.
+    const left = Math.min(Math.max(r.left - r.width / 2, view.left + BAR_INSET), view.right - BAR_INSET - r.width);
+    const below = r.top + BAR_GAP;
+    const above = r.top - BAR_GAP - r.height;
+    const top = below + r.height > view.bottom - BAR_INSET && above >= view.top + BAR_INSET ? above : below;
+    bar.style.transform = `translate(${(left - r.left) / this.zoom}px, ${(top - r.top) / this.zoom}px) ${scale}`;
+  }
+
+  /** CANVAS-006: the bar of the one connection selected — its label, direction, colour, and Delete — below its middle. */
+  private edgeBar(byId: Map<string, CanvasNode>): HTMLElement[] {
+    if (this.readOnly || this.drag?.kind === 'reattach') return [];
+    const ids = [...this.selection];
+    if (ids.length !== 1 || !ids[0]!.startsWith('edge:')) return [];
+    const edge = this.doc.edges.find((e) => `edge:${e.id}` === ids[0]);
+    const from = edge && byId.get(edge.fromNode);
+    const to = edge && byId.get(edge.toNode);
+    if (!edge || !from || !to) return [];
+    const g = edgeGeometry(this.rectOf(from), this.rectOf(to), sideOf(edge.fromSide), sideOf(edge.toSide));
+    const label = h('input', { type: 'text', value: edge.label ?? '', 'aria-label': t('canvas.edgeLabel'), placeholder: t('canvas.editLabel') });
+    label.addEventListener('change', () => this.setEdgeLabel(edge.id, label.value.trim()));
+    label.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') label.blur();
+      else if (e.key === 'Escape') {
+        e.preventDefault();
+        label.value = edge.label ?? '';
+        label.blur();
+      }
+    });
+    const ends = edgeEnds(edge);
+    const direction = h('select', { 'aria-label': t('canvas.direction') }, ...DIRECTIONS.map((d) => h('option', { value: d }, t(`canvas.direction.${d}` as MessageKey))));
+    direction.value = ends.from === 'arrow' ? (ends.to === 'arrow' ? 'both' : 'backward') : ends.to === 'arrow' ? 'forward' : 'none';
+    direction.addEventListener('change', () => this.setEdgeDirection(edge.id, direction.value as Direction));
+    const c = typeof edge.color === 'string' ? edge.color : '';
+    const colour = h(
+      'select',
+      { 'aria-label': t('canvas.edgeColour') },
+      h('option', { value: '' }, t('canvas.colourNone')),
+      ...['1', '2', '3', '4', '5', '6'].map((n) => h('option', { value: n }, t(`canvas.colour${n}` as MessageKey))),
+      ...(c && !/^[1-6]$/.test(c) ? [h('option', { value: c }, c)] : []),
+    );
+    colour.value = c;
+    colour.addEventListener('change', () => this.setEdgeColour(edge.id, colour.value || undefined));
+    const bar = h(
+      'div',
+      { class: 'canvas-edge-bar', role: 'toolbar', 'aria-label': t('canvas.edgeBar') },
+      label,
+      direction,
+      colour,
+      button(t('canvas.deleteEdge'), () => this.deleteSelection(), { text: '🗑', className: 'icon' }),
+    );
+    bar.style.left = `${g.middle.x}px`;
+    bar.style.top = `${g.middle.y}px`;
+    bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bar.addEventListener('dblclick', (e) => e.stopPropagation());
+    bar.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      // Escape from the bar lets the connection go, as on the canvas.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        this.select([]);
+        this.scroller.focus();
+      }
+    });
+    return [bar];
+  }
+
+  setEdgeDirection(id: string, direction: Direction): void {
+    const e = this.doc.edges.find((x) => x.id === id);
+    if (!e) return;
+    this.change(() => {
+      // JSON Canvas: no arrow at the start, one at the end, unless said otherwise.
+      if (direction === 'backward' || direction === 'both') e.fromEnd = 'arrow';
+      else delete e.fromEnd;
+      if (direction === 'forward' || direction === 'both') delete e.toEnd;
+      else e.toEnd = 'none';
+    });
+  }
+
+  setEdgeColour(id: string, colour: string | undefined): void {
+    const e = this.doc.edges.find((x) => x.id === id);
+    if (!e || e.color === colour) return;
+    this.change(() => {
+      if (colour) e.color = colour;
+      else delete e.color;
+    });
   }
 
   // ---------------------------------------------------------------- changes
@@ -529,6 +660,22 @@ export class CanvasView implements EditorView {
       this.selection.add(`edge:${edge.id}`);
     });
     return edge;
+  }
+
+  /** CANVAS-006: an end of a connection attached to another card, or another side. */
+  reattach(id: string, end: 'from' | 'to', nodeId: string, side: CanvasSide): void {
+    const e = this.doc.edges.find((x) => x.id === id);
+    if (!e || this.readOnly) return;
+    if (end === 'from' ? e.fromNode === nodeId && e.fromSide === side : e.toNode === nodeId && e.toSide === side) return this.drawEdges();
+    this.change(() => {
+      if (end === 'from') {
+        e.fromNode = nodeId;
+        e.fromSide = side;
+      } else {
+        e.toNode = nodeId;
+        e.toSide = side;
+      }
+    });
   }
 
   /** Move cards (and the cards inside the groups moved). */
@@ -738,7 +885,15 @@ export class CanvasView implements EditorView {
     const nodeEl = target.closest<HTMLElement>('.canvas-node');
     const node = nodeEl ? this.doc.nodes.find((n) => n.id === nodeEl.dataset.id) : undefined;
     const edgeId = target.closest<SVGElement | HTMLElement>('[data-edge]')?.dataset.edge;
-    if (node && !this.readOnly && target.classList.contains('canvas-handle')) {
+    // CANVAS-006: an end of the connection selected wins over the handle of the card it is attached to (they lie on each other).
+    const endOf = (typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains('canvas-edge-end') && this.svg.contains(el)) : (e.target as Element).closest('.canvas-edge-end')) as SVGElement | undefined;
+    const carried = endOf && !this.readOnly ? this.doc.edges.find((x) => x.id === endOf.dataset.edgeEnd) : undefined;
+    if (carried && endOf) {
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('class', 'canvas-edge-line canvas-connecting');
+      this.svg.append(path);
+      this.drag = { kind: 'reattach', edge: carried, end: endOf.dataset.end === 'from' ? 'from' : 'to', path };
+    } else if (node && !this.readOnly && target.classList.contains('canvas-handle')) {
       const side = (target.dataset.side ?? 'right') as CanvasSide;
       const path = document.createElementNS(SVG_NS, 'path');
       path.setAttribute('class', 'canvas-edge-line canvas-connecting');
@@ -774,7 +929,7 @@ export class CanvasView implements EditorView {
       e.preventDefault();
       // CANVAS-003: a connection keeps the pointer, and no text is selected, until it is released (WebKit would start a drag of its own).
       // Only a connection: captured, a click would no longer reach the card (its double-click opens it).
-      if (this.drag.kind === 'connect') {
+      if (this.drag.kind === 'connect' || this.drag.kind === 'reattach') {
         try {
           this.scroller.setPointerCapture(e.pointerId);
         } catch {
@@ -810,6 +965,14 @@ export class CanvasView implements EditorView {
     const p = this.worldPoint(e);
     if (d.kind === 'connect') {
       const g = edgeGeometry(this.rectOf(d.from), { x: p.x - this.offset.x, y: p.y - this.offset.y, width: 0, height: 0 }, d.side);
+      d.path.setAttribute('d', g.path);
+      return;
+    }
+    if (d.kind === 'reattach') {
+      // From the end that stays, to the pointer.
+      const fixed = this.doc.nodes.find((n) => n.id === (d.end === 'to' ? d.edge.fromNode : d.edge.toNode));
+      if (!fixed) return;
+      const g = edgeGeometry(this.rectOf(fixed), { x: p.x - this.offset.x, y: p.y - this.offset.y, width: 0, height: 0 }, sideOf(d.end === 'to' ? d.edge.fromSide : d.edge.toSide));
       d.path.setAttribute('d', g.path);
       return;
     }
@@ -851,6 +1014,17 @@ export class CanvasView implements EditorView {
       const nodes = [...this.doc.nodes].reverse();
       const to = nodes.find((n) => n.type !== 'group' && inside(n)) ?? nodes.find(inside);
       if (to) this.connect(d.from.id, d.side, to.id, nearestSide(to, p));
+      return;
+    }
+    if (d.kind === 'reattach') {
+      d.path.remove();
+      const p = this.worldPoint(e);
+      const other = d.end === 'to' ? d.edge.fromNode : d.edge.toNode;
+      const inside = (n: CanvasNode): boolean => n.id !== other && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height;
+      const nodes = [...this.doc.nodes].reverse();
+      const card = e.type === 'pointercancel' ? undefined : (nodes.find((n) => n.type !== 'group' && inside(n)) ?? nodes.find(inside));
+      if (card) this.reattach(d.edge.id, d.end, card.id, nearestSide(card, p));
+      else this.drawEdges();
       return;
     }
     if ((d.kind === 'move' || d.kind === 'resize') && d.moved) {
