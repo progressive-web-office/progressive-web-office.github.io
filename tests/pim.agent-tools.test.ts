@@ -87,4 +87,13 @@ describe('CONTACT-007 CAL-007 tools of agents', () => {
     ]);
     expect(await run('create_event', { title: 'x', start: 'tomorrow' })).toMatch(/^A title and a start/);
   });
+
+  it('takes and gives times in UTC too (CAL-008)', async () => {
+    const { provider, run } = await setup();
+    const created = await run('create_event', { title: 'Call', start: '2026-10-07T07:00:00Z', end: '2026-10-07T07:30:00Z' });
+    const path = created.replace(/^Created (.*)\.$/, '$1');
+    expect(await readText(provider, path)).toContain('start: 2026-10-07T07:00:00Z\nend: 2026-10-07T07:30:00Z\n');
+    const [call] = JSON.parse(await run('list_events', { from: '2026-10-06', to: '2026-10-09' })) as Record<string, unknown>[];
+    expect(call).toMatchObject({ title: 'Call', start_utc: '2026-10-07T07:00:00Z' });
+  });
 });

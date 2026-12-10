@@ -1,4 +1,4 @@
-# Markdown interchange corpus, version 1.2.0
+# Markdown interchange corpus, version 1.3.0
 
 This directory contains original, synthetic UTF-8 notes for comparing Markdown
 import and export across applications. Its first profile records observable
@@ -10,7 +10,17 @@ The manifest's `referenceRevision` identifies the PWO reader and writer used
 to establish these observations. The corpus itself is distributed at the
 commit containing this directory; record both revisions when reporting results.
 
-Version 1.2.0 adds `attachment-paths`, a note two directories below the
+Version 1.3.0 adds `event-utc`, an event note as PWO writes it since
+CAL-008: `start`, `end`, `exceptions` and `moved` in UTC (`Z`), with the
+event's IANA `time zone`. It also has a time with an offset and a time
+without zone, which PWO reads as local time. PWO's generic property reader
+types only the time without zone as a date; the calendar reads all three
+forms. The new open decision `time-zones` covers how other consumers
+type and show such times. Ardoisix's inspection, recorded in
+`tests/fixtures/ardoisix-inspect.json`, types all three as text: it has no
+date type yet.
+
+Version 1.2.0 added `attachment-paths`, a note two directories below the
 manifest. It refers to two different SVG files named `marker.svg` and to a
 missing third marker at an explicit path. Ordinary links and images are
 recorded separately. The PWO reader and writer used by the earlier profile

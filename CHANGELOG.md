@@ -34,6 +34,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   - after the photo or painting editor, a picture that held metadata keeps
     its title, description, author, copyright and date when asked, never
     its GPS position or thumbnail.
+- **Events in UTC** (CAL-008..CAL-010): event notes keep their times in UTC
+  with their `time zone`, shown and taken at local time; repeating events
+  follow the wall time of their zone across daylight saving changes; moved
+  and cancelled occurrences (`RECURRENCE-ID`, `STATUS:CANCELLED`) are read,
+  kept and written; `.ics` and CalDAV output carries `TZID` and
+  `VTIMEZONE`; AI agents get and give times in UTC.
 
 - A versioned Markdown interchange corpus with synthetic notes, an attachment,
   typed properties and documented export losses (DOC-043, NOTE-001, MD-018).
