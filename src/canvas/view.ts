@@ -170,6 +170,10 @@ export class CanvasView implements EditorView {
 
     attachZoomPan(this.scroller, { content: () => this.world, zoom: () => this.zoom, setZoom: (z) => this.applyZoom(z) });
     this.scroller.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    // CANVAS-003: no drag of the browser's (a text, a picture) while a card is moved or connected.
+    this.scroller.addEventListener('dragstart', (e) => {
+      if (this.drag) e.preventDefault();
+    });
     this.scroller.addEventListener('dblclick', (e) => this.doubleClick(e));
     this.scroller.addEventListener('keydown', (e) => this.key(e));
     this.scroller.addEventListener('click', (e) => this.click(e));
@@ -768,6 +772,17 @@ export class CanvasView implements EditorView {
     }
     if (this.drag) {
       e.preventDefault();
+      // CANVAS-003: a connection keeps the pointer, and no text is selected, until it is released (WebKit would start a drag of its own).
+      // Only a connection: captured, a click would no longer reach the card (its double-click opens it).
+      if (this.drag.kind === 'connect') {
+        try {
+          this.scroller.setPointerCapture(e.pointerId);
+        } catch {
+          /* not a pointer the browser knows */
+        }
+      }
+      if (this.drag.kind !== 'pan') window.getSelection()?.removeAllRanges();
+      this.element.classList.add('canvas-dragging');
       this.scroller.focus({ preventScroll: true });
       window.addEventListener('pointermove', this.onMove);
       window.addEventListener('pointerup', this.onUp);
@@ -824,9 +839,12 @@ export class CanvasView implements EditorView {
     window.removeEventListener('pointercancel', this.onUp);
     const d = this.drag;
     this.drag = undefined;
+    this.element.classList.remove('canvas-dragging');
     if (!d) return;
     if (d.kind === 'connect') {
       d.path.remove();
+      // Taken by the browser: abandoned, not connected to what lies under a point it chose.
+      if (e.type === 'pointercancel') return;
       // The card under the pointer, found on the plane: an edge or a label above it does not hide it.
       const p = this.worldPoint(e);
       const inside = (n: CanvasNode): boolean => n.id !== d.from.id && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height;
