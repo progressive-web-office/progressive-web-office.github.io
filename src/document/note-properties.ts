@@ -75,6 +75,8 @@ function valueOf(lines: string[]): PropertyValue {
   const rest = lines.slice(1).filter((l) => l.trim());
   if (after) {
     if (rest.length) return { kind: 'raw', text: [after, ...rest].join('\n') };
+    // NOTE-008: `key: [[Note]]` unquoted is a nested list to YAML, but a link to whoever wrote it.
+    if (LINK.test(after)) return { kind: 'text', text: after };
     if (after.startsWith('[')) {
       const list = inlineList(after);
       return list ? { kind: 'list', items: list, inline: true } : { kind: 'raw', text: after };

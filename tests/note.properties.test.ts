@@ -84,6 +84,20 @@ describe('NOTE-001 note properties', () => {
     expect(writeProperties(list).extra).toBe(f.extra);
   });
 
+  it('reads an unquoted [[link]] as a link, not as a nested list (NOTE-008)', () => {
+    const f = parseFrontMatter('---\nproject: [[Projet Alpha]]\nsee: [[Projet Alpha#Plan|the plan]]\nmatrix: [[1, 2], [3]]\n---\n');
+    const list = readProperties(f.meta, f.extra);
+    expect(list.map((p) => p.value)).toEqual([
+      { kind: 'text', text: '[[Projet Alpha]]' },
+      { kind: 'text', text: '[[Projet Alpha#Plan|the plan]]' },
+      { kind: 'raw', text: '[[1, 2], [3]]' },
+    ]);
+    // Kept as written while unchanged; quoted once changed, valid YAML for every reader.
+    expect(writeProperties(list).extra).toBe(f.extra);
+    const edited = list.map((p) => (p.key === 'project' ? changed(p, { kind: 'text', text: '[[Projet Beta]]' }) : p));
+    expect(writeProperties(edited).extra).toContain('project: "[[Projet Beta]]"\n');
+  });
+
   it('types the scalars', () => {
     expect(typed('true')).toEqual({ kind: 'bool', value: true });
     expect(typed('-3.5')).toEqual({ kind: 'number', value: -3.5 });
