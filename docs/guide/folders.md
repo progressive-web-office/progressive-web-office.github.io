@@ -170,7 +170,9 @@ A folder of Markdown notes works as a set of linked notes:
 
 The front matter of a Markdown note is shown above its page as a card of
 **properties** (NOTE-001): tags as coloured chips, `[[links]]` and web
-addresses as links to follow, dates, yes/no boxes and numbers.
+addresses as links to follow, dates, yes/no boxes and numbers. A link
+written without quotes (`project: [[Alpha]]`) is a link too, kept as
+written until changed, then quoted (NOTE-008).
 
 - **Edit** changes a value in place; a value holding a link shows the link,
   and its pencil ✎ changes it. *Add a property* (or **View › Add a

@@ -775,6 +775,7 @@ place, so that the eyes do not move.
 | NOTE-005 | S | 0.2.0 | The expressions of a `.base` file shall support property and file fields (`file.name`, `file.basename`, `file.path`, `file.folder`, `file.ext`, `file.size`, `file.ctime`, `file.mtime`, `file.tags`, `file.links`), `formula.` values, comparisons, `&&`, `\|\|`, `!`, arithmetic, `if()`, `now()`, `today()`, `date()`, `number()`, string and list methods (`contains`, `startsWith`, `endsWith`, `lower`, `upper`, `length`, `isEmpty`) and date arithmetic with durations (`"7d"`); an expression or function it does not support shall be shown in the view as not supported, never silently ignored. |
 | NOTE-006 | S | 0.2.0 | In a `.base` view, the user shall change the view shown, sort by a column, and change a property value in a cell (written to the note's front matter, the other lines unchanged); saving shall write the `.base` file back keeping what the system does not support. |
 | NOTE-007 | W | — | Themes and CSS classes of notes (`cssclasses`), query blocks of third-party extensions, slides made from a note. |
+| NOTE-008 | S | 0.2.0 | When a property of the front matter is written as a single `[[link]]` without quotes (`project: [[Alpha]]`, which YAML reads as a nested list), the system shall read it as a link to the note, keep it as written while it is unchanged, and write it quoted once changed. |
 
 ## 9v2. Canvases (CANVAS)
 

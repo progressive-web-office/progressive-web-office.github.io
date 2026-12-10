@@ -288,6 +288,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- A property written `key: [[Note]]`, without quotes, is read as a link to
+  the note instead of YAML left as it is; it is quoted when changed
+  (NOTE-008).
+
 - MDZ exports keep text links to embedded local images pointing at the
   packaged bytes, including images from different folders with the same name
   (DOC-015, MD-008).
