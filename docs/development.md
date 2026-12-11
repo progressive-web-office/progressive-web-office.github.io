@@ -134,6 +134,78 @@ as permitted by the license. The network source-offer provision applies to
 modified versions used interactively over a network. The full terms are in
 `LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.
 
+## Embedding in a host application
+
+`npm run build` writes two files at the root of `dist/` for an application
+that embeds PWO's components (the Ardoisix desktop and mobile applications,
+for example). Their names do not change from one build to the next, unlike
+those of the chunks, which carry a hash:
+
+- `embed.js` (EMBED-001), an ES module whose named exports are listed
+  below;
+- `embed-manifest.json` (EMBED-002), which tells the host what to load:
+
+  ```json
+  {
+    "api": "1.0.0",
+    "version": "0.1.0",
+    "commit": "…",
+    "module": "embed.js",
+    "styles": ["assets/….css", "…"],
+    "runtime": {
+      "embedWorker": "assets/embed.worker-….js",
+      "analysisWorker": "assets/analysis.worker-….js",
+      "engineWasm": "assets/engine-….wasm",
+      "embedWasm": "assets/embed-….wasm"
+    }
+  }
+  ```
+
+  Link `styles` in their order. Paths are relative to `dist/`. Serve the
+  whole of `dist/assets/`, because the module loads its other chunks from
+  there.
+
+The embedding API version is `1.0.0`. It follows
+[Semantic Versioning](https://semver.org/) (EMBED-003):
+- a new export raises the minor number;
+- a removed or changed export raises the major number.
+
+A test checks that `embed.js` exports exactly the names of this table.
+
+| Export | What |
+|---|---|
+| `EMBED_API` | The version of this API |
+| `BUILD` | PWO's version, commit, build date and open-source components |
+| `DocumentEditor` | The text and Markdown editor |
+| `MemoryProvider` | A file system held in memory |
+| `allParagraphs` | Every paragraph of a document, tables and cells included |
+| `paragraphText` | The text of a paragraph |
+| `wordCount` | The numbers of words and characters of a document |
+| `blocksToDom` | A document's blocks drawn as HTML |
+| `readMarkdown` | Markdown to a document |
+| `writeMarkdown` | A document to Markdown |
+| `NoteVault` | The notes of a folder: names, links and backlinks |
+| `FolderIndex` | The full-text index of a folder |
+| `collectCommands` | The commands of the buttons and menus on screen, for the palette |
+| `documentText` | The text of a document, as the index reads it |
+| `openPalette` | The command palette |
+| `Explorer` | The tree of the files and folders |
+| `setLocale` | The language of the interface |
+| `getLocale` | The language in use |
+| `t` | A message of the interface in the language in use |
+| `CalendarView` | The calendar |
+| `CanvasView` | The canvas (JSON Canvas) |
+| `Plugin` | ProseMirror's, as the editor uses it |
+| `PluginKey` | ProseMirror's, as the editor uses it |
+| `NodeSelection` | ProseMirror's, as the editor uses it |
+| `TextSelection` | ProseMirror's, as the editor uses it |
+| `Decoration` | ProseMirror's, as the editor uses it |
+| `DecorationSet` | ProseMirror's, as the editor uses it |
+
+A host's plugins, decorations and selections must be made with these
+ProseMirror classes, not with another copy of ProseMirror. Another copy's
+classes are not recognised by the editor.
+
 ## Hooks for a host application
 
 An application that embeds PWO's editor (Ardoisix, for example) gives it a

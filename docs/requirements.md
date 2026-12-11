@@ -976,6 +976,18 @@ notebook of computer algebra.
 | CALC-011 | C | — | Receiving a calculation sent from CAScad. |
 | CALC-012 | M | 0.2.0 | The calculator shall work without any network access (apart from the first download of the engine of the math cells, after the user agreed), be used entirely from the keyboard, announce its results to screen readers, and name each of its buttons. |
 
+## 9zg. Embedding in a host application (EMBED)
+
+PWO's components used by another application (the Ardoisix desktop and
+mobile applications first), with no dependence on the names of the build's
+files.
+
+| ID | Pri | Phase | Requirement |
+|----|-----|-------|-------------|
+| EMBED-001 | S | 0.2.0 | The build shall publish an ES module under a fixed name (`embed.js`) whose named exports — the document editor, the in-memory file system, the Markdown reader and writer, the HTML renderer, the note vault, the explorer, the folder index, the palette and its commands, the language and messages of the interface, the text and word count of a document, the calendar and canvas views, and the editor's own ProseMirror classes — let a host application mount PWO's components without depending on the names of the build's chunks. |
+| EMBED-002 | S | 0.2.0 | The build shall publish `embed-manifest.json`, naming by stable keys the stylesheets of these components and the worker and WebAssembly files they load, with PWO's version and commit and the version of the embedding API. |
+| EMBED-003 | S | 0.2.0 | The embedding API shall follow Semantic Versioning: removing or changing an export shall raise its major version; a test shall check that every documented export is present. |
+
 ## 10. Out of scope (Won't, this time)
 
 - A collaboration server, user accounts, or storage of documents on a server we operate.
