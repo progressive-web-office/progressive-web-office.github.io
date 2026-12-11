@@ -990,7 +990,9 @@ files.
 | EMBED-004 | S | 0.2.0 | When a host application provides a notebook host before PWO starts, the system shall open the vault of that host as its only folder, without offering a folder picker or the folders of the browser. |
 | EMBED-005 | S | 0.2.0 | The system shall save a note of the host's vault through the host, with the revision the note was opened with, and shall count it saved only when the host says so. If the host answers a conflict, a refusal or a failure, then the system shall keep the draft, say which of them it is, and let the user try again, open the vault's version, or give up their own; an older revision shall never overwrite a newer one. |
 | EMBED-006 | S | 0.2.0 | The system shall rename, duplicate and delete the notes, and create, rename and delete the folders, of the host's vault through the host; after a rename, the open note shall show its new path and title. |
+| EMBED-007 | S | 0.2.0 | The system shall give the host application a shell API: the open note, opening a note by its path, the list of the notes, the identifier of a path, revealing a note in the explorer, and events when a note is opened, saved or renamed. It shall also let the host show its own start page when no note is open. |
 | EMBED-009 | S | 0.2.0 | When a host application sets the largest number of results of the palette, the system shall show no more than that number, with nothing typed as while typing. |
+| EMBED-010 | S | 0.2.0 | When the host application says that it changed its vault, the system shall list the notes and folders again and update the explorer and the links, leaving the open note as it is. The system shall also tell the host when a note or a folder is deleted. |
 | EMBED-013 | S | 0.2.0 | The system shall ask its questions in the page and shall not use the browser's dialogs (`prompt`, `confirm`, `alert`), which the window of a host application may refuse. |
 
 ## 10. Out of scope (Won't, this time)

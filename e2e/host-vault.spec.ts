@@ -13,6 +13,7 @@ async function hostVault(page: Page, notes: Record<string, string>): Promise<voi
       mode: 'ok' as 'ok' | 'refuse' | 'fail',
       source: (path: string) => [...byId.values()].find((n) => n.path === path)?.source,
       paths: () => [...byId.values()].map((n) => n.path).sort(),
+      add: (path: string, source: string) => void byId.set(`n${++seq}`, { path, source, revision: rev() }),
       editElsewhere: (path: string, source: string) => {
         const n = [...byId.values()].find((x) => x.path === path)!;
         n.source = source;
@@ -63,7 +64,7 @@ async function hostVault(page: Page, notes: Record<string, string>): Promise<voi
         return { kind: 'deleted' };
       },
     };
-    Object.assign(window, { pwoHost: Promise.resolve({ label: 'My vault', notes }), __vault: vault });
+    Object.assign(window, { pwoHost: Promise.resolve({ label: 'My vault', notes, ...(window as unknown as { __host?: object }).__host }), __vault: vault });
   }, notes);
   await page.goto('./');
 }
@@ -165,4 +166,94 @@ test('makes a folder and deletes a note through the host, asking in the page (EM
   await panel.getByRole('button', { name: 'Old.md' }).press('Delete');
   await confirm.getByRole('button', { name: 'OK' }).click();
   await expect.poll(() => vault<string[]>(page, 'paths()')).toEqual(['Home.md']);
+});
+
+test('gives the host a shell to follow and drive PWO, and shows its start page (EMBED-007)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__events = [];
+    w.__ended = 0;
+    w.__host = {
+      ready: (shell: { on(event: string, f: (d: unknown) => void): void }) => {
+        w.__shell = shell;
+        for (const name of ['open', 'save', 'rename']) shell.on(name, (d) => (w.__events as unknown[]).push([name, d]));
+      },
+      startPage: (container: HTMLElement, signal: AbortSignal) => {
+        const button = document.createElement('button');
+        button.textContent = 'Today';
+        button.onclick = () => void (w.__shell as { open(p: string): void }).open('Home.md');
+        container.append(button);
+        signal.addEventListener('abort', () => void ((w.__ended as number)++));
+      },
+    };
+  });
+  await hostVault(page, { 'Home.md': 'First.\n', 'Projects/Plan.md': 'Plan.\n' });
+  const shell = <T>(call: string): Promise<T> => page.evaluate(`window.__shell.${call}`);
+  // The host's page, not PWO's start screen.
+  await expect(page.locator('.host-start').getByRole('button', { name: 'Today' })).toBeVisible();
+  await expect(page.locator('section.start')).toHaveCount(0);
+  expect(await shell('notes()')).toEqual(['Home.md', 'Projects/Plan.md']);
+  expect(await page.evaluate('window.__shell.current()')).toBeUndefined();
+
+  await page.locator('.host-start').getByRole('button', { name: 'Today' }).click();
+  await expect(page.locator('.ProseMirror').first()).toHaveText('First.');
+  await expect.poll(() => shell('current()')).toBe('Home.md');
+  expect(await page.evaluate('window.__ended')).toBe(1);
+
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await expect(panel.getByRole('button', { name: 'Plan.md' })).toHaveCount(0);
+  await shell(`reveal('Projects/Plan.md')`);
+  await expect(panel.getByRole('button', { name: 'Plan.md' })).toBeVisible();
+
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More.');
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate('window.__events')).toEqual([
+    ['open', { path: 'Home.md' }],
+    ['save', { path: 'Home.md' }],
+  ]);
+  await panel.getByRole('button', { name: 'Home.md' }).press('F2');
+  await page.getByRole('dialog', { name: 'Name:' }).getByRole('textbox').fill('Start.md');
+  await page.getByRole('dialog', { name: 'Name:' }).getByRole('textbox').press('Enter');
+  await expect.poll(() => page.evaluate('window.__events.at(-1)')).toEqual(['rename', { from: 'Home.md', to: 'Start.md', kind: 'file' }]);
+  expect(await shell('current()')).toBe('Start.md');
+  expect(await shell('notes()')).toEqual(['Projects/Plan.md', 'Start.md']);
+
+  // Closed, the host's page comes back.
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await expect(page.locator('.host-start').getByRole('button', { name: 'Today' })).toBeVisible();
+});
+
+test('shows what the host changed in its vault, and tells it of a deletion (EMBED-010)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__deleted = [];
+    w.__host = {
+      ready: (shell: { on(event: string, f: (d: unknown) => void): void }) => {
+        w.__shell = shell;
+        shell.on('delete', (d) => (w.__deleted as unknown[]).push(d));
+      },
+    };
+  });
+  await hostVault(page, { 'Home.md': 'First.\n' });
+  await openNote(page, 'Home.md');
+  const text = page.locator('.ProseMirror').first();
+  await text.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Mine.');
+
+  // A note made by the host, linking to the open one; nothing shows until it says so.
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await page.evaluate(`window.__vault.add('Today.md', 'See [[Home]].\\n')`);
+  await expect(panel.getByRole('button', { name: 'Today.md' })).toHaveCount(0);
+  await page.evaluate('window.__shell.sync()');
+  await expect(panel.getByRole('button', { name: 'Today.md' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Linked from \(1\)/ })).toBeVisible();
+  // The note being edited is left alone.
+  await expect(text).toHaveText('First. Mine.');
+
+  await panel.getByRole('button', { name: 'Today.md' }).first().press('Delete');
+  await page.getByRole('dialog', { name: /Delete .*Today\.md/ }).getByRole('button', { name: 'OK' }).click();
+  await expect.poll(() => page.evaluate('window.__deleted')).toEqual([{ path: 'Today.md', kind: 'file' }]);
 });

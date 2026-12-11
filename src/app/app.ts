@@ -130,6 +130,11 @@ export class App {
   private folder: import('../folder/panel').FolderPanel | null = null;
   /** EMBED-004: the folder is the vault of the host application, the only one. */
   private hostVault = false;
+  /** EMBED-007: tells the host application what happens to its notes. */
+  private tellHost: import('../host/shell').Emit | undefined;
+  private hostStartPage: import('../host/shell').StartPage | undefined;
+  /** Ends the host's start page when something else takes its place. */
+  private hostStart: AbortController | undefined;
   /** GIT-017: the open folder is a Git working copy the application commits to. */
   private localRepo: import('../git/local').LocalRepo | undefined;
 
@@ -1318,6 +1323,7 @@ export class App {
     this.dirty = false;
     this.discardDraft();
     this.hideError();
+    this.hostStart?.abort();
     this.main.replaceChildren(doc.view.element);
     this.main.dataset.kind = doc.kind;
     this.renderReadOnly();
@@ -1328,10 +1334,30 @@ export class App {
     doc.view.focus?.();
   }
 
+  /** EMBED-007: the host's own page when no note is open; false without one, or when it fails. */
+  private showHostStart(): boolean {
+    this.hostStart?.abort();
+    this.hostStart = undefined;
+    if (!this.hostStartPage) return false;
+    const page = h('section', { class: 'host-start' });
+    const shown = new AbortController();
+    this.main.replaceChildren(page);
+    try {
+      this.hostStartPage(page, shown.signal);
+    } catch (err) {
+      console.error(err);
+      shown.abort();
+      return false;
+    }
+    this.hostStart = shown;
+    return true;
+  }
+
   private showStart(): void {
     const exam = inExam();
     document.title = t('app.name');
     delete this.main.dataset.kind;
+    if (this.showHostStart()) return;
     const recent = h('section', { class: 'recent', 'aria-label': t('start.recent') });
     this.main.replaceChildren(
       h(
@@ -2455,10 +2481,39 @@ export class App {
    * mobile applications) as the only folder: no folder picker, no folders of
    * the browser, and it is not closed.
    */
-  async openHostVault(host: import('../host/vault-provider').NotebookHost, label: string): Promise<boolean> {
-    const { HostVaultProvider } = await import('../host/vault-provider');
+  async openHostVault(host: import('../host').HostApplication): Promise<boolean> {
     this.hostVault = true;
-    const opened = await this.setFolder(new HostVaultProvider(host, label));
+    this.hostStartPage = host.startPage;
+    // PWO's own start screen is not shown while the vault opens.
+    if (host.startPage && !this.current) this.main.replaceChildren();
+    const [{ HostVaultProvider }, { createHostShell }] = await Promise.all([import('../host/vault-provider'), import('../host/shell')]);
+    const provider = new HostVaultProvider(host.notes, host.label ?? t('host.vault'));
+    const opened = await this.setFolder(provider);
+    const { shell, emit } = createHostShell(provider, {
+      current: () => this.current?.folderPath,
+      open: (path) => this.openFromFolder(path),
+      reveal: async (path) => {
+        this.root.classList.add('with-folder');
+        await this.folder?.explorer.reveal(path);
+      },
+      refresh: async () => {
+        const folder = this.folder;
+        if (!folder) return;
+        await folder.refresh();
+        // The links to the open note, once the notes are read again.
+        void folder.vault.indexed().then(() => {
+          const path = this.current?.folderPath;
+          if (this.folder === folder && path !== undefined) return folder.showBacklinks(path);
+        }).catch(() => undefined);
+      },
+    });
+    this.tellHost = emit;
+    try {
+      host.ready?.(shell);
+    } catch (err) {
+      // The host's own error: the vault stays open.
+      console.error(err);
+    }
     if (!this.current) this.showStart();
     return opened;
   }
@@ -2561,6 +2616,12 @@ export class App {
 
   /** A file renamed, moved or deleted in the explorer: follow the open document (FOLDER-004). */
   private async folderChanged(change: import('../fs').ExplorerChange): Promise<void> {
+    await this.followFolderChange(change);
+    if (change.to) this.tellHost?.('rename', { from: change.path, to: change.to, kind: change.kind });
+    else if (change.type === 'remove') this.tellHost?.('delete', { path: change.path, kind: change.kind });
+  }
+
+  private async followFolderChange(change: import('../fs').ExplorerChange): Promise<void> {
     const doc = this.current;
     const { isInside } = await import('../fs');
     // FOLDER-005: links to a renamed note follow it.
@@ -2661,6 +2722,7 @@ export class App {
       folder.setCurrent(path);
       void folder.showBacklinks(path);
       this.renderHeader();
+      if (this.current) this.tellHost?.('open', { path });
       if (query && this.current) this.showAt(this.current.view, query);
     });
   }
@@ -2696,6 +2758,7 @@ export class App {
       // FOLDER-025: the note saved, read again by the index of the notes (its links, its tags).
       void folder.vault.changed(path).then(() => folder.showBacklinks(path)).catch(() => undefined);
       folder.setCurrent(path);
+      this.tellHost?.('save', { path });
       if (folder.provider.id === BROWSER_FOLDER_ID) this.onFileSaved?.(new File([bytes as BlobPart], basename(path), { type: MIME_TYPES[target] }), target, `${BROWSER_ORIGIN}${path}`);
       this.renderHeader();
       // GIT-017: in a Git working copy, the save is offered as a commit.

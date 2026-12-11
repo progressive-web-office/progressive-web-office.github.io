@@ -75,6 +75,8 @@ export class HostVaultProvider implements StorageProvider {
     readonly label: string,
   ) {}
 
+  /** The notes as last listed, kept while they are listed again. */
+  private listed = new Map<string, string>();
   /** Grows with every change: a listing begun before one is not kept. */
   private changes = 0;
 
@@ -84,7 +86,7 @@ export class HostVaultProvider implements StorageProvider {
       const at = this.changes;
       const [notes, folders] = await Promise.all([this.host.list(), this.host.listFolders()]);
       if (at !== this.changes) continue;
-      this.notes = new Map(notes.map((n) => [normalize(n.path), n.noteId]));
+      this.notes = this.listed = new Map(notes.map((n) => [normalize(n.path), n.noteId]));
       this.folders = new Set(folders.map(normalize).filter(Boolean));
       // The folders holding notes, even when the host does not list them.
       for (const path of this.notes.keys()) for (let d = dirname(path); d; d = dirname(d)) this.folders.add(d);
@@ -92,9 +94,24 @@ export class HostVaultProvider implements StorageProvider {
     return this.notes;
   }
 
-  private invalidate(): void {
+  /** The vault changed, here or in the host (EMBED-010): list it again when next needed. */
+  invalidate(): void {
     this.changes++;
     this.notes = undefined;
+  }
+
+  /** List again after a change that succeeded; when the host cannot, the next call tries again. */
+  private async relist(): Promise<void> {
+    await this.index().catch(() => undefined);
+  }
+
+  /** The notes, as last listed (EMBED-007). */
+  paths(): string[] {
+    return [...this.listed.keys()].sort((a, b) => a.localeCompare(b));
+  }
+
+  noteId(path: string): string | undefined {
+    return this.listed.get(normalize(path));
   }
 
   private async idOf(path: string): Promise<string> {
@@ -155,6 +172,7 @@ export class HostVaultProvider implements StorageProvider {
       if (created.kind !== 'created' || !created.noteId) throw this.failure(created, p);
       noteId = created.noteId;
       if (created.revision !== undefined) this.known.set(p, created.revision);
+      await this.relist();
     }
     await this.commit(p, noteId, await this.base(p, noteId), await data.text());
   }
@@ -236,6 +254,7 @@ export class HostVaultProvider implements StorageProvider {
     } else throw new FsError('NotFound', a);
     this.invalidate();
     if (outcome.kind !== 'renamed') throw this.failure(outcome, a);
+    await this.relist();
   }
 
   async remove(path: string, opts?: { recursive?: boolean }): Promise<void> {
@@ -250,6 +269,7 @@ export class HostVaultProvider implements StorageProvider {
     } else throw new FsError('NotFound', p);
     this.invalidate();
     if (outcome.kind !== 'deleted') throw this.failure(outcome, p);
+    await this.relist();
     for (const map of [this.known, this.edited]) for (const key of [...map.keys()]) if (key === p || key.startsWith(`${p}/`)) map.delete(key);
   }
 }

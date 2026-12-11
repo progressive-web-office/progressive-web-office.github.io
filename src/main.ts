@@ -1,5 +1,5 @@
 import './app/styles.css';
-import { initLocale, t } from './i18n';
+import { initLocale } from './i18n';
 import { applyTheme, loadTheme } from './app/theme';
 import { applyPaper, loadPaper } from './app/paper';
 import { App } from './app/app';
@@ -48,7 +48,7 @@ const host = await hostApplication();
 const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
 installRecent(app);
 installPwa(app);
-if (host) await app.openHostVault(host.notes, host.label ?? t('host.vault'));
+if (host) await app.openHostVault(host);
 if (inExam()) {
   void import('./exam/ui').then(({ examBanner }) => {
     const banner = examBanner(root);
