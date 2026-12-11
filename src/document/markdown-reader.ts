@@ -458,6 +458,8 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
   const setup = cleanPageSetup(page);
   if (setup) doc.page = setup;
   if (kept.join('\n').trim()) doc.extras = { ...doc.extras, frontMatter: kept.join('\n') };
+  // Written back as it was: the front matter directly followed by the text.
+  if (text !== source.replace(/^\uFEFF/, '') && text && !/^\r?\n/.test(text)) doc.extras = { ...doc.extras, frontMatterTight: true };
   const env: { footnotes?: { list?: { tokens?: Token[] }[] } } = {};
   // TEACH-001, DOC-049: fenced div lines (`::: solution`, `::: {.columns}`, `:::`) become paragraphs of their own.
   const fenced = text.replace(/^(:{3,}[^\S\n]*(?:solution|\{\s*\.(?:solution|columns)\b[^}\n]*\})?[^\S\n]*)$/gm, '\n$1\n');
@@ -757,7 +759,11 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
   }
   if (outside.length !== doc.blocks.length) doc.blocks = outside.length ? outside : emptyDocument().blocks;
   const firstHeading = blocks.find((b): b is Paragraph => b.type === 'paragraph' && b.style === 'h1');
-  if (firstHeading && !doc.meta.title) doc.meta.title = firstHeading.runs.map((r) => ('text' in r ? r.text : '')).join('');
+  if (firstHeading && !doc.meta.title) {
+    doc.meta.title = firstHeading.runs.map((r) => ('text' in r ? r.text : '')).join('');
+    // DOC-017: a title only read from the heading is not written into the front matter.
+    doc.extras = { ...doc.extras, headingTitle: doc.meta.title };
+  }
   return doc;
 }
 

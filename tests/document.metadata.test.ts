@@ -71,6 +71,16 @@ describe('DOC-017 metadata in every format', () => {
     expect(plain.startsWith('# Rapport')).toBe(true);
   });
 
+  it('Markdown: a note saved unchanged gains no title from its heading, nor a blank line after its front matter', async () => {
+    const save = async (src: string): Promise<string> => strFromU8(writeDocument(await readDocument('md', new TextEncoder().encode(src)), 'md'));
+    for (const src of ['---\ntags: [jazz]\n---\n# Jazz\n\nText.\n', '---\ntags: [jazz]\n---\n\n# Jazz\n\nText.\n', '---\ntitle: Jazz\ntags: [jazz]\n---\n\n# Jazz\n\nText.\n', '# Jazz\n\nText.\n'])
+      expect(await save(src)).toBe(src);
+    // A title the user sets is written.
+    const doc = await readDocument('md', new TextEncoder().encode('---\ntags: [jazz]\n---\n# Jazz\n'));
+    doc.meta.title = 'Jazz music';
+    expect(strFromU8(writeDocument(doc, 'md'))).toContain('title: Jazz music');
+  });
+
   it('Markdown: unknown front matter keys survive a round-trip', async () => {
     const src = '---\ntitle: T\ncustom: 42\n---\n\nHello\n';
     const doc = await readDocument('md', new TextEncoder().encode(src));

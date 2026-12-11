@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { fakeFolder, openLocalFolder } from './helpers';
 
 const HOME = [
+  '---',
+  'tags: [cours]',
+  '---',
   '# Accueil',
   '',
   '- [ ] faire',
@@ -75,6 +78,8 @@ test('notes: tasks, coloured code, comments, HTML blocks, folded callouts, embed
   const saved = () => page.evaluate(() => (window as unknown as { __folder: Map<string, string> }).__folder.get('Accueil.md'));
   await expect.poll(saved).toContain('- [x] faire\n- [x] fait');
   const text = (await saved())!;
+  // DOC-017: no title copied from the heading, no blank line added after the front matter.
+  expect(text.startsWith('---\ntags: [cours]\n---\n# Accueil\n')).toBe(true);
   for (const kept of ['```js\nconst a = 1;\n```', 'Texte %%caché%% visible.', '<div onclick="evil()"><b>gras</b><script>evil()</script></div>', '> [!tip]- Astuce\n> contenu replié', '![[Cours#Partie]]', '[[Cours#^b1]]']) expect(text).toContain(kept);
 
   // MD-024: the comment faint while editing, hidden in reading mode.

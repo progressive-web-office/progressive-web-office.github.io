@@ -553,8 +553,9 @@ export class DocumentEditor implements EditorView {
     this.doc.meta = { ...parsed.meta };
     // The rest of the front matter too: the other keys (NOTE-001), the page, the sources.
     if (lang === 'markdown') {
-      const { frontMatter: _old, ...extras } = this.doc.extras ?? {};
-      this.doc.extras = parsed.extras?.frontMatter ? { ...extras, frontMatter: parsed.extras.frontMatter } : extras;
+      const { frontMatter: _old, headingTitle: _title, frontMatterTight: _tight, ...extras } = this.doc.extras ?? {};
+      const { frontMatter, headingTitle, frontMatterTight } = parsed.extras ?? {};
+      this.doc.extras = { ...extras, ...(frontMatter ? { frontMatter } : {}), ...(headingTitle !== undefined ? { headingTitle } : {}), ...(frontMatterTight ? { frontMatterTight } : {}) };
       if (parsed.page) this.doc.page = parsed.page;
       else delete this.doc.page;
       if (parsed.references) this.doc.references = parsed.references;
@@ -1730,6 +1731,11 @@ export class DocumentEditor implements EditorView {
     const meta = await editProperties(this.element, this.doc.meta);
     if (!meta) return;
     this.doc.meta = meta;
+    // DOC-017: the title shown and confirmed in the dialog is written, even when it repeats the heading.
+    if (this.doc.extras?.headingTitle !== undefined) {
+      const { headingTitle: _shown, ...extras } = this.doc.extras;
+      this.doc.extras = extras;
+    }
     this.renderFurniture();
     this.changed();
   }
