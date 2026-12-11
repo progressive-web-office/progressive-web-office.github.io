@@ -10,6 +10,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- A host application can set how many results the palette shows, before and
+  while typing: `openPalette(…, { limit: 10 })` (EMBED-009, embedding API
+  1.1.0).
 - `embed.js` and `embed-manifest.json` for an application that embeds PWO's
   components (Ardoisix first). The module has a fixed name and exports the
   editor, the Markdown reader and writer, the vault, the explorer, the index,

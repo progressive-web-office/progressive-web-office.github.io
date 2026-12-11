@@ -987,6 +987,7 @@ files.
 | EMBED-001 | S | 0.2.0 | The build shall publish an ES module under a fixed name (`embed.js`) whose named exports — the document editor, the in-memory file system, the Markdown reader and writer, the HTML renderer, the note vault, the explorer, the folder index, the palette and its commands, the language and messages of the interface, the text and word count of a document, the calendar and canvas views, and the editor's own ProseMirror classes — let a host application mount PWO's components without depending on the names of the build's chunks. |
 | EMBED-002 | S | 0.2.0 | The build shall publish `embed-manifest.json`, naming by stable keys the stylesheets of these components and the worker and WebAssembly files they load, with PWO's version and commit and the version of the embedding API. |
 | EMBED-003 | S | 0.2.0 | The embedding API shall follow Semantic Versioning: removing or changing an export shall raise its major version; a test shall check that every documented export is present. |
+| EMBED-009 | S | 0.2.0 | When a host application sets the largest number of results of the palette, the system shall show no more than that number, with nothing typed as while typing. |
 
 ## 10. Out of scope (Won't, this time)
 

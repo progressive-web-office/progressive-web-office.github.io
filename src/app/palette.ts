@@ -133,6 +133,8 @@ export interface PaletteOptions {
   none?: string;
   /** With nothing typed, the first ones in their order (the files, the latest first), not by category. */
   flat?: number;
+  /** EMBED-009: the most results shown, with nothing typed as while typing (a host application's choice). */
+  limit?: number;
 }
 
 /**
@@ -170,6 +172,7 @@ export function openPalette(host: HTMLElement, commands: PaletteCommand[], opts:
       const browsing = !input.value.trim() && !opts.flat;
       // UI-022: with nothing typed, every command, by category.
       shown = browsing ? groupByCategory(commands) : !input.value.trim() ? commands.slice(0, opts.flat) : filterCommands(commands, input.value).slice(0, 80);
+      if (opts.limit !== undefined) shown = shown.slice(0, opts.limit);
       active = Math.min(active, Math.max(0, shown.length - 1));
       const items: HTMLElement[] = [];
       let category: string | undefined;

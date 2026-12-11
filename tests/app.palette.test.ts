@@ -141,3 +141,34 @@ describe('UI-018 the field of the palette on WebKit (macOS, iOS)', () => {
     await done;
   });
 });
+
+describe('EMBED-009 a host sets how many results the palette shows', () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ label: `Note ${i}`, where: '', category: 'Notes', run: () => undefined }));
+  const shownWith = async (opts: import('../src/app/palette').PaletteOptions, typed: string) => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const { openPalette } = await import('../src/app/palette');
+    const done = openPalette(document.body, many, opts);
+    const input = document.querySelector<HTMLInputElement>('.palette-input')!;
+    const count = () => document.querySelectorAll('.palette-list [role=option]').length;
+    const before = count();
+    input.value = typed;
+    input.dispatchEvent(new Event('input'));
+    const after = count();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    await done;
+    return [before, after];
+  };
+
+  it('shows no more than the limit, with nothing typed and while typing', async () => {
+    expect(await shownWith({ limit: 10 }, 'note')).toEqual([10, 10]);
+    expect(await shownWith({ flat: 50, limit: 10 }, 'note')).toEqual([10, 10]);
+    expect(await shownWith({ flat: 5, limit: 10 }, 'note')).toEqual([5, 10]);
+    // Fewer results than the limit: all of them.
+    expect(await shownWith({ limit: 10 }, 'note 42')).toEqual([10, 1]);
+  });
+
+  it('shows as many as before without a limit', async () => {
+    expect(await shownWith({}, 'note')).toEqual([100, 80]);
+    expect(await shownWith({ flat: 50 }, 'note')).toEqual([50, 80]);
+  });
+});
