@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { SANDBOX_BOOTSTRAP } from './src/code/sandbox-html.ts';
 import { runtimeDependencies } from './src/app/dependencies.ts';
+import { EMBED_API, EMBED_ENTRY, EMBED_FILE, embedManifest, type BundleFile } from './src/embed-manifest.ts';
 
 /** Hash of the code sandbox bootstrap, the only inline script the policy allows (CODE-003). */
 const SANDBOX_HASH = `'sha256-${createHash('sha256').update(SANDBOX_BOOTSTRAP).digest('base64')}'`;
@@ -121,6 +122,36 @@ const fileTypes = {
   'application/pdf': ['.pdf'],
 };
 
+
+/**
+ * EMBED-001, EMBED-002: `embed.js`, the components of PWO for a host
+ * application, under a name without hash, and its manifest.
+ */
+const embedEntry = (): Plugin => ({
+  name: 'embed-entry',
+  apply: 'build',
+  enforce: 'post',
+  config: () => ({
+    build: {
+      rollupOptions: {
+        input: { index: resolve(import.meta.dirname, 'index.html'), [EMBED_ENTRY]: resolve(import.meta.dirname, 'src/embed.ts') },
+        // Keep the exports of embed.js (an application build drops those of its entries).
+        preserveEntrySignatures: 'exports-only',
+        output: { entryFileNames: (chunk) => (chunk.name === EMBED_ENTRY ? EMBED_FILE : 'assets/[name]-[hash].js') },
+      },
+    },
+  }),
+  generateBundle(_options, bundle) {
+    const files: BundleFile[] = Object.values(bundle).map((f) =>
+      f.type === 'chunk'
+        ? { fileName: f.fileName, type: 'chunk', isEntry: f.isEntry, name: f.name, imports: f.imports, css: [...(f.viteMetadata?.importedCss ?? [])] }
+        : { fileName: f.fileName, type: 'asset' },
+    );
+    const manifest = embedManifest(files, { api: EMBED_API, version: PKG.version, commit: gitCommit() });
+    this.emitFile({ type: 'asset', fileName: 'embed-manifest.json', source: `${JSON.stringify(manifest, null, 2)}\n` });
+  },
+});
+
 export default defineConfig({
   base: './',
   define: {
@@ -136,6 +167,7 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [
     csp(),
+    embedEntry(),
     pdfjsAssets(),
     pyodideAssets(),
     VitePWA({

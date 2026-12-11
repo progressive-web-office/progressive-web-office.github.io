@@ -10,6 +10,14 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- `embed.js` and `embed-manifest.json` for an application that embeds PWO's
+  components (Ardoisix first). The module has a fixed name and exports the
+  editor, the Markdown reader and writer, the vault, the explorer, the index,
+  the palette and its commands, the language and messages of the interface,
+  the calendar and canvas views, and the editor's own ProseMirror classes.
+  The manifest lists the stylesheets and the runtime files by stable keys.
+  The embedding API is versioned, starting at 1.0.0 (EMBED-001 to
+  EMBED-003).
 - **Embeds drawn by the host application** (MD-030): an application hosting
   the editor may draw some embedded files itself (`renderEmbed`), such as a
   view of a database, inside the embed's frame; when it draws nothing, the
