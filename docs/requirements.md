@@ -779,7 +779,7 @@ place, so that the eyes do not move.
 | NOTE-006 | S | 0.2.0 | In a `.base` view, the user shall change the view shown, sort by a column, and change a property value in a cell (written to the note's front matter, the other lines unchanged); saving shall write the `.base` file back keeping what the system does not support. |
 | NOTE-007 | W | — | Themes and CSS classes of notes (`cssclasses`), query blocks of third-party extensions, slides made from a note. |
 | NOTE-008 | S | 0.2.0 | When a property of the front matter is written as a single `[[link]]` without quotes (`project: [[Alpha]]`, which YAML reads as a nested list), the system shall read it as a link to the note, keep it as written while it is unchanged, and write it quoted once changed. |
-| NOTE-009 | S | 0.2.0 | When the user presses Backspace in the empty field of a list property, the system shall mark its last item and say that a second Backspace removes it, remove it at the second Backspace, and unmark it at any other key or when the field loses the focus. |
+| NOTE-009 | S | 0.2.0 | When the user presses Backspace in the empty field of a list property, the system shall mark its last item and say that a second Backspace removes it, remove it at the second Backspace, and unmark it at any other key or when the field loses the focus; neither Backspace shall act on the page itself (such as going back in the history). |
 
 ## 9v2. Canvases (CANVAS)
 
