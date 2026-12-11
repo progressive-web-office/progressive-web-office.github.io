@@ -161,7 +161,7 @@ export function openPalette(host: HTMLElement, commands: PaletteCommand[], opts:
   const label = opts.label ?? t('palette.label');
   return new Promise((resolve) => {
     const before = document.activeElement as HTMLElement | null;
-    const input = h('input', { type: 'search', class: 'palette-input', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', 'aria-label': label, placeholder: opts.placeholder ?? t('palette.placeholder'), autocomplete: 'off' });
+    const input = h('input', { type: 'search', class: 'palette-input', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', 'aria-label': label, placeholder: opts.placeholder ?? t('palette.placeholder'), autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' });
     const list = h('ul', { id: 'palette-list', role: 'listbox', class: 'palette-list', 'aria-label': label });
     const dialog = h('dialog', { class: 'dialog palette', 'aria-label': label }, input, list);
     let shown: PaletteCommand[] = [];
@@ -194,7 +194,7 @@ export function openPalette(host: HTMLElement, commands: PaletteCommand[], opts:
       list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
     };
     const close = (): void => {
-      dialog.close();
+      if (typeof dialog.close === 'function') dialog.close();
       dialog.remove();
       resolve();
     };
@@ -209,7 +209,14 @@ export function openPalette(host: HTMLElement, commands: PaletteCommand[], opts:
       render();
     });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // An input method choosing its characters keeps its keys.
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        // A search field would only clear what is typed (WebKit), and the dialog stay open.
+        e.preventDefault();
+        close();
+        before?.focus?.();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % Math.max(1, shown.length);
         render();

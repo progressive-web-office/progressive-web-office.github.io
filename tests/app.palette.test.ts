@@ -86,3 +86,58 @@ describe('UI-022 commands by category', () => {
     expect(groupByCategory(cmds).map((c) => c.label)).toEqual(['Collaborate', 'Send by QR code', 'Table']);
   });
 });
+
+describe('UI-018 the field of the palette on WebKit (macOS, iOS)', () => {
+  const files = ['Claude', 'Claude.ai', 'Claude Code'].map((label, i) => ({ label, where: '', path: ['private'], run: () => void (ran = i) }));
+  let ran = -1;
+  // jsdom lays nothing out.
+  Element.prototype.scrollIntoView ??= () => undefined;
+  const open = async () => {
+    const { openPalette } = await import('../src/app/palette');
+    const done = openPalette(document.body, files, { flat: 10 });
+    const input = document.querySelector<HTMLInputElement>('.palette-input')!;
+    const active = () => document.querySelector('.palette-list .active .palette-name')?.textContent;
+    return { done, input, active };
+  };
+  const key = (input: HTMLElement, k: string, init: KeyboardEventInit = {}) => input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+
+  it('turns off the corrections of the system, whose bubble would take the arrows and Escape', async () => {
+    const { input, done } = await open();
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('autocapitalize')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+    key(input, 'Escape');
+    await done;
+  });
+
+  it('moves with the arrows once something is typed, and runs the chosen one with Enter', async () => {
+    const { input, active, done } = await open();
+    input.value = 'clau';
+    input.dispatchEvent(new Event('input'));
+    expect(active()).toBe('Claude');
+    key(input, 'ArrowDown');
+    expect(active()).toBe('Claude.ai');
+    key(input, 'Enter');
+    await done;
+    expect(ran).toBe(1);
+  });
+
+  it('closes with Escape even with something typed (a search field would only clear it)', async () => {
+    const { input, done } = await open();
+    input.value = 'clau';
+    input.dispatchEvent(new Event('input'));
+    expect(key(input, 'Escape')).toBe(false);
+    await done;
+    expect(document.querySelector('.palette')).toBeNull();
+  });
+
+  it('leaves the keys to a composition under way (an input method choosing its characters)', async () => {
+    const { input, active, done } = await open();
+    key(input, 'ArrowDown', { isComposing: true });
+    expect(active()).toBe('Claude');
+    key(input, 'Escape', { isComposing: true });
+    expect(document.querySelector('.palette')).not.toBeNull();
+    key(input, 'Escape');
+    await done;
+  });
+});
