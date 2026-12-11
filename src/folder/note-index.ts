@@ -34,6 +34,8 @@ export interface NoteEntry {
   /** Size and date of the file when read, to read it again only when it changed. */
   size?: number;
   modified?: number;
+  /** EMBED-011: the stamp of the file when read. */
+  stamp?: string;
 }
 
 /** Markdown links `[text](relative/path.md)` of a text, with their place. */
@@ -136,7 +138,7 @@ export class NoteIndex {
    * date changed, forget those gone; `progress(done, total)` while reading.
    * Calls run one after the other.
    */
-  update(notes: { path: string; size?: number; modified?: number }[], progress?: (done: number, total: number) => void): Promise<void> {
+  update(notes: { path: string; size?: number; modified?: number; stamp?: string }[], progress?: (done: number, total: number) => void): Promise<void> {
     const task = this.running.then(() => this.doUpdate(notes, progress));
     this.running = task.catch(() => undefined);
     return task;
@@ -162,11 +164,13 @@ export class NoteIndex {
     return task;
   }
 
-  private async doUpdate(notes: { path: string; size?: number; modified?: number }[], progress?: (done: number, total: number) => void): Promise<void> {
+  private async doUpdate(notes: { path: string; size?: number; modified?: number; stamp?: string }[], progress?: (done: number, total: number) => void): Promise<void> {
     const wanted = new Map(notes.map((n) => [n.path, n]));
     for (const path of [...this.entries.keys()]) if (!wanted.has(path)) this.entries.delete(path);
     const stale = notes.filter((n) => {
       const e = this.entries.get(n.path);
+      // EMBED-011: a stamp, when the storage gives one, says alone whether the note changed.
+      if (n.stamp !== undefined) return !e || e.stamp !== n.stamp;
       return !e || e.size !== n.size || e.modified !== n.modified || n.size === undefined;
     });
     const pause = yielder();
@@ -176,7 +180,7 @@ export class NoteIndex {
     const worker = async (): Promise<void> => {
       for (let n = queue.shift(); n; n = queue.shift()) {
         const text = await this.read(n.path).catch(() => undefined);
-        if (text !== undefined) this.entries.set(n.path, { ...noteEntry(n.path, text), ...(n.size !== undefined ? { size: n.size } : {}), ...(n.modified !== undefined ? { modified: n.modified } : {}) });
+        if (text !== undefined) this.entries.set(n.path, { ...noteEntry(n.path, text), ...(n.size !== undefined ? { size: n.size } : {}), ...(n.modified !== undefined ? { modified: n.modified } : {}), ...(n.stamp !== undefined ? { stamp: n.stamp } : {}) });
         done++;
         progress?.(done, stale.length);
         await pause();

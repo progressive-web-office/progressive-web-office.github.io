@@ -11,6 +11,8 @@ export interface Entry {
   kind: 'file' | 'directory';
   size?: number;
   lastModified?: number;
+  /** EMBED-011: an opaque version given by the storage, changed when the content changed (compared for equality only). */
+  stamp?: string;
 }
 
 export interface ProviderCapabilities {

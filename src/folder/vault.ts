@@ -26,9 +26,9 @@ export class NoteVault {
    */
   sync(progress?: (done: number, total: number) => void, entries = this.listing): Promise<void> {
     this.ready = (async () => {
-      const notes: { path: string; size?: number; modified?: number }[] = [];
+      const notes: { path: string; size?: number; modified?: number; stamp?: string }[] = [];
       const add = (e: Entry): void => {
-        if (e.kind === 'file' && isNote(e.path)) notes.push({ path: e.path, ...(e.size !== undefined ? { size: e.size } : {}), ...(e.lastModified !== undefined ? { modified: e.lastModified } : {}) });
+        if (e.kind === 'file' && isNote(e.path)) notes.push({ path: e.path, ...(e.size !== undefined ? { size: e.size } : {}), ...(e.lastModified !== undefined ? { modified: e.lastModified } : {}), ...(e.stamp !== undefined ? { stamp: e.stamp } : {}) });
       };
       // The files listed by the caller, or listed here.
       if (entries) entries.forEach(add);

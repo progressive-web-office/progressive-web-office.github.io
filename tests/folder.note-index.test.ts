@@ -36,6 +36,26 @@ describe('FOLDER-025 index of the notes', () => {
     expect(reads).toBe(N + 1);
   });
 
+  it('reads again only the notes whose stamp changed, when the folder gives stamps (EMBED-011)', async () => {
+    const texts: Record<string, string> = { 'A.md': 'See [[B]].', 'B.md': 'Back to [[A]].' };
+    const read: string[] = [];
+    const index = new NoteIndex(new MemoryProvider('m', 'M', texts), async (path) => {
+      read.push(path);
+      return texts[path]!;
+    });
+    await index.update([{ path: 'A.md', stamp: 'a1' }, { path: 'B.md', stamp: 'b1' }]);
+    expect(read).toEqual(['A.md', 'B.md']);
+    await index.update([{ path: 'A.md', stamp: 'a1' }, { path: 'B.md', stamp: 'b1' }]);
+    expect(read).toHaveLength(2);
+    texts['B.md'] = 'Nothing.';
+    await index.update([{ path: 'A.md', stamp: 'a1' }, { path: 'B.md', stamp: 'b2' }]);
+    expect(read).toEqual(['A.md', 'B.md', 'B.md']);
+    expect(index.backlinks('A.md')).toEqual([]);
+    // Without a stamp, a note is read each time, as before.
+    await index.update([{ path: 'A.md' }, { path: 'B.md', stamp: 'b2' }]);
+    expect(read).toEqual(['A.md', 'B.md', 'B.md', 'A.md']);
+  });
+
   it('resolves as the links of the editor do: same folder first, then the shallowest, aliases, identifiers', async () => {
     const notes: Record<string, string> = {
       'a/Plan.md': 'x',
