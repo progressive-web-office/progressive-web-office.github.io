@@ -2,8 +2,15 @@ name: CI
 
 on:
   pull_request:
+  # A branch with a pull request is checked by its pull request: pushes only for main.
   push:
+    branches: [main]
   workflow_call:
+
+# A newer push to a pull request cancels the run it makes obsolete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -39,9 +46,29 @@ jobs:
       - run: npm run build
       - run: npm run docs:build
       - uses: fsfe/reuse-action@v5
-      # The runner's package mirrors fail now and then (apt exit 100): try again before giving up.
-      - run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 20; done; exit 1
-      - run: npm run test:e2e
+
+  # The end-to-end tests, split over machines running at the same time as the checks above.
+  e2e:
+    runs-on: ubuntu-latest
+    # Playwright's image holds the browser's system libraries: no apt install, which took up to 4 minutes.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Nothing to fetch when the image matches @playwright/test; the browser alone otherwise.
+      - run: npx playwright install chromium
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
 
   # SHARE-001..SHARE-005 against the current QRShare (built from its main branch).
   qrshare-integration:
