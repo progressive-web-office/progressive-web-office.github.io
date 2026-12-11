@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { CollabBinding } from '../src/collab/binding';
+import { CollabSession } from '@scelles/collab';
+import { askUntilReady, CollabBinding } from '../src/collab/binding';
 import { applyDocumentParts, documentParts, parse, partsWorkbook, stringify, workbookParts, type CollabAdapter, type CollabParts } from '../src/collab/parts';
 import { setCell, type Workbook } from '../src/sheet/model';
 import { emptyDocument, type Block } from '../src/document/model';
@@ -137,5 +138,95 @@ describe('COLLAB-001 invitation links', async () => {
     expect(decodeCollabLink('#collab=x.abc.def')).toBeNull();
     expect(decodeCollabLink('#doc=v1')).toBeNull();
     expect(newCollabLink('document').secret).not.toBe(link.secret);
+  });
+});
+
+describe('COLLAB-002 a joiner keeps asking for the document', () => {
+  /** Two rooms joined together; `drop(ns)` loses the next message of that action, as a relay may. */
+  function rooms() {
+    type Fn = (data: never, peer: string) => void;
+    interface Side {
+      self: string;
+      receivers: Map<string, Fn[]>;
+      joins: ((id: string) => void)[];
+      other: Side;
+    }
+    const make = (self: string): Side => ({ self, receivers: new Map(), joins: [], other: undefined as unknown as Side });
+    const a = make('a');
+    const b = make('b');
+    a.other = b;
+    b.other = a;
+    const lost = new Set<string>();
+    let met = false;
+    const room = (r: Side) => ({
+      makeAction: (ns: string) => [
+        async (data: unknown) => {
+          if (!met || lost.delete(ns)) return;
+          queueMicrotask(() => r.other.receivers.get(ns)?.forEach((fn) => fn(data as never, r.self)));
+        },
+        (fn: Fn) => void r.receivers.set(ns, [...(r.receivers.get(ns) ?? []), fn]),
+      ],
+      onPeerJoin: (fn: (id: string) => void) => void r.joins.push(fn),
+      onPeerLeave: () => undefined,
+    });
+    return {
+      a: room(a) as never,
+      b: room(b) as never,
+      drop: (ns: string) => lost.add(ns),
+      /** Bob sees Alice first, so his request is the first message. */
+      meet: () => {
+        met = true;
+        b.joins.forEach((fn) => fn('a'));
+        a.joins.forEach((fn) => fn('b'));
+      },
+    };
+  }
+
+  it('asks again while the document has not come, and stops once it has', async () => {
+    vi.useFakeTimers();
+    try {
+      const net = rooms();
+      const alice = new CollabSession(net.a, { siteId: 'a', identity: { name: 'A', color: '#000' } });
+      const bob = new CollabSession(net.b, { siteId: 'b', identity: { name: 'B', color: '#000' } });
+      const owner = new Fake({ keys: { 's:0': '{}', 'c:0:0,0': 'Pens' }, list: [] });
+      new CollabBinding(alice.doc, owner, { initiator: true });
+      const joiner = new Fake({ keys: {}, list: [] });
+      const bound = new CollabBinding(bob.doc, joiner, { initiator: false });
+      const asks = vi.spyOn(bob, 'handshake');
+      const stop = askUntilReady(bound, bob, 2000);
+      // Bob's request on meeting Alice is lost, and Alice's own request gets nothing from an empty Bob.
+      net.drop('sync');
+      net.meet();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bound.isReady).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(bound.isReady).toBe(true);
+      expect(joiner.parts).toEqual(owner.parts);
+      const count = asks.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(asks.mock.calls.length).toBe(count);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not ask while nobody is there', async () => {
+    vi.useFakeTimers();
+    try {
+      const session = { peerCount: 0, handshake: vi.fn() };
+      const bound = new CollabBinding(new Y.Doc(), new Fake({ keys: {}, list: [] }), { initiator: false });
+      const stop = askUntilReady(bound, session, 2000);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(session.handshake).not.toHaveBeenCalled();
+      session.peerCount = 1;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(session.handshake).toHaveBeenCalledTimes(1);
+      stop();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(session.handshake).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -8,7 +8,7 @@ import { commentAuthor, NAME_CHANGED, saveAuthor } from '../app/author';
 import { button, h } from '../app/dom';
 import { showQrFullScreen, zoomableQr } from '../app/qr';
 import { t } from '../i18n';
-import { CollabBinding } from './binding';
+import { askUntilReady, CollabBinding } from './binding';
 import { collabHash, collabUrl, type CollabLink } from './link';
 import type { CollabAdapter } from './parts';
 
@@ -139,6 +139,8 @@ export class Collaboration {
   /** Peers that said they are another app, another protocol or another kind of document. */
   private readonly strangers = new Set<string>();
   private sendHello: ((data: string) => unknown) | undefined;
+  /** COLLAB-002: asks again for the document until it has come. */
+  private readonly stopAsking: () => void;
 
   private constructor(
     readonly link: CollabLink,
@@ -171,6 +173,7 @@ export class Collaboration {
     receive((data, peerId) => this.checkHello(data, peerId));
     this.hello();
     this.ticker = setInterval(() => this.renderState(), 2000);
+    this.stopAsking = askUntilReady(binding, session);
     document.addEventListener('selectionchange', this.onSelection);
     addEventListener(NAME_CHANGED, this.onName);
     this.renderPeople();
@@ -418,6 +421,7 @@ export class Collaboration {
 
   destroy(): void {
     clearInterval(this.ticker);
+    this.stopAsking();
     removeEventListener(NAME_CHANGED, this.onName);
     clearTimeout(this.cursorTimer);
     document.removeEventListener('selectionchange', this.onSelection);
