@@ -9,6 +9,7 @@
  */
 import workerUrl from './sandbox.worker.ts?worker&url';
 import { bootstrapHash, sandboxSrcdoc } from './sandbox-html';
+import { sandboxReady, type SandboxStart } from './sandbox-ready';
 import type { CodeLang } from '../document/model';
 import PWO_WIDGETS from './widgets/pwo_widgets.py?raw';
 import { WidgetHost, type CommMessage } from './widgets/host';
@@ -79,6 +80,7 @@ export class CodeRunner {
           this.pending.set(id, { resolve, onStatus });
           this.post({ type: 'run', id, lang, code, ...(project ? { project } : {}), ...(notes ? { notes } : {}) });
         }),
+      (err: unknown): RunResult => ({ text: `${(err as Error).message}\n`, error: true, images: [] }),
     );
   }
 
@@ -117,6 +119,7 @@ export class CodeRunner {
           this.analyses.set(id, resolve);
           this.post({ type: 'analyze', id, code });
         }),
+      () => null,
     );
   }
 
@@ -143,6 +146,7 @@ export class CodeRunner {
             this.post({ type: 'db', id, op, ...(bytes ? { bytes } : {}) }, bytes ? [bytes] : []);
           } else this.post({ type: 'db', id, op, ...(typeof arg === 'string' ? { sql: arg } : {}), ...(params ? { params } : {}) });
         }),
+      (err: unknown): DbReply => ({ error: (err as Error).message }),
     );
   }
 
@@ -169,6 +173,8 @@ export class CodeRunner {
   /** Stop whatever is running: the sandbox is destroyed and restarted on the next run. */
   stop(reason = 'Stopped.'): void {
     this.r?.stop(reason);
+    this.starting?.stop(reason);
+    this.starting = undefined;
     this.frame?.remove();
     this.frame = undefined;
     this.ready = undefined;
@@ -196,7 +202,8 @@ export class CodeRunner {
   // ---------------------------------------------------------------------------
 
   private start(): Promise<void> {
-    this.ready ??= (async () => {
+    if (this.ready) return this.ready;
+    const ready: Promise<void> = (async () => {
       const [hash, workerSource] = await Promise.all([
         bootstrapHash((data) => crypto.subtle.digest('SHA-256', data as BufferSource)),
         fetch(workerUrl).then((r) => r.text()),
@@ -207,19 +214,21 @@ export class CodeRunner {
       frame.hidden = true;
       frame.setAttribute('aria-hidden', 'true');
       this.frame = frame;
-      const loaded = new Promise<void>((resolve) => {
-        this.readyResolve = resolve;
-      });
+      const starting = (this.starting = sandboxReady(frame));
       addEventListener('message', this.onMessage);
       frame.srcdoc = sandboxSrcdoc(hash);
       this.host.append(frame);
-      await loaded;
+      await starting.ready;
       this.post({ type: 'start', workerSource });
-    })();
-    return this.ready;
+    })().catch((err: unknown) => {
+      // Not started: the next run tries again.
+      if (this.ready === ready) this.stop();
+      throw err;
+    });
+    return (this.ready = ready);
   }
 
-  private readyResolve: (() => void) | undefined;
+  private starting: SandboxStart | undefined;
 
   private post(message: Record<string, unknown>, transfer: Transferable[] = []): void {
     this.frame?.contentWindow?.postMessage({ ...message, transfer }, '*', transfer);
@@ -230,7 +239,7 @@ export class CodeRunner {
     const m = e.data as { type: string; id: number; name?: string; text?: string; error?: boolean; images?: ArrayBuffer[]; message?: string; items?: unknown };
     switch (m.type) {
       case 'ready':
-        this.readyResolve?.();
+        this.starting?.started();
         break;
       case 'file-request':
         void this.serveFile(m.id, m.name ?? '');

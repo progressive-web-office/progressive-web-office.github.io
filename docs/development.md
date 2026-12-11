@@ -255,6 +255,19 @@ Any of them may also answer `conflict`, `refused`, `invalid`, `exists` or
   files are refused. Notes and folders are renamed in place, not moved to
   another folder, because the contract has no call for it.
 
+### The policy of the host's window
+
+PWO's page works under a strict policy (EMBED-008, `e2e/host-csp.spec.ts`):
+no inline script, no `eval`, workers from the application or `blob:`.
+`connect-src` must allow `'self'`: PWO reads some of its own files with
+`fetch`, such as the engine of the graph of the notes (WebAssembly). It
+needs no other site.
+
+Under such a policy, what needs a frame of its own or the network does not
+work: running code cells (the cell says so), downloading the model of the
+meaning of the notes (the dialog says so, and its files can be chosen
+instead), remote pictures, Git hosting, synchronisation and AI providers.
+
 ### Following and driving PWO from the host
 
 Two optional members of `pwoHost` (EMBED-007, EMBED-010, `src/host/shell.ts`):

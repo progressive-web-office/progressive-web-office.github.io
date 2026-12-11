@@ -21,8 +21,18 @@ async function pickFiles(): Promise<{ name: string; bytes: Uint8Array }[]> {
   return Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
 }
 
+/** EMBED-008: a site not reached says why (offline, or a window allowing no download), not only "Failed to fetch". */
+async function reach(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    if (init.signal?.aborted) throw err;
+    throw new Error(t('atlas.unreachable', { site: new URL(url).host }));
+  }
+}
+
 const fetchBytes = async (url: string, signal: AbortSignal): Promise<Uint8Array> => {
-  const r = await fetch(url, { signal });
+  const r = await reach(url, { signal });
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return new Uint8Array(await r.arrayBuffer());
 };
@@ -139,7 +149,7 @@ export async function turnOnMeaning(host: HTMLElement, atlas: FolderAtlas, confi
               type: 'transport',
               signal: controller.signal,
               transport: async (url, range) => {
-                const response = await fetch(url, {
+                const response = await reach(url, {
                   headers: { Range: 'bytes=' + range.start + '-' + range.end },
                   signal: controller.signal,
                   credentials: 'omit',
