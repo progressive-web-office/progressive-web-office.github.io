@@ -319,6 +319,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Four end-to-end tests no longer fail now and then in CI: re-identification
+  checks a pseudonym no table can hold; the lock test reads a stored file
+  again while the application rewrites it; the browser-storage test waits for
+  the save before reloading; the atlas review waits for the revision
+  request's own Send. CI retries installing the test browser.
+
 - Removing the last item of a list property with Backspace no longer makes
   Safari (WebKit) go back in its history and reload the application (NOTE-009).
 

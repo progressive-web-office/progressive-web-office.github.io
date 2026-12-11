@@ -242,10 +242,13 @@ test('ATLAS-022 reviews the exact request, checks a changed note, then saves an 
   await dialog.getByRole('button',{name:/Send to/}).click();
   await expect(dialog.getByText('Orbital notes',{exact:true})).toBeVisible();
   const propose = dialog.getByRole('button',{name:'Preview revision request'});
+  const send = dialog.getByRole('button',{name:/Send to/});
   await propose.click();
+  // The revision request comes once the note is read: its own Send, after the question's.
+  await expect(send).toHaveCount(2);
   await expect(dialog.locator('pre').last()).toContainText('Orbit source');
   expect(calls).toBe(1);
-  await dialog.getByRole('button',{name:/Send to/}).last().click();
+  await send.last().click();
   const apply = dialog.getByRole('button',{name:'Apply this change'});
   await expect(apply).toBeVisible();
   const saved = (value?: string) => page.evaluate(async value => {
@@ -259,8 +262,9 @@ test('ATLAS-022 reviews the exact request, checks a changed note, then saves an 
   await expect(dialog.getByText(/Could not update this revision/)).toBeVisible();
   expect(await saved()).toBe('Concurrent orbit');
   await propose.click();
+  await expect(send).toHaveCount(2);
   await expect(dialog.locator('pre').last()).toContainText('Concurrent orbit');
-  await dialog.getByRole('button',{name:/Send to/}).last().click();
+  await send.last().click();
   await apply.click();
   await expect(dialog.getByText('Change saved',{exact:true})).toBeVisible();
   expect(await saved()).toBe('Reviewed orbit');

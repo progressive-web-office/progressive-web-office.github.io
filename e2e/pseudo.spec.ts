@@ -103,10 +103,11 @@ test.describe('PSEUDO-028 pseudonymise a copy of the open document', () => {
     await (await tableChooser).setFiles({ name: tableFile.suggestedFilename(), mimeType: 'application/octet-stream', buffer: table });
     await reid.getByLabel('Password of the table').fill(PASSWORD);
     const pseudonym = copy.suggestedFilename().split(/[_.]/)[0]!;
-    await reid.getByLabel('Text with pseudonyms').fill(`Très bien, **${pseudonym.toLowerCase()}** ; voir ETU-999.`);
+    // A number no table of a few people can hold (they are drawn from 1 to 999), so never re-identified.
+    await reid.getByLabel('Text with pseudonyms').fill(`Très bien, **${pseudonym.toLowerCase()}** ; voir ETU-99999.`);
     await reid.getByRole('button', { name: 'Re-identify the text' }).click();
-    await expect(reid.getByLabel('Text with the names')).toHaveValue(/^Très bien, \*\*(Léa|Hugo) Martin\*\* ; voir ETU-999\.$/, { timeout: 20_000 });
-    await expect(reid.getByText('Not in the table, left as they are: ETU-999')).toBeVisible();
+    await expect(reid.getByLabel('Text with the names')).toHaveValue(/^Très bien, \*\*(Léa|Hugo) Martin\*\* ; voir ETU-99999\.$/, { timeout: 20_000 });
+    await expect(reid.getByText('Not in the table, left as they are: ETU-99999')).toBeVisible();
     expect(outside).toEqual([]);
     expect(errors).toEqual([]);
   });
