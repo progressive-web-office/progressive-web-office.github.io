@@ -1,0 +1,255 @@
+/**
+ * EMBED-004 to EMBED-006: the vault of a host application (the Ardoisix
+ * desktop and mobile applications) as PWO's folder. The host keeps the notes:
+ * it names them by opaque identifiers, checks every write against the
+ * revision it was based on, and renames, duplicates and deletes them itself.
+ * This provider speaks the host's notebook contract, so that nothing is
+ * written past the host and a newer revision is never overwritten.
+ */
+import { basename, dirname, extname, normalize } from '../fs/path';
+import { FsError, type Entry, type StorageProvider } from '../fs/types';
+
+/** An answer of the host: `kind` says what happened. */
+export type HostOutcome =
+  | { kind: 'opened'; noteId: string; path: string; source: string; revision: string }
+  | { kind: 'stat'; noteId: string; path: string; revision: string }
+  | { kind: 'saved'; revision: string }
+  | { kind: 'created'; noteId?: string; path: string; revision?: string }
+  | { kind: 'renamed'; noteId?: string; path: string; revision?: string }
+  | { kind: 'deleted'; noteId?: string; path: string; notes?: number }
+  | { kind: 'exists'; noteId?: string; path: string }
+  | { kind: 'conflict' | 'refused' | 'invalid' | 'failed' };
+
+/** The notebook contract of a host application (the Ardoisix host, `createTauriHost`). */
+export interface NotebookHost {
+  /** The notes: Markdown, bases and canvases. */
+  list(): Promise<{ noteId: string; path: string }[]>;
+  listFolders(): Promise<string[]>;
+  read(noteId: string): Promise<HostOutcome>;
+  statNote(noteId: string): Promise<HostOutcome>;
+  write(change: { noteId: string; baseRevision: string; source: string }): Promise<HostOutcome>;
+  createAt(path: string): Promise<HostOutcome>;
+  createFolder(path: string): Promise<HostOutcome>;
+  /** A folder renamed in its parent folder. */
+  renameFolder(path: string, name: string): Promise<HostOutcome>;
+  /** A folder deleted with everything below it. */
+  deleteFolder(path: string): Promise<HostOutcome>;
+  /** A note renamed in its folder: `name` is the file name without its extension. */
+  renameNote(change: { noteId: string; baseRevision: string; name: string }): Promise<HostOutcome>;
+  deleteNote(change: { noteId: string; baseRevision: string }): Promise<HostOutcome>;
+}
+
+const REQUIRED = ['list', 'listFolders', 'read', 'statNote', 'write', 'createAt', 'createFolder', 'renameFolder', 'deleteFolder', 'renameNote', 'deleteNote'] as const;
+
+export function isNotebookHost(value: unknown): value is NotebookHost {
+  return !!value && typeof value === 'object' && REQUIRED.every((m) => typeof (value as Record<string, unknown>)[m] === 'function');
+}
+
+/** The files the host keeps as notes. */
+const NOTE_EXTENSIONS = ['.md', '.base', '.canvas'];
+export const isNotePath = (path: string): boolean => NOTE_EXTENSIONS.includes(extname(path));
+
+/** The host could not do what was asked (its storage, or the bridge to it, failed). */
+export class HostFailure extends Error {
+  constructor(readonly path: string) {
+    super(`The vault could not complete the change of ${path}.`);
+    this.name = 'HostFailure';
+  }
+}
+
+export const HOST_VAULT_ID = 'host:vault';
+
+export class HostVaultProvider implements StorageProvider {
+  readonly id = HOST_VAULT_ID;
+  readonly capabilities = { write: true, persistentAccess: true };
+  /** Note identifiers by path, as last listed. */
+  private notes: Map<string, string> | undefined;
+  private folders = new Set<string>();
+  /** The revision of each note as last read or written here: the base of its next write. */
+  private readonly known = new Map<string, string>();
+  /** The revision the draft of each edited note comes from; reading the note for something else (the index) does not change it. */
+  private readonly edited = new Map<string, string>();
+
+  constructor(
+    readonly host: NotebookHost,
+    readonly label: string,
+  ) {}
+
+  /** Grows with every change: a listing begun before one is not kept. */
+  private changes = 0;
+
+  /** The notes and folders, listed again after any change. */
+  private async index(): Promise<Map<string, string>> {
+    while (!this.notes) {
+      const at = this.changes;
+      const [notes, folders] = await Promise.all([this.host.list(), this.host.listFolders()]);
+      if (at !== this.changes) continue;
+      this.notes = new Map(notes.map((n) => [normalize(n.path), n.noteId]));
+      this.folders = new Set(folders.map(normalize).filter(Boolean));
+      // The folders holding notes, even when the host does not list them.
+      for (const path of this.notes.keys()) for (let d = dirname(path); d; d = dirname(d)) this.folders.add(d);
+    }
+    return this.notes;
+  }
+
+  private invalidate(): void {
+    this.changes++;
+    this.notes = undefined;
+  }
+
+  private async idOf(path: string): Promise<string> {
+    const id = (await this.index()).get(normalize(path));
+    if (!id) throw new FsError('NotFound', path);
+    return id;
+  }
+
+  /** The base of a write: the revision read here, else the host's current one. */
+  private async base(path: string, noteId: string): Promise<string> {
+    const seen = this.known.get(path);
+    if (seen !== undefined) return seen;
+    const stat = await this.host.statNote(noteId);
+    if (stat.kind !== 'stat') throw this.failure(stat, path);
+    return stat.revision;
+  }
+
+  /** The error for an answer that is not the one hoped for. */
+  private failure(outcome: HostOutcome, path: string): Error {
+    switch (outcome.kind) {
+      case 'conflict':
+        return new FsError('Conflict', path, `${path} changed in the vault since it was opened.`);
+      case 'refused':
+        return new FsError('Permission', path, `The vault refused to change ${path}.`);
+      case 'exists':
+        return new FsError('Exists', path);
+      case 'invalid':
+        return new FsError('Invalid', path);
+      default:
+        return new HostFailure(path);
+    }
+  }
+
+  async list(path: string): Promise<Entry[]> {
+    const dir = normalize(path);
+    const notes = await this.index();
+    if (dir && !this.folders.has(dir)) throw new FsError('NotFound', path);
+    const dirs = [...this.folders].filter((d) => dirname(d) === dir).sort((a, b) => a.localeCompare(b));
+    const files = [...notes.keys()].filter((p) => dirname(p) === dir).sort((a, b) => a.localeCompare(b));
+    return [...dirs.map((p): Entry => ({ name: basename(p), path: p, kind: 'directory' })), ...files.map((p): Entry => ({ name: basename(p), path: p, kind: 'file' }))];
+  }
+
+  async read(path: string): Promise<Blob> {
+    const p = normalize(path);
+    const outcome = await this.host.read(await this.idOf(p));
+    if (outcome.kind !== 'opened') throw this.failure(outcome, p);
+    this.known.set(p, outcome.revision);
+    return new Blob([outcome.source], { type: 'text/markdown' });
+  }
+
+  async write(path: string, data: Blob): Promise<void> {
+    const p = normalize(path);
+    if (!isNotePath(p)) throw new FsError('ReadOnly', p, `The vault keeps notes only: ${p}`);
+    let noteId = (await this.index()).get(p);
+    if (!noteId) {
+      const created = await this.host.createAt(p);
+      this.invalidate();
+      if (created.kind !== 'created' || !created.noteId) throw this.failure(created, p);
+      noteId = created.noteId;
+      if (created.revision !== undefined) this.known.set(p, created.revision);
+    }
+    await this.commit(p, noteId, await this.base(p, noteId), await data.text());
+  }
+
+  private async commit(path: string, noteId: string, baseRevision: string, source: string): Promise<void> {
+    const outcome = await this.host.write({ noteId, baseRevision, source });
+    if (outcome.kind !== 'saved') throw this.failure(outcome, path);
+    this.known.set(path, outcome.revision);
+  }
+
+  async openForEditing(path: string): Promise<Blob> {
+    const p = normalize(path);
+    const outcome = await this.host.read(await this.idOf(p));
+    if (outcome.kind !== 'opened') throw this.failure(outcome, p);
+    this.known.set(p, outcome.revision);
+    this.edited.set(p, outcome.revision);
+    return new Blob([outcome.source], { type: 'text/markdown' });
+  }
+
+  async saveEdited(path: string, data: Blob): Promise<void> {
+    const p = normalize(path);
+    const base = this.edited.get(p);
+    if (base === undefined) await this.write(p, data);
+    else await this.commit(p, await this.idOf(p), base, await data.text());
+    this.edited.set(p, this.known.get(p)!);
+  }
+
+  async updateExisting(path: string, transform: (current: Blob) => Promise<Blob>): Promise<void> {
+    const p = normalize(path);
+    const noteId = await this.idOf(p);
+    const opened = await this.host.read(noteId);
+    if (opened.kind !== 'opened') throw this.failure(opened, p);
+    const next = await transform(new Blob([opened.source], { type: 'text/markdown' }));
+    await this.commit(p, noteId, opened.revision, await next.text());
+  }
+
+  async mkdir(path: string): Promise<void> {
+    const p = normalize(path);
+    await this.index();
+    if (this.folders.has(p)) return;
+    const outcome = await this.host.createFolder(p);
+    this.invalidate();
+    if (outcome.kind !== 'created' && outcome.kind !== 'exists') throw this.failure(outcome, p);
+  }
+
+  async move(from: string, to: string): Promise<void> {
+    const a = normalize(from);
+    const b = normalize(to);
+    // The host renames in place: a note or folder keeps its folder.
+    if (dirname(a) !== dirname(b)) throw new FsError('Invalid', b, `The vault renames in place only: ${a} → ${b}`);
+    const notes = await this.index();
+    if (notes.has(b) || this.folders.has(b)) throw new FsError('Exists', b);
+    const noteId = notes.get(a);
+    let outcome: HostOutcome;
+    if (noteId) {
+      if (extname(a) !== extname(b)) throw new FsError('Invalid', b, `A note keeps its kind: ${a} → ${b}`);
+      const name = basename(b).slice(0, basename(b).length - extname(b).length);
+      const baseRevision = await this.base(a, noteId);
+      outcome = await this.host.renameNote({ noteId, baseRevision, name });
+      if (outcome.kind === 'renamed') {
+        const now = normalize(outcome.path);
+        const draft = this.edited.get(a);
+        this.known.delete(a);
+        this.edited.delete(a);
+        if (outcome.revision !== undefined) this.known.set(now, outcome.revision);
+        // The rename makes a new revision: the draft follows it only when it comes from the one renamed.
+        if (draft !== undefined) this.edited.set(now, draft === baseRevision ? (outcome.revision ?? draft) : draft);
+      }
+    } else if (this.folders.has(a)) {
+      outcome = await this.host.renameFolder(a, basename(b));
+      // The notes keep their revisions under their new paths.
+      if (outcome.kind === 'renamed')
+        for (const map of [this.known, this.edited])
+          for (const [key, revision] of [...map])
+            if (key.startsWith(`${a}/`)) {
+              map.delete(key);
+              map.set(normalize(outcome.path) + key.slice(a.length), revision);
+            }
+    } else throw new FsError('NotFound', a);
+    this.invalidate();
+    if (outcome.kind !== 'renamed') throw this.failure(outcome, a);
+  }
+
+  async remove(path: string, opts?: { recursive?: boolean }): Promise<void> {
+    const p = normalize(path);
+    const notes = await this.index();
+    const noteId = notes.get(p);
+    let outcome: HostOutcome;
+    if (noteId) outcome = await this.host.deleteNote({ noteId, baseRevision: await this.base(p, noteId) });
+    else if (this.folders.has(p)) {
+      if (!opts?.recursive && [...notes.keys(), ...this.folders].some((x) => x.startsWith(`${p}/`))) throw new FsError('NotEmpty', p);
+      outcome = await this.host.deleteFolder(p);
+    } else throw new FsError('NotFound', p);
+    this.invalidate();
+    if (outcome.kind !== 'deleted') throw this.failure(outcome, p);
+    for (const map of [this.known, this.edited]) for (const key of [...map.keys()]) if (key === p || key.startsWith(`${p}/`)) map.delete(key);
+  }
+}

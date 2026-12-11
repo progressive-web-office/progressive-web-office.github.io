@@ -23,7 +23,8 @@ export const OPENABLE = /\.(docx|odt|odm|md|markdown|mdz|tex|xlsx|ods|csv|tsv|pp
 
 export interface FolderPanelHooks {
   open(path: string, query?: string): void;
-  close(): void;
+  /** Close the folder; absent, the folder cannot be closed (EMBED-004: the vault of a host application). */
+  close?(): void;
   changed(change: ExplorerChange): void | Promise<void>;
   error(message: string): void;
   /** Asked in the page (EMBED-013); `fileName` selects a file name without its extension. */
@@ -224,7 +225,7 @@ export class FolderPanel {
     this.element = h(
       'aside',
       { class: 'folder-panel', 'aria-label': t('folder.panel') },
-      h('div', { class: 'folder-head' }, h('h2', { title: provider.label }, `📁 ${provider.label}`), ...(hooks.actions ?? []), button(t('daily.todayNote'), () => void this.openDaily(new Date()), { text: '📅', className: 'icon' }), button(t('folder.graph'), () => void this.showGraph(), { text: '🕸', className: 'icon', title: t('folder.graphTitle') }), ...(hooks.documentsAtlas ? [button(t('atlas.docsOpen'), () => hooks.documentsAtlas!(), { text: '🗺', className: 'icon', title: t('atlas.docsOpenTitle') })] : []), button(t('folder.close'), () => hooks.close(), { text: '✕', className: 'icon' })),
+      h('div', { class: 'folder-head' }, h('h2', { title: provider.label }, `📁 ${provider.label}`), ...(hooks.actions ?? []), button(t('daily.todayNote'), () => void this.openDaily(new Date()), { text: '📅', className: 'icon' }), button(t('folder.graph'), () => void this.showGraph(), { text: '🕸', className: 'icon', title: t('folder.graphTitle') }), ...(hooks.documentsAtlas ? [button(t('atlas.docsOpen'), () => hooks.documentsAtlas!(), { text: '🗺', className: 'icon', title: t('atlas.docsOpenTitle') })] : []), ...(hooks.close ? [button(t('folder.close'), () => hooks.close!(), { text: '✕', className: 'icon' })] : [])),
       provider.capabilities.write ? '' : h('p', { class: 'folder-readonly' }, t('folder.readOnlyHint')),
       button(t('plugins.title'), () => void this.manageGraph()),
       this.returnToGraph,

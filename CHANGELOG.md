@@ -22,6 +22,14 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - A host application can set how many results the palette shows, before and
   while typing: `openPalette(…, { limit: 10 })` (EMBED-009, embedding API
   1.1.0).
+- The vault of a host application as PWO's folder (EMBED-004 to EMBED-006):
+  when `globalThis.pwoHost` gives a notebook host, its vault is the only
+  folder. Notes are saved through the host with the revision they were
+  opened with, so a change made elsewhere is never overwritten; on a
+  conflict, a refusal or a failure the draft stays and the user chooses.
+  Renaming and deleting go through the host too, with names and
+  confirmations asked in the page, since a host's window may have no dialogs
+  of the browser.
 - `embed.js` and `embed-manifest.json` for an application that embeds PWO's
   components (Ardoisix first). The module has a fixed name and exports the
   editor, the Markdown reader and writer, the vault, the explorer, the index,

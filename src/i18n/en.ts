@@ -3790,6 +3790,16 @@ export const en = {
   'calc.reuse': 'Edit',
   'calc.useResult': 'Use the result',
   'calc.copy': 'Copy',
+  // EMBED-005: saving to the vault of a host application.
+  'host.vault': 'Vault',
+  'host.conflictTitle': 'Changed in the vault',
+  'host.conflictMessage': '“{name}” was changed elsewhere since it was opened here. Your version is still here, not saved.',
+  'host.keepMine': 'Keep my version',
+  'host.reload': 'Open the vault’s version (mine is lost)',
+  'host.refused': 'The vault refused to save “{name}”. Your version is still here, not saved.',
+  'host.failedTitle': 'Not saved',
+  'host.failedMessage': 'The vault could not save “{name}”. Your version is still here, not saved.',
+  'host.retry': 'Try again',
 } as const;
 
 export type MessageKey = keyof typeof en;

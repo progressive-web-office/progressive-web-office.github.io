@@ -1,5 +1,5 @@
 import './app/styles.css';
-import { initLocale } from './i18n';
+import { initLocale, t } from './i18n';
 import { applyTheme, loadTheme } from './app/theme';
 import { applyPaper, loadPaper } from './app/paper';
 import { App } from './app/app';
@@ -11,6 +11,7 @@ import { inExam, installExamGuards, type ExamEventKind } from './exam/mode';
 import { loadLock, lockSet } from './lock/session';
 import { wrapPrivateStorage } from './fs';
 import { sealed } from './lock/sealed-provider';
+import { hostApplication } from './host';
 
 // TEACH-005: in exam mode, the guards come before anything can reach the network.
 let sayRefused: (kind: ExamEventKind) => void = () => {};
@@ -42,9 +43,12 @@ if (lockSet()) {
 // LOCK-004: locked again after the delay chosen without use.
 const idle = loadLock()?.idleMinutes;
 if (idle) void import('./lock/manager').then(({ lockWhenIdle }) => lockWhenIdle(idle));
+// EMBED-004: in a host application, its vault is the folder.
+const host = await hostApplication();
 const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
 installRecent(app);
 installPwa(app);
+if (host) await app.openHostVault(host.notes, host.label ?? t('host.vault'));
 if (inExam()) {
   void import('./exam/ui').then(({ examBanner }) => {
     const banner = examBanner(root);

@@ -3792,4 +3792,14 @@ export const zh: Record<MessageKey, string> = {
   'calc.reuse': '编辑',
   'calc.useResult': '使用结果',
   'calc.copy': '复制',
+  // EMBED-005: saving to the vault of a host application.
+  'host.vault': '笔记库',
+  'host.conflictTitle': '已在库中更改',
+  'host.conflictMessage': '“{name}”在此处打开后已在别处更改。您的版本仍在此处，尚未保存。',
+  'host.keepMine': '保留我的版本',
+  'host.reload': '打开库中的版本（我的版本将丢失）',
+  'host.refused': '库拒绝保存“{name}”。您的版本仍在此处，尚未保存。',
+  'host.failedTitle': '未保存',
+  'host.failedMessage': '库无法保存“{name}”。您的版本仍在此处，尚未保存。',
+  'host.retry': '重试',
 };
