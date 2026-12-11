@@ -286,7 +286,10 @@ test('a document saved in the browser is found again: recent files and the "In t
   await page.locator('.ProseMirror').click();
   await page.keyboard.press('End');
   await page.keyboard.type(', revised');
+  await expect(page.locator('.modified')).toBeVisible();
   await page.keyboard.press('Control+s');
+  // Saved once the unsaved mark goes (the file is written first): only then started again.
+  await expect(page.locator('.modified')).toHaveCount(0);
   await page.reload();
   await page.locator('.recent-list li', { hasText: 'Browser storage' }).getByRole('button').first().click();
   await expect(page.locator('.ProseMirror')).toContainText('Scientific article, revised');

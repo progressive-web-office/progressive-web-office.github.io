@@ -3,13 +3,23 @@ import { openApp } from './helpers';
 
 // LOCK-001..LOCK-004: the application locked by a passkey, what the browser keeps encrypted.
 
-/** A file of the browser's storage as it is kept (not opened). */
+/**
+ * A file of the browser's storage as it is kept (not opened). The application may be rewriting it (encrypting it,
+ * saving): a file read while it is replaced fails (NotReadableError, NotFoundError), so it is read again once written.
+ */
 const raw = (page: Page, path: string) =>
   page.evaluate(async (p) => {
-    let dir = await navigator.storage.getDirectory();
     const parts = p.split('/');
-    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
-    return (await (await dir.getFileHandle(parts.at(-1)!)).getFile()).text();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        let dir = await navigator.storage.getDirectory();
+        for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
+        return await (await (await dir.getFileHandle(parts.at(-1)!)).getFile()).text();
+      } catch (e) {
+        if (attempt >= 40 || !['NotReadableError', 'NotFoundError'].includes((e as Error).name)) throw e;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
   }, path);
 
 async function openSecurity(page: Page) {
