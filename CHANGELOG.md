@@ -287,6 +287,14 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Changed
 
+- CI runs faster:
+  - the end-to-end tests are split over four machines that run alongside
+    the other checks;
+  - a pull request is checked once, not also by its pushes;
+  - a newer push cancels the run it replaces;
+  - the end-to-end tests run in Playwright's image, so the browser's system
+    libraries are not installed on every run.
+
 - The preview of a linked note (DOC-057) no longer starts while a mouse
   button is held, nor after a key until the pointer moves, and a key hides
   it, so that selecting text or typing near a link is not interrupted
