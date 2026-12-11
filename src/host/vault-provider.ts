@@ -7,7 +7,7 @@
  * written past the host and a newer revision is never overwritten.
  */
 import { basename, dirname, extname, normalize } from '../fs/path';
-import { FsError, type Entry, type StorageNoteIndex, type StorageProvider } from '../fs/types';
+import { FsError, type Entry, type StorageModels, type StorageNoteIndex, type StorageProvider } from '../fs/types';
 
 /** An answer of the host: `kind` says what happened. */
 export type HostOutcome =
@@ -30,6 +30,8 @@ export interface NotebookHost {
   listFolders(): Promise<string[]>;
   /** EMBED-012: the host's own index of the notes, if it keeps one. */
   index?: StorageNoteIndex;
+  /** EMBED-014: the models it gets for the meaning of the notes. */
+  models?: StorageModels;
   read(noteId: string): Promise<HostOutcome>;
   statNote(noteId: string): Promise<HostOutcome>;
   write(change: { noteId: string; baseRevision: string; source: string }): Promise<HostOutcome>;
@@ -69,6 +71,7 @@ export class HostVaultProvider implements StorageProvider {
   readonly capabilities = { write: true, persistentAccess: true };
   /** EMBED-012: the calls of the host's index, its paths written as the vault's. */
   readonly noteIndex: StorageNoteIndex | undefined;
+  readonly models: StorageModels | undefined;
   /** Note identifiers by path, as last listed. */
   private notes: Map<string, string> | undefined;
   private folders = new Set<string>();
@@ -82,6 +85,8 @@ export class HostVaultProvider implements StorageProvider {
     readonly label: string,
   ) {
     this.noteIndex = hostIndex(host.index);
+    const models = host.models;
+    this.models = models && typeof models.ensure === 'function' && typeof models.read === 'function' ? models : undefined;
   }
 
   /** The notes as last listed, kept while they are listed again. */

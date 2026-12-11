@@ -19,6 +19,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   too when its host gives it no dialogs (`ok` and `cancel` labels in its
   strings, embedding API 1.2.0). A test fails on any use of the browser's
   dialogs.
+- A host application may get the model of the meaning of the notes itself,
+  with the user's consent: PWO then reads it from the host instead of
+  downloading it (EMBED-014).
 - A host application that keeps its own index of the notes may give its
   backlinks, unlinked mentions, search, graph and aliases: PWO shows them
   without reading every note first (EMBED-012).

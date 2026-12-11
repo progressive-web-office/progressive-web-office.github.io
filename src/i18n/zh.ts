@@ -1471,6 +1471,7 @@ export const zh: Record<MessageKey, string> = {
   'atlas.downloading': '正在下载模型：{done} / {total} MB…',
   'atlas.installFailed': '无法安装模型：{message}',
   'atlas.unreachable': '无法连接 {site}：设备处于离线状态，或此窗口不允许下载。您可以改为选择模型文件。',
+  'atlas.hostNoModel': '应用程序没有提供模型。',
   'atlas.download': '下载（{mb} MB）',
   'atlas.pickFiles': '选择文件…',
   'atlas.noFiles': '未选择文件。',

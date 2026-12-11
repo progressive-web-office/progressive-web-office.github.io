@@ -42,6 +42,8 @@ export function setMeaning(folderKey: string, on: boolean): void {
 
 /** What the atlas needs of the folder: its notes (from the index of notes) and their links. */
 export interface AtlasSource {
+  /** EMBED-014: the models the host application gets, if any. */
+  models?: import('../../fs').StorageModels;
   key: string;
   entries(): Promise<NoteEntry[]>;
   text(path: string): Promise<string>;
@@ -96,6 +98,11 @@ export class FolderAtlas {
 
   get key(): string {
     return this.source.key;
+  }
+
+  /** EMBED-014: the models the host application gets, if any. */
+  get models(): import('../../fs').StorageModels | undefined {
+    return this.source.models;
   }
 
   /** The component, started on first use from the application's own files. */

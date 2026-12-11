@@ -1471,6 +1471,7 @@ export const fr: Record<MessageKey, string> = {
   'atlas.downloading': 'Téléchargement du modèle : {done} sur {total} Mo…',
   'atlas.installFailed': 'Le modèle n’a pas pu être installé : {message}',
   'atlas.unreachable': '{site} est injoignable : l’appareil est hors ligne, ou cette fenêtre n’autorise pas les téléchargements. Vous pouvez choisir les fichiers du modèle à la place.',
+  'atlas.hostNoModel': 'L’application n’a pas fourni le modèle.',
   'atlas.download': 'Télécharger ({mb} Mo)',
   'atlas.pickFiles': 'Choisir les fichiers…',
   'atlas.noFiles': 'Aucun fichier choisi.',

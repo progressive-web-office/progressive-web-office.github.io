@@ -9,6 +9,7 @@
 import { button, h, setStatus } from '../../app/dom';
 import { t } from '../../i18n';
 import { MODEL_MB, MODEL_SITE, setMeaning, type FolderAtlas } from './service';
+import { HOST_MODEL_IDS, hostModelSource } from './host-model';
 
 /** The three files picked by the user, read (the component recognises them by their SHA-256). */
 async function pickFiles(): Promise<{ name: string; bytes: Uint8Array }[]> {
@@ -135,6 +136,13 @@ export async function turnOnMeaning(host: HTMLElement, atlas: FolderAtlas, confi
           if (!selected.length) throw new Error(t('atlas.noFiles'));
           if (controller.signal.aborted) return;
           await core.installModel({ type: 'files', files: selected }, progress);
+        } else if (source === 'download' && atlas.models && HOST_MODEL_IDS[id]) {
+          // EMBED-014: the host asks the user, downloads and checks the model; it is read from the host.
+          const models = atlas.models;
+          const files = await models.ensure(HOST_MODEL_IDS[id]!);
+          if (!files) throw new Error(t('atlas.hostNoModel'));
+          if (controller.signal.aborted) return;
+          await core.installModel(hostModelSource(files, (sha256, start, end) => models.read(sha256, start, end)), progress);
         } else if (source === 'download' && id === 'granite-r2-q8_0') {
           const manifest = JSON.parse(
             new TextDecoder().decode(await fetchBytes(MODEL_SITE + 'manifest.json', controller.signal))
