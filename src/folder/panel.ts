@@ -360,8 +360,8 @@ export class FolderPanel {
             return index.notes().slice(0, 2000).flatMap((p) => index.entry(p) ?? []);
           },
           text: (path) => readText(this.provider,path),
-          links: async () => (await this.vault.indexed()).links(),
-          unresolved: async () => (await this.vault.indexed()).unresolved(),
+          links: () => this.vault.links(),
+          unresolved: () => this.vault.unresolved(),
         }),
     );
     return this.atlasOf;
@@ -389,14 +389,13 @@ export class FolderPanel {
 
   private async openPlugin(p: InstalledPlugin): Promise<void> {
     const { openPersonalGraph } = await import('./plugins/window');
-    const index = await this.vault.indexed();
-    const paths = index.notes().slice(0,2000);
+    const paths = (await this.vault.notePaths()).slice(0,2000);
     const allowed = new Set(paths);
     const nodes = [];
     for (const id of paths) {
       nodes.push({id, label: noteName(id), ...(p.permissions.includes('note-text') ? {text: await this.vault.text(id)} : {})});
     }
-    const edges = index.links().filter(e => allowed.has(e.from) && allowed.has(e.to)).map(({from,to}) => ({from,to}));
+    const edges = (await this.vault.links()).filter(e => allowed.has(e.from) && allowed.has(e.to)).map(({from,to}) => ({from,to}));
     if (this.element.isConnected && canRunPlugin(p)) openPersonalGraph(p, {nodes,edges}, id => this.hooks.open(id));
   }
 
@@ -404,20 +403,21 @@ export class FolderPanel {
   private async showGraph(): Promise<void> {
     if (!atlasEnabled()) return this.manageGraph();
     const [{ notesGraphData }, { bundledAtlas }, atlas] = await Promise.all([import('./graph'), import('./plugins/bundled'), this.atlas()]);
-    const index = await this.vault.indexed();
-    const links = index.links();
-    const data = notesGraphData(index.notes().slice(0, 2000), links, index.unresolved());
+    // EMBED-012: from the storage's index when it keeps one.
+    const [notes, links, unresolved, resolve, tagsOf] = await Promise.all([this.vault.notePaths(), this.vault.links(), this.vault.unresolved(), this.vault.resolver(), this.vault.tagsByNote()]);
+    const known = new Set(notes);
+    const data = notesGraphData(notes.slice(0, 2000), links, unresolved);
     const pick = await bundledAtlas.open(document.body, atlas, this.current, data, links, {
       read: path => readText(this.provider,path),
-      resolve: (target, from) => index.resolve(target, from),
+      resolve,
       ...(this.provider.capabilities.write && this.provider.updateExisting ? {apply: async (edit: import('@semanticatlas/web').ProposedEdit) => {
-        if (!index.entry(edit.path) || !atlasEnabled()) throw new Error(t('atlas.editConflict'));
+        if (!known.has(edit.path) || !atlasEnabled()) throw new Error(t('atlas.editConflict'));
         const {reviewedChange} = await import('./atlas/review');
         await reviewedChange(this.provider, edit, path => !!this.hooks.unsaved?.(path));
         await this.vault.changed(edit.path);
         await this.hooks.notesChanged?.([edit.path]);
       }} : {}),
-    }, id => index.entry(id)?.tags ?? []);
+    }, tagsOf);
     if (!pick) return;
     if ('open' in pick) {
       this.returnToGraph.hidden = false;
@@ -628,7 +628,7 @@ export class FolderPanel {
     if (!atlasEnabled()) return;
     const atlas = await this.atlas();
     if (!atlasEnabled() || !atlas.meaningOn()) return;
-    const linked = new Set((await this.vault.indexed()).links().filter((l) => l.from === path).map((l) => l.to));
+    const linked = new Set((await this.vault.links()).filter((l) => l.from === path).map((l) => l.to));
     const close = (await atlas.related(path, 12).catch(() => [])).filter((hit) => hit.id !== path && !linked.has(hit.id)).slice(0, 6);
     if (!atlasEnabled() || !close.length || this.current !== path) return;
     this.backlinks.append(
@@ -758,14 +758,17 @@ export class FolderPanel {
   /** FOLDER-026: the notes writing the name of this one (or an alias) without a link. */
   private async showUnlinked(path: string, linking: Set<string>, settings: BacklinkSettings): Promise<void> {
     const name = noteName(path);
-    const aliases = (await this.vault.indexed()).entry(path)?.aliases.filter((a) => !/^\d{8,14}$/.test(a)) ?? [];
+    const aliases = (await this.vault.aliasesOf(path)).filter((a) => !/^\d{8,14}$/.test(a));
     const names = [name, ...aliases];
     const notes = this.entries.filter((e) => e.kind === 'file' && isNote(e.path) && e.path !== path && !linking.has(e.path)).map((e) => e.path);
     const found = new Map<string, string>();
     const busy = h('p', { class: 'hint', role: 'status' }, ...busyText(t('vault.bl.searching')));
     this.backlinks.append(busy);
     try {
-      for (const n of names) {
+      // EMBED-012: the mentions found by the storage's index, when it keeps one.
+      const kept = await this.vault.mentions(path);
+      if (kept) for (const m of kept) if (!linking.has(m.from) && m.from !== path && !found.has(m.from)) found.set(m.from, m.context);
+      if (!kept) for (const n of names) {
         for (const hit of await this.index.search(n, notes, 100)) {
           const snippet = hit.snippets.find((s) => mentions(s, names));
           if (snippet && !found.has(hit.path)) found.set(hit.path, snippet);
@@ -832,7 +835,9 @@ export class FolderPanel {
       : '';
     const inDocs = named.length ? h('h3', {}, t('folder.inDocuments')) : '';
     this.results.replaceChildren(names, inDocs, h('p', { class: 'hint' }, ...busyText(t('folder.searching'))));
-    const hits: SearchHit[] = await this.index.search(query, all.filter((p) => OPENABLE.test(p) || searchable(p)));
+    // EMBED-012: the storage's own search, when it keeps one.
+    const kept = await this.vault.search(query);
+    const hits: SearchHit[] = kept ? kept.map((k) => ({ path: k.path, snippets: k.snippets.slice(0, 3), count: k.snippets.length })) : await this.index.search(query, all.filter((p) => OPENABLE.test(p) || searchable(p)));
     if (query !== this.search.value.trim()) return;
     this.results.replaceChildren(
       names,

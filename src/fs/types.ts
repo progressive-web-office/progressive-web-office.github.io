@@ -22,7 +22,26 @@ export interface ProviderCapabilities {
   persistentAccess: boolean;
 }
 
+/**
+ * EMBED-012: an index of the notes kept by the storage itself (a host
+ * application). Each call is optional; null means it has nothing (no vault
+ * open), and the application's own index is used instead.
+ */
+export interface StorageNoteIndex {
+  /** The notes linking to `path`, with the words around each link. */
+  backlinks?(path: string): Promise<{ path: string; contexts: string[] }[] | null>;
+  /** The notes naming `path` without a link. */
+  mentions?(path: string): Promise<{ path: string; contexts: string[] }[] | null>;
+  /** The notes holding `query`, the best first. */
+  search?(query: string, opts?: { case?: boolean }): Promise<{ path: string; snippets: string[] }[] | null>;
+  /** The notes and files and the links between them (`edges` hold indexes of `nodes`). */
+  graph?(): Promise<{ nodes: { path: string; kind: string; tags?: string[] }[]; edges: [number, number][]; skipped?: number } | null>;
+  aliases?(): Promise<{ alias: string; path: string }[] | null>;
+}
+
 export interface StorageProvider {
+  /** EMBED-012: the storage's own index of the notes, if it keeps one. */
+  noteIndex?: StorageNoteIndex;
   /** Stable identifier, e.g. `fsa:thesis`, `opfs`, `webdav:https://…`. */
   id: string;
   /** Name shown to the user. */
