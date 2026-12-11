@@ -132,3 +132,17 @@ export function rangeEdit(from: string[], to: string[]): { start: number; end: n
   if (start === endFrom && start === endTo) return null;
   return { start, end: endFrom, insert: to.slice(start, endTo) };
 }
+
+/**
+ * COLLAB-002: a joiner asks again for the shared content while it has not come
+ * and someone is there. The first request may be lost (sent as a connection
+ * opens, or through relays that drop messages), and nothing else would ask
+ * again. Returns a function that stops asking.
+ */
+export function askUntilReady(binding: CollabBinding, session: { readonly peerCount: number; handshake(): void }, every = 2000): () => void {
+  const timer = setInterval(() => {
+    if (binding.isReady) clearInterval(timer);
+    else if (session.peerCount > 0) session.handshake();
+  }, every);
+  return () => clearInterval(timer);
+}

@@ -327,6 +327,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- A person joining a real-time session no longer waits forever for the shared
+  document when the first request for it is lost (sent as the connection
+  opens, or dropped by a relay): while the document has not come and someone
+  is there, the request is sent again every two seconds (COLLAB-002).
 - Four end-to-end tests no longer fail now and then in CI: re-identification
   checks a pseudonym no table can hold; the lock test reads a stored file
   again while the application rewrites it; the browser-storage test waits for
