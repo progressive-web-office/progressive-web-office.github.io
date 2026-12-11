@@ -327,6 +327,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- The command palette and "Go to file" answer the arrow keys and Escape on
+  macOS and iOS: the system's corrections are off in their field, so that
+  their bubble ("Clau ×") no longer takes the keys. Escape closes the
+  palette even with something typed, where a search field would only clear
+  it. A composition under way (an input method) keeps its keys (UI-018).
 - A person joining a real-time session no longer waits forever for the shared
   document when the first request for it is lost (sent as the connection
   opens, or dropped by a relay): while the document has not come and someone
