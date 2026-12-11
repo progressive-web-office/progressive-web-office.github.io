@@ -147,7 +147,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.0.0",
+    "api": "1.1.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -165,7 +165,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.0.0`. It follows
+The embedding API version is `1.1.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -188,7 +188,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `FolderIndex` | The full-text index of a folder |
 | `collectCommands` | The commands of the buttons and menus on screen, for the palette |
 | `documentText` | The text of a document, as the index reads it |
-| `openPalette` | The command palette |
+| `openPalette` | The command palette; `limit` sets the most results it shows (since 1.1.0) |
 | `Explorer` | The tree of the files and folders |
 | `setLocale` | The language of the interface |
 | `getLocale` | The language in use |
