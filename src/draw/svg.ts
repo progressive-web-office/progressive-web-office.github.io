@@ -166,6 +166,14 @@ export function drawingBody(d: Drawing): string {
   return out;
 }
 
+const svgOpen = (d: Drawing): string =>
+  `<svg xmlns="${NS}" width="${n(d.width)}" height="${n(d.height)}" viewBox="0 0 ${n(d.width)} ${n(d.height)}" font-family="sans-serif">`;
+
+/** EMBED-024: what a drawing shows, its title and its shapes, without the editable drawing. */
+export function pictureSvg(d: Drawing): string {
+  return `${svgOpen(d)}${d.alt ? `<title>${esc(d.alt)}</title>` : ''}${drawingBody(d)}</svg>`;
+}
+
 /**
  * The SVG of a drawing: what it shows, the editable drawing in its metadata
  * (DRAW-003), its freehand strokes in InkML (DRAW-025), and the digest of
@@ -174,10 +182,9 @@ export function drawingBody(d: Drawing): string {
  */
 export function toSvg(d: Drawing): string {
   const json = esc(JSON.stringify(d));
-  const open = `<svg xmlns="${NS}" width="${n(d.width)}" height="${n(d.height)}" viewBox="0 0 ${n(d.width)} ${n(d.height)}" font-family="sans-serif">`;
-  const shown = (d.alt ? `<title>${esc(d.alt)}</title>` : '') + drawingBody(d);
+  const open = svgOpen(d);
   const ink = inkElement(d);
-  const digest = digestOf(`${open}${shown}</svg>`);
+  const digest = digestOf(pictureSvg(d));
   return (
     open +
     (d.alt ? `<title>${esc(d.alt)}</title>` : '') +
