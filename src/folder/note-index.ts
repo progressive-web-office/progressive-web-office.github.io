@@ -48,6 +48,8 @@ const MD_TARGET = /\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g;
 /** EMBED-018: the pictures written in HTML. */
 const HTML_IMG = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
 const NOTE_FILE = /\.(md|markdown)$/i;
+/** EMBED-019: the notes, bases and canvases, which are not inserted files. */
+const NOTE_TYPES = /\.(md|markdown|base|canvas)$/i;
 
 /** The files a note names (EMBED-018), in the order of the text: not notes, not addresses, without what follows `#` or `?`, decoded. */
 function namedFiles(text: string, wiki: { target: string; index: number }[]): string[] {
@@ -322,6 +324,33 @@ export class NoteIndex {
     for (const e of this.entries.values()) {
       const named = (e.files ?? []).filter((ref) => (ref.split('/').pop() ?? '').toLowerCase() === name);
       if (named.some((ref) => findPath(ref, e.path, files) === path)) out.push(e.path);
+    }
+    return out;
+  }
+
+  /**
+   * EMBED-019: each note linked to the files (not notes) its pictures, embeds
+   * and links name, among `files` (the files of the folder), resolved as they
+   * are shown (FOLDER-033); each pair once, the notes in path order.
+   */
+  fileLinks(files: readonly string[]): { from: string; to: string }[] {
+    // Only a file of the same name can be the one named: the candidates of each name.
+    const byName = new Map<string, string[]>();
+    for (const p of files) {
+      if (NOTE_TYPES.test(p)) continue;
+      const name = basename(p).toLowerCase();
+      byName.set(name, [...(byName.get(name) ?? []), p]);
+    }
+    const out: { from: string; to: string }[] = [];
+    for (const e of this.entries.values()) {
+      const seen = new Set<string>();
+      for (const ref of e.files ?? []) {
+        const candidates = byName.get((ref.split('/').pop() ?? '').toLowerCase());
+        const to = candidates && findPath(ref, e.path, candidates);
+        if (!to || seen.has(to)) continue;
+        seen.add(to);
+        out.push({ from: e.path, to });
+      }
     }
     return out;
   }

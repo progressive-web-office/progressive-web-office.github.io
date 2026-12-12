@@ -72,3 +72,47 @@ test('an edited picture of a folder replaces its file, or is saved as a copy nex
   await expect.poll(() => stored(page, 'notes/a.md')).toBe('![P](photo%20(2).png)\n');
   expect(await stored(page, 'notes/b.md')).toBe('Also ![](../img/photo.png)\n');
 });
+
+test('on request, the graph of a plain folder shows the files the notes use, each linked to its notes, and opens them (EMBED-019)', async ({ page }) => {
+  const errors = await openApp(page);
+  await fakeFolder(
+    page,
+    {
+      'Home.md': '# Home\n\n![A photo](assets/photo.png) and ![[diagram.png]], see [[Other]] and ![[gone.png]].\n',
+      'Other.md': '# Other\n\n![[photo.png]]\n',
+    },
+    { 'assets/photo.png': PNG, 'diagram.png': PNG, 'unused.png': PNG },
+  );
+  await openLocalFolder(page);
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await panel.getByRole('button', { name: 'Graph of the notes' }).click();
+  const graph = page.getByRole('dialog', { name: 'Graph of the notes' });
+  const status = graph.getByRole('status').first();
+  const table = graph.getByRole('table', { name: 'Links between the notes' });
+  // Off by default: the notes only, the embeds of files as notes not written yet, as before.
+  await expect(status).toHaveText('Notes: 2 · links: 1 · links to notes not written yet: 3', { timeout: 30_000 });
+  const shown = graph.getByLabel('Inserted files');
+  await expect(shown).not.toBeChecked();
+
+  await shown.check();
+  // The files used, named with their extension and marked as files; the one no note uses is left out.
+  await expect(status).toHaveText('Notes: 4 · links: 4 · links to notes not written yet: 1', { timeout: 30_000 });
+  await expect(table.getByRole('rowheader')).toHaveText(['Home', 'Other', 'photo.png', 'diagram.png', 'gone.png (not written yet)']);
+  const photo = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'photo.png' }) });
+  await expect(photo).toContainText('File');
+  await expect(photo.getByRole('cell').nth(1)).toHaveText('Home, Other');
+  await expect(table.getByRole('rowheader', { name: 'unused.png' })).toHaveCount(0);
+
+  // A file opens as from the explorer.
+  await photo.getByRole('rowheader').getByRole('button').click();
+  await expect(graph).toBeHidden();
+  await expect.poll(() => page.locator('.picture-view img').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(32);
+
+  // The choice is kept for the folder.
+  await panel.getByRole('button', { name: 'Graph of the notes' }).click();
+  await expect(graph.getByLabel('Inserted files')).toBeChecked();
+  await expect(table.getByRole('rowheader', { name: 'photo.png' })).toBeVisible({ timeout: 30_000 });
+  await graph.getByLabel('Inserted files').uncheck();
+  await expect(status).toHaveText('Notes: 2 · links: 1 · links to notes not written yet: 3', { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});

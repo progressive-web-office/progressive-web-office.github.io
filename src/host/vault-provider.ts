@@ -8,7 +8,8 @@
  */
 import { sha256Hex } from '../fs/hash';
 import { basename, dirname, extname, normalize } from '../fs/path';
-import { FsError, type Entry, type StorageFileDeleted, type StorageFiles, type StorageFileWritten, type StorageModels, type StorageNoteIndex, type StorageProvider } from '../fs/types';
+import { FsError, type Entry, type StorageFileDeleted, type StorageFileRenamed, type StorageFiles, type StorageFileWritten, type StorageModels, type StorageMoved, type StorageNoteIndex, type StorageProvider } from '../fs/types';
+import { t } from '../i18n';
 
 /** An answer of the host: `kind` says what happened. */
 export type HostOutcome =
@@ -33,7 +34,11 @@ export interface NotebookHost {
   index?: StorageNoteIndex;
   /** EMBED-014: the models it gets for the meaning of the notes. */
   models?: StorageModels;
-  /** EMBED-016 to EMBED-018: the files inserted in the notes (pictures, sounds, videos, PDF). */
+  /**
+   * EMBED-016 to EMBED-018: the files inserted in the notes (pictures, sounds,
+   * videos, PDF); EMBED-020: every file that is not a note, renamed and moved
+   * by `rename` when the host gives it.
+   */
   files?: StorageFiles;
   read(noteId: string): Promise<HostOutcome>;
   statNote(noteId: string): Promise<HostOutcome>;
@@ -61,8 +66,11 @@ export const isNotePath = (path: string): boolean => NOTE_EXTENSIONS.includes(ex
 
 /** The host could not do what was asked (its storage, or the bridge to it, failed). */
 export class HostFailure extends Error {
-  constructor(readonly path: string) {
-    super(`The vault could not complete the change of ${path}.`);
+  constructor(
+    readonly path: string,
+    message = `The vault could not complete the change of ${path}.`,
+  ) {
+    super(message);
     this.name = 'HostFailure';
   }
 }
@@ -198,10 +206,13 @@ export class HostVaultProvider implements StorageProvider {
     }
   }
 
-  /** EMBED-017: the bytes of an inserted file. */
+  /**
+   * EMBED-017: the bytes of an inserted file. EMBED-020: a file listed that
+   * the host does not give (a document such as .docx) is `Unreadable`.
+   */
   private async readFile(path: string): Promise<Uint8Array> {
     const bytes = await this.insertedFiles!.read(path);
-    if (!bytes) throw new FsError('NotFound', path);
+    if (!bytes) throw new FsError('Unreadable', path, t('host.fileUnreadable', { name: basename(path) }));
     return bytes;
   }
 
@@ -296,9 +307,14 @@ export class HostVaultProvider implements StorageProvider {
     if (outcome.kind !== 'created' && outcome.kind !== 'exists') throw this.failure(outcome, p);
   }
 
-  async move(from: string, to: string): Promise<void> {
+  async move(from: string, to: string): Promise<void | StorageMoved> {
     const a = normalize(from);
     const b = normalize(to);
+    // EMBED-020: an inserted file, renamed or moved by the host when it can.
+    if (this.insertedFiles?.rename) {
+      await this.index();
+      if (this.isInserted(a)) return this.renameFile(a, b);
+    }
     // The host renames in place: a note or folder keeps its folder.
     if (dirname(a) !== dirname(b)) throw new FsError('Invalid', b, `The vault renames in place only: ${a} → ${b}`);
     const notes = await this.index();
@@ -334,6 +350,26 @@ export class HostVaultProvider implements StorageProvider {
     this.invalidate();
     if (outcome.kind !== 'renamed') throw this.failure(outcome, a);
     await this.relist();
+  }
+
+  /**
+   * EMBED-020: an inserted file renamed or moved by the host, which rewrites
+   * the links of the notes using it. Those notes have new revisions: their
+   * next write is based on the host's, while a draft keeps the revision it
+   * came from (its save is then a conflict, never an overwrite).
+   */
+  private async renameFile(from: string, to: string): Promise<StorageMoved> {
+    if (this.listed.has(to) || this.folders.has(to) || this.inserted.has(to)) throw new FsError('Exists', to, t('host.renameExists', { name: basename(to) }));
+    // A rejection of the host carries its message for the user.
+    const outcome = await this.insertedFiles!.rename!(from, to);
+    if (outcome.kind !== 'renamed') throw renameFailure(outcome.kind, from, to);
+    const base = this.fileBases.get(from);
+    this.fileBases.delete(from);
+    if (base !== undefined) this.fileBases.set(outcome.path, base);
+    for (const note of [...outcome.updated, ...outcome.failed]) this.known.delete(note);
+    this.invalidate();
+    await this.relist();
+    return { path: outcome.path, updated: outcome.updated, failed: outcome.failed };
   }
 
   /** EMBED-016, EMBED-017: an inserted file deleted by the host, which asks the user. */
@@ -394,6 +430,25 @@ function fileFailure(outcome: Exclude<StorageFileWritten, { kind: 'saved' }> | E
   }
 }
 
+/** EMBED-020: the error for an answer of the host to the renaming of an inserted file, with a message for the user. */
+function renameFailure(kind: Exclude<StorageFileRenamed['kind'], 'renamed'>, from: string, to: string): Error {
+  switch (kind) {
+    case 'exists':
+      return new FsError('Exists', to, t('host.renameExists', { name: basename(to) }));
+    case 'invalid':
+      return new FsError('Invalid', to, t('host.renameInvalid', { name: basename(to) }));
+    case 'missing':
+      return new FsError('NotFound', from, t('host.renameMissing', { name: basename(from) }));
+    case 'refused':
+      return new FsError('Permission', from, t('host.renameRefused', { name: basename(from) }));
+    default:
+      return new HostFailure(from, t('host.renameFailed', { name: basename(from) }));
+  }
+}
+
+/** Paths of the host, normalised; those leaving the vault left out. */
+const cleanPaths = (paths: unknown): string[] => (Array.isArray(paths) ? paths.flatMap((p) => (typeof p === 'string' ? cleanPath(p) : [])) : []);
+
 /**
  * EMBED-016 to EMBED-018: the host's files when it gives all their calls, with
  * the paths of their answers normalised; `changed` once one was written or deleted.
@@ -416,6 +471,17 @@ function hostFiles(files: StorageFiles | undefined, changed: () => void): Storag
       changed();
       return { ...outcome, path: cleanPath(outcome.path ?? '')[0] ?? normalize(path) };
     },
+    // EMBED-020: optional; older hosts do not rename their files.
+    ...(typeof files.rename === 'function'
+      ? {
+          rename: async (from: string, to: string): Promise<StorageFileRenamed> => {
+            const outcome = await files.rename!(from, to);
+            if (outcome.kind !== 'renamed') return outcome;
+            changed();
+            return { kind: 'renamed', path: cleanPath(outcome.path ?? '')[0] ?? normalize(to), updated: cleanPaths(outcome.updated), failed: cleanPaths(outcome.failed) };
+          },
+        }
+      : {}),
   };
 }
 
@@ -429,9 +495,10 @@ function hostIndex(index: StorageNoteIndex | undefined): StorageNoteIndex | unde
   if (typeof index.search === 'function') out.search = async (query, opts) => paths(await index.search!(query, opts));
   if (typeof index.aliases === 'function') out.aliases = async () => paths(await index.aliases!());
   if (typeof index.graph === 'function')
-    out.graph = async () => {
-      const graph = await index.graph!();
-      return graph && { ...graph, nodes: paths(graph.nodes)! };
+    // EMBED-019: the option passed only when given; a path that cannot be cleaned (a file as written by an older host) is kept as written.
+    out.graph = async (...opts) => {
+      const graph = await index.graph!(...opts);
+      return graph && { ...graph, nodes: graph.nodes.map((n) => ({ ...n, path: cleanPath(n.path)[0] ?? n.path })) };
     };
   return Object.keys(out).length ? out : undefined;
 }

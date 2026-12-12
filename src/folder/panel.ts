@@ -408,6 +408,11 @@ export class FolderPanel {
     const [notes, links, unresolved, resolve, tagsOf] = await Promise.all([this.vault.notePaths(), this.vault.links(), this.vault.unresolved(), this.vault.resolver(), this.vault.tagsByNote()]);
     const known = new Set(notes);
     const data = notesGraphData(notes.slice(0, 2000), links, unresolved);
+    // EMBED-019: the inserted files, asked only when the user shows them.
+    const withFiles = async () => {
+      if (!this.entries.length) await this.reindex();
+      return notesGraphData(notes.slice(0, 2000), links, unresolved, await this.vault.attachments(this.allFiles()));
+    };
     const pick = await bundledAtlas.open(document.body, atlas, this.current, data, links, {
       read: path => readText(this.provider,path),
       resolve,
@@ -418,7 +423,7 @@ export class FolderPanel {
         await this.vault.changed(edit.path);
         await this.hooks.notesChanged?.([edit.path]);
       }} : {}),
-    }, tagsOf);
+    }, tagsOf, withFiles);
     if (!pick) return;
     if ('open' in pick) {
       this.returnToGraph.hidden = false;

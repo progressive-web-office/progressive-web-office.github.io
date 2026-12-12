@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.3.0",
+    "api": "1.4.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.3.0`. It follows
+The embedding API version is `1.4.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -195,12 +195,12 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `blocksToDom` | A document's blocks drawn as HTML |
 | `readMarkdown` | Markdown to a document |
 | `writeMarkdown` | A document to Markdown |
-| `NoteVault` | The notes of a folder: names, links and backlinks; `notesUsing(path, files)`, the notes using a file (since 1.3.0) |
+| `NoteVault` | The notes of a folder: names, links and backlinks; `notesUsing(path, files)`, the notes using a file (since 1.3.0); `attachments(files)`, each note linked to the files it uses, for the graph (since 1.4.0) |
 | `FolderIndex` | The full-text index of a folder |
 | `collectCommands` | The commands of the buttons and menus on screen, for the palette |
 | `documentText` | The text of a document, as the index reads it |
 | `openPalette` | The command palette; `limit` sets the most results it shows (since 1.1.0) |
-| `Explorer` | The tree of the files and folders; asks in the page, with the `ok` and `cancel` strings, when given no `prompt` or `confirm` (since 1.2.0); asks nothing before deleting what the provider's `asksBeforeRemoving(path)` says it asks about itself (since 1.3.0) |
+| `Explorer` | The tree of the files and folders; asks in the page, with the `ok` and `cancel` strings, when given no `prompt` or `confirm` (since 1.2.0); asks nothing before deleting what the provider's `asksBeforeRemoving(path)` says it asks about itself (since 1.3.0); a change renaming or moving an entry is at the path the provider's `move` answers, with the notes whose links it rewrote (`updated`, `failed`) when it tells them (since 1.4.0) |
 | `setLocale` | The language of the interface |
 | `getLocale` | The language in use |
 | `t` | A message of the interface in the language in use |
@@ -254,8 +254,8 @@ Any of them may also answer `conflict`, `refused`, `invalid`, `exists` or
 - **Limits**: the vault holds notes (`.md`, `.base`, `.canvas`), and the
   inserted files when the host gives `notes.files` (see below); other files
   are refused. Notes and folders are renamed in place, not moved to another
-  folder, and inserted files are not renamed, because the contract has no
-  call for it.
+  folder. Inserted files are renamed and moved only when the host gives
+  `files.rename` (EMBED-020); otherwise renaming one is refused.
 
 ### The policy of the host's window
 
@@ -324,7 +324,7 @@ optional, and `null` means "nothing" (no vault open):
 |---|---|
 | `backlinks(path)`, `mentions(path)` | `[{ path, contexts }]` |
 | `search(query, { case? })` | `[{ path, snippets }]`, the best first |
-| `graph()` | `{ nodes: [{ path, kind, tags? }], edges: [[from, to]] }`, `kind` being `note`, `missing`, … |
+| `graph(opts?)` | `{ nodes: [{ path, kind, tags? }], edges: [[from, to]] }`, `kind` being `note`, `missing`, … |
 | `aliases()` | `[{ alias, path }]` |
 
 PWO then shows the backlinks, the unlinked mentions, the search and the
@@ -333,6 +333,21 @@ aliases, without waiting for its own index. A call that is missing, answers
 `null` or fails leaves PWO's own index in use. The answers must include the
 changes PWO made through `notes.write` once that call has resolved. The tags,
 properties and tasks still come from PWO's own index.
+
+`graph()` is called with no argument, as before, unless the user shows the
+inserted files in the graph (EMBED-019, off by default, kept per folder with
+the other choices of the graph). PWO then calls `graph({ attachments: true })`,
+whose answer adds nodes `{ path, kind: 'attachment' }`, `path` being the
+resolved vault path with its extension, and edges `[note, file]` from each note
+inserting or linking the file; a link to a file the vault does not hold is a
+`missing` node, and only the files some note uses are nodes. An older host
+ignores the option, and its `attachment` nodes may hold the target as
+written: PWO keeps an `attachment` node only when its path is one of
+`files.list()`, and drops the others with their edges. Without `graph`, or
+when it answers `null`, PWO finds the files from its own index of the notes,
+resolved as their pictures are, as it does in a plain folder. The files are
+drawn in a colour of their own, their links dashed, and named "File" in the
+table of the graph; a click opens a file as the explorer does.
 
 ### The model of the meaning, from the host
 
@@ -363,11 +378,12 @@ of them may reject, and PWO shows the message in the page:
 
 | Call | Answer |
 |---|---|
-| `list()` | the vault paths of the inserted files |
-| `read(path)` | their bytes (`Uint8Array`), or `null` |
+| `list()` | the vault paths of every file that is not a note (pictures, documents, tables…) |
+| `read(path)` | the bytes (`Uint8Array`) of pictures, sounds, videos and PDF; `null` for the others (a `.docx`) or a file not there |
 | `uses(path)` | `[{ path, contexts }]`, the notes whose pictures, embeds or links resolve to the file, or `null` |
 | `delete(path)` | `{ kind: 'deleted', path }`, or `{ kind }` with `cancelled`, `missing`, `refused` or `failed` |
 | `write(path, bytes, baseSha256?)` | `{ kind: 'saved', path }`, or `{ kind }` with `conflict`, `exists`, `invalid`, `tooLarge`, `refused` or `failed` |
+| `rename(from, to)` (optional) | `{ kind: 'renamed', path, updated, failed }`, or `{ kind }` with `missing`, `exists`, `invalid`, `refused` or `failed` |
 
 - The explorer lists the files beside the notes, opens them like any
   picture or PDF of a folder, and the pictures of the notes are read through
@@ -386,6 +402,26 @@ of them may reject, and PWO shows the message in the page:
   picture of a note retouched or painted (EMBED-018), are written over the
   bytes read; a copy is made next to the note under a free name such as
   `photo (2).png`, the next name tried on `exists`.
+- A file listed whose `read` answers `null` (a document such as `.docx`)
+  opens with a message in the page saying that it cannot be read from the
+  vault, in the language of the interface.
+- `rename` (EMBED-020) is optional. `to` is a full vault path, so the call
+  also moves the file to another folder; a rename in place passes the
+  folder of `from` and the new name. Renaming (F2 or the menu) and moving
+  (drag and drop, cut and paste) an inserted file in the explorer go
+  through it; a name typed without an extension keeps the file's. The host
+  rewrites the links of the notes using the file, each in the form it was
+  written (a wikilink by name stays a name while it is unique, else gets the
+  path; a Markdown link gets the path relative to the note), and answers
+  the stored `path`, which PWO shows, and the notes whose links it rewrote
+  (`updated`) or could not (`failed`). The open note, when in `updated`, is
+  read again if it has no unsaved changes; otherwise its changes are kept
+  and the user is told that its links changed in the vault. The notes of
+  `failed` are named in a message in the page, and the other answers, or a
+  rejection's message, are told there too. The host refuses dotted names
+  and the types of notes (`.md`, `.base`, `.canvas`); notes keep
+  `renameNote`. Without `rename`, renaming an inserted file is refused, as
+  before.
 
 ## Hooks for a host application
 

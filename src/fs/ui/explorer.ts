@@ -8,7 +8,7 @@
  */
 import { basename, byKindThenName, checkName, dirname, extname, isInside, join } from '../path';
 import { copy, freeName, walk } from '../walk';
-import { FsError, type Entry, type StorageProvider } from '../types';
+import { FsError, type Entry, type StorageMoved, type StorageProvider } from '../types';
 import { askConfirmIn, askTextIn } from './ask';
 
 export interface ExplorerStrings {
@@ -89,6 +89,14 @@ export interface ExplorerChange {
   /** New path of a renamed or moved entry. */
   to?: string;
   kind: Entry['kind'];
+  /** EMBED-020: the notes whose links the storage rewrote to follow the entry, or could not. */
+  updated?: string[];
+  failed?: string[];
+}
+
+/** EMBED-020: the change of a move, at the path the storage answered, with the notes that followed when it tells them. */
+function moveChange(type: 'rename' | 'move', path: string, to: string, kind: Entry['kind'], moved: void | StorageMoved): ExplorerChange {
+  return moved ? { type, path, to: moved.path, kind, updated: moved.updated, failed: moved.failed } : { type, path, to, kind };
 }
 
 export interface NewFileKind {
@@ -724,10 +732,10 @@ export class Explorer {
       const typed = checkName(name);
       const to = join(dirname(s.path), s.kind === 'file' && !extname(typed) && extname(s.name) ? typed + extname(s.name) : typed);
       if (to === s.path) return;
-      await this.provider.move(s.path, to);
-      this.rebaseExpanded(s.path, to);
-      this.select({ ...s, name: basename(to), path: to });
-      await this.changed({ type: 'rename', path: s.path, to, kind: s.kind });
+      const change = moveChange('rename', s.path, to, s.kind, await this.provider.move(s.path, to));
+      this.rebaseExpanded(s.path, change.to!);
+      this.select({ ...s, name: basename(change.to!), path: change.to! });
+      await this.changed(change);
     } catch (err) {
       this.fail(err);
     }
@@ -750,9 +758,9 @@ export class Explorer {
         if (to === from || dirname(from) === dir) continue;
         if (isInside(dir, from)) throw new FsError('Invalid', to, `Cannot move ${from} into itself`);
         const kind = (await this.provider.list(dirname(from))).find((e) => e.path === from)?.kind ?? 'file';
-        await this.provider.move(from, to);
-        this.rebaseExpanded(from, to);
-        changes.push({ type: 'move', path: from, to, kind });
+        const change = moveChange('move', from, to, kind, await this.provider.move(from, to));
+        this.rebaseExpanded(from, change.to!);
+        changes.push(change);
       }
     } catch (err) {
       this.fail(err);
@@ -890,9 +898,9 @@ export class Explorer {
         if (isInside(dir, e.path)) throw new FsError('Invalid', dir, `Cannot put ${e.path} into itself`);
         const to = join(dir, await freeName(this.provider, dir, e.name));
         if (clip.cut) {
-          await this.provider.move(e.path, to);
-          this.rebaseExpanded(e.path, to);
-          changes.push({ type: 'move', path: e.path, to, kind: e.kind });
+          const change = moveChange('move', e.path, to, e.kind, await this.provider.move(e.path, to));
+          this.rebaseExpanded(e.path, change.to!);
+          changes.push(change);
         } else {
           await copy(this.provider, e.path, this.provider, to);
           changes.push({ type: 'create', path: to, kind: e.kind });

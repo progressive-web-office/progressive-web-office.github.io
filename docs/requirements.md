@@ -1002,6 +1002,8 @@ files.
 | EMBED-016 | S | 0.2.0 | When the host application manages the inserted files, the menu of a picture from the vault shall also offer to delete the file; the host shall ask the user to confirm, naming the notes that use it, and the picture shall be removed from the note once the file is deleted. |
 | EMBED-017 | S | 0.2.0 | When the host application manages the inserted files, the folder panel shall show them beside the notes, and their deletion shall go through the host. |
 | EMBED-018 | S | 0.2.0 | When the user has retouched or painted a picture linked to a file of the folder or of the host's vault, the system shall ask, in the page, whether to replace the file (saying how many notes use it, when it can tell) or to save a copy next to the note, linked from this note only; cancelling shall keep the previous picture. |
+| EMBED-019 | S | 0.2.0 | When the user asks for it (off by default), the graph of the notes shall also show the inserted files, each linked to the notes that include it; in a plain folder, the system shall find them itself, and with a host application, it shall take them from the host's index. |
+| EMBED-020 | S | 0.2.0 | When the host application can rename the inserted files, the folder panel shall rename and move them through the host, and the links of the notes using them shall follow; the open note shall be updated. |
 
 ## 10. Out of scope (Won't, this time)
 

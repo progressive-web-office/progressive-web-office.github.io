@@ -34,8 +34,13 @@ export interface StorageNoteIndex {
   mentions?(path: string): Promise<{ path: string; contexts: string[] }[] | null>;
   /** The notes holding `query`, the best first. */
   search?(query: string, opts?: { case?: boolean }): Promise<{ path: string; snippets: string[] }[] | null>;
-  /** The notes and files and the links between them (`edges` hold indexes of `nodes`). */
-  graph?(): Promise<{ nodes: { path: string; kind: string; tags?: string[] }[]; edges: [number, number][]; skipped?: number } | null>;
+  /**
+   * The notes and files and the links between them (`edges` hold indexes of
+   * `nodes`). EMBED-019: with `attachments`, the files the notes insert or
+   * link to are nodes too (`kind: 'attachment'`, their vault path); asked so
+   * only when the user shows them.
+   */
+  graph?(opts?: { attachments?: boolean }): Promise<{ nodes: { path: string; kind: string; tags?: string[] }[]; edges: [number, number][]; skipped?: number } | null>;
   aliases?(): Promise<{ alias: string; path: string }[] | null>;
 }
 
@@ -63,9 +68,25 @@ export type StorageFileDeleted = { kind: 'deleted'; path: string } | { kind: 'ca
 export type StorageFileWritten = { kind: 'saved'; path: string } | { kind: 'conflict' | 'exists' | 'invalid' | 'tooLarge' | 'refused' | 'failed' };
 
 /**
+ * EMBED-020: the answer of the host to the renaming or moving of an inserted
+ * file: `path` is the one stored; `updated` and `failed` are the notes whose
+ * links it rewrote, or could not.
+ */
+export type StorageFileRenamed = { kind: 'renamed'; path: string; updated: string[]; failed: string[] } | { kind: 'missing' | 'exists' | 'invalid' | 'refused' | 'failed' };
+
+/** EMBED-020: what a move changed besides the entry: the path it is stored at, and the notes whose links followed it, or could not. */
+export interface StorageMoved {
+  path: string;
+  updated: string[];
+  failed: string[];
+}
+
+/**
  * EMBED-016 to EMBED-018: the files inserted in the notes (pictures, sounds,
  * videos, PDF), kept by the storage's host application. Paths are from the
- * root of the vault. Any call may reject.
+ * root of the vault. Any call may reject. EMBED-020: `list` gives every file
+ * that is not a note, `read` the bytes of pictures, sounds, videos and PDF
+ * only.
  */
 export interface StorageFiles {
   /** The paths of the inserted files. */
@@ -85,6 +106,12 @@ export interface StorageFiles {
    * made (`exists` when the path is taken).
    */
   write(path: string, bytes: Uint8Array, baseSha256?: string): Promise<StorageFileWritten>;
+  /**
+   * EMBED-020: rename or move a file, `to` being a full path of the vault; the
+   * links of the notes using it follow. Optional: without it, inserted files
+   * are not renamed.
+   */
+  rename?(from: string, to: string): Promise<StorageFileRenamed>;
 }
 
 export interface StorageProvider {
@@ -120,13 +147,21 @@ export interface StorageProvider {
   openForEditing?(path: string): Promise<Blob>;
   saveEdited?(path: string, data: Blob): Promise<void>;
   mkdir(path: string): Promise<void>;
-  /** Rename or move a file or directory; the target must not exist. */
-  move(from: string, to: string): Promise<void>;
+  /**
+   * Rename or move a file or directory; the target must not exist. EMBED-020:
+   * a storage that rewrites the links of the notes itself (a host's inserted
+   * file) answers where it stored the entry and which notes followed.
+   */
+  move(from: string, to: string): Promise<void | StorageMoved>;
   remove(path: string, opts?: { recursive?: boolean }): Promise<void>;
 }
 
-/** `Cancelled`: the user said no to the storage's own question (EMBED-017). */
-export type FsErrorCode = 'NotFound' | 'Exists' | 'ReadOnly' | 'Permission' | 'Conflict' | 'NotEmpty' | 'Invalid' | 'Cancelled';
+/**
+ * `Cancelled`: the user said no to the storage's own question (EMBED-017).
+ * `Unreadable`: the storage keeps the file but does not give its bytes (a
+ * host's vault gives pictures, sounds, videos and PDF only, EMBED-020).
+ */
+export type FsErrorCode = 'NotFound' | 'Exists' | 'ReadOnly' | 'Permission' | 'Conflict' | 'NotEmpty' | 'Invalid' | 'Cancelled' | 'Unreadable';
 
 export class FsError extends Error {
   constructor(
