@@ -55,3 +55,20 @@ test('the computer algebra example shows its cells and their results as equation
   await expect(page.locator('.doc-page .math-result .math[data-rendered]').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Enter in the LaTeX source inserts the math cell, Escape gives it up (CAS-001)', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'calc.md', 'Calcul\n');
+  await page.locator('.doc-page p').first().click();
+  await page.getByRole('button', { name: 'Insert math cell' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Insert a math cell' });
+  await dialog.locator('math-field').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.doc-page .code-cell')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Insert math cell' }).click();
+  await dialog.getByLabel('LaTeX source').fill('x+1');
+  await dialog.getByLabel('LaTeX source').press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.doc-page .code-cell')).toHaveCount(1);
+});

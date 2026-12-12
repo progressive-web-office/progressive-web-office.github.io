@@ -505,6 +505,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Enter inserts or updates the equation, or the math cell, from the math
+  field (outside LaTeX mode, where MathLive keeps Enter to accept the LaTeX)
+  or from the LaTeX source; Shift+Enter and Alt+Enter are left to MathLive
+  (MATH-001, CAS-001).
 - Escape closes the equation and math cell dialogs even while the math
   field has the keyboard: MathLive kept Escape to switch to LaTeX mode, so
   the dialog stayed open. In LaTeX mode, Escape still leaves that mode
