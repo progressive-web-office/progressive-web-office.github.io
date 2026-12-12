@@ -250,6 +250,35 @@ export class FolderAtlas {
     return (await this.core()).related(id, k, { minCentile: RELATED_CENTILE });
   }
 
+  /** EMBED-021: whether the index of meaning of this folder is built (else it is built on first use). */
+  get indexReady(): boolean {
+    return this.indexed;
+  }
+
+  /**
+   * EMBED-021: for each of `ids`, the notes closest to it in meaning, as
+   * ATLAS-004 finds them (closer than 90 % of the pairs of notes), at most
+   * `k`, the closest first; from this folder's own index, built first when it
+   * is not yet. Null without the meaning or the model.
+   */
+  async closest(ids: readonly string[], k: number, onProgress?: (done: number, total: number) => void): Promise<Map<string, string[]> | null> {
+    if (!this.indexed && !(await this.prepare(onProgress).catch(() => false))) return null;
+    const atlas = await this.core();
+    const out = new Map<string, string[]>();
+    for (const [n, id] of ids.entries()) {
+      // The page stays responsive in a large folder.
+      if (n && n % 200 === 0) await new Promise((r) => setTimeout(r));
+      let hits: IndexHit[] = [];
+      try {
+        hits = atlas.related(id, k + 1, { minCentile: RELATED_CENTILE });
+      } catch {
+        /* a note not indexed: no neighbour */
+      }
+      out.set(id, hits.map((h) => h.id).filter((other) => other !== id).slice(0, k));
+    }
+    return out;
+  }
+
   /** ATLAS-034: every item ranked by its closeness to a text, the closest first; empty without the model. */
   async scoreText(text: string): Promise<{ id: string; score: number; centile: number }[]> {
     if (!this.indexed && !(await this.prepare().catch(() => false))) return [];

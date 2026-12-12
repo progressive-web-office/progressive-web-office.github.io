@@ -349,6 +349,16 @@ resolved as their pictures are, as it does in a plain folder. The files are
 drawn in a colour of their own, their links dashed, and named "File" in the
 table of the graph; a click opens a file as the explorer does.
 
+The links by meaning of the graph (EMBED-021, off by default, kept per folder
+with the other choices of the graph) are never asked of the host: PWO finds
+them in its own index of meaning, and only while the meaning of the notes is
+on. They are kept apart from the written links, as a list `meaning: [[a, b]]`
+of indexes of the nodes, the smaller first, once per pair of notes; `edges`
+holds the written links only, as before, and a pair already linked by a
+written link is left out of `meaning`. Only notes are linked by meaning, not
+files or `missing` nodes. A host that draws its own graph uses the same
+shape for its links by meaning, so that both graphs read them alike.
+
 ### The model of the meaning, from the host
 
 A host that downloads models for the meaning of the notes gives

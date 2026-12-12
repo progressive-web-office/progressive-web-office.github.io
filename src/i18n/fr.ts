@@ -3832,4 +3832,12 @@ export const fr: Record<MessageKey, string> = {
   'host.linksChangedOnDisk': 'Le coffre a modifié les liens de « {name} » pour suivre le fichier ; vos modifications non enregistrées sont conservées, la note ouverte montre donc encore les anciens liens.',
   'host.linksNotUpdated': 'Les liens de ces notes n’ont pas pu suivre le fichier : {notes}.',
   'host.fileUnreadable': '« {name} » ne peut pas être lu depuis le coffre : il ne donne à PWO que ses images, sons, vidéos et fichiers PDF.',
+  'folder.graphMeaning': 'Liens par le sens',
+  'folder.graphMeaningTitle': 'Relier aussi chaque note aux notes les plus proches d’elle par le sens, en pointillé et à part des liens écrits',
+  'folder.graphMeaningCount': 'Notes les plus proches reliées à chaque note',
+  'folder.graphMeaningOff': 'Activez le sens des notes pour les relier par le sens.',
+  'folder.graphMeaningBuilding': 'L’index du sens est en cours de construction…',
+  'folder.graphMeaningProgress': 'L’index du sens est en cours de construction : {done} sur {total}…',
+  'folder.graphMeaningFinding': 'Recherche des notes les plus proches…',
+  'folder.graphMeaningNoIndex': 'Pas d’index du sens : le modèle n’est pas sur cet appareil.',
 };

@@ -3830,6 +3830,14 @@ export const en = {
   'host.linksChangedOnDisk': 'The vault changed the links of “{name}” to follow the file; your unsaved changes are kept, so the open note still shows the old links.',
   'host.linksNotUpdated': 'The links of these notes could not follow the file: {notes}.',
   'host.fileUnreadable': '“{name}” cannot be read from the vault: it gives PWO its pictures, sounds, videos and PDF files only.',
+  'folder.graphMeaning': 'Links by meaning',
+  'folder.graphMeaningTitle': 'Also link each note to the notes closest to it in meaning, dashed and apart from the written links',
+  'folder.graphMeaningCount': 'Closest notes linked to each note',
+  'folder.graphMeaningOff': 'Turn on the meaning of the notes to link them by meaning.',
+  'folder.graphMeaningBuilding': 'The index of meaning is being built…',
+  'folder.graphMeaningProgress': 'The index of meaning is being built: {done} of {total}…',
+  'folder.graphMeaningFinding': 'Finding the closest notes…',
+  'folder.graphMeaningNoIndex': 'No index of meaning: the model is not on this device.',
 } as const;
 
 export type MessageKey = keyof typeof en;

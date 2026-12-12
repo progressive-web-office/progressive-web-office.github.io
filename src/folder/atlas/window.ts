@@ -8,7 +8,8 @@
  */
 import {colourOf, supportsSpace, type ViewState} from '@semanticatlas/pwo';
 import { discovery, statistics, timeline } from './extras';
-import { filesShown, linkDisplay } from './link-display';
+import { filesShown, linkDisplay, meaningChoice } from './link-display';
+import { isFileNode, localNodes, withMeaning, type NotesGraph } from '../graph';
 import type { RelationsElement } from '@semanticatlas/core';
 import { layoutControls } from './layout';
 import { submapControls, submapNotes } from './submap';
@@ -64,6 +65,8 @@ const cameras = new WeakMap<FolderAtlas, Map<string, ViewState>>();
 type Submap = { ids: string[]; label: string; visit: Visit; view?: ViewState };
 const submaps = new WeakMap<FolderAtlas, Submap>();
 const visits = new WeakMap<FolderAtlas, Visit>();
+/** EMBED-021: the local graph asked around a note, and its depth, kept while the window is closed (the view cannot keep it when it follows the links by meaning). */
+const locals = new WeakMap<FolderAtlas, { focus: string | null; depth: number }>();
 let defined: Promise<void> | undefined;
 /** The elements, defined once. */
 const defineElements = (): Promise<void> => (defined ??= import('@semanticatlas/pwo').then(({ define }) => define()));
@@ -115,10 +118,12 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       dialog.remove();
       resolve(pick);
     };
+    // EMBED-021: the local graph drawn by PWO, following the links by meaning too.
+    let localByMeaning = false;
     const onOpen = (e: Event): void => {
       const d = (e as CustomEvent<{ id: string; ghost?: boolean; unresolved?: boolean }>).detail;
       const relations = dialog.querySelector<RelationsElement>('sa-relations');
-      if (d?.id && tab === 'relations' && relations?.focusNote === d.id && d.id === opts.current) {
+      if (d?.id && tab === 'relations' && relations && (relations.focusNote === d.id || localByMeaning) && d.id === opts.current) {
         const scope = panel.querySelector<HTMLInputElement>('.notes-graph-focus input[type=checkbox]');
         if (scope) { scope.checked = false; scope.dispatchEvent(new Event('change')); }
         relations.centerOn(d.id,{animate:false});
@@ -279,25 +284,68 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
         const group = a?.result.notes.get(n.id)?.cluster;
         return group === undefined ? n : { ...n, group };
       }), groups };
-      const appearance = linkDisplay(el, a, linkCount, atlas.key, opts.tags, opts.withFiles ? { change: () => { remember(); void relations(); } } : undefined);
+      const full = el.data;
+      // EMBED-021: the links by meaning, found from the folder's own index when the user asks for them.
+      let graph: NotesGraph = data;
+      let meaningRun = 0;
+      const findMeaning = async (): Promise<void> => {
+        const run = ++meaningRun;
+        const choice = meaningChoice(atlas.key);
+        if (!choice.shown || !atlas.meaningOn()) {
+          graph = data;
+          appearance.setMeaning([]);
+          if (atlas.meaningOn()) appearance.meaningStatus('');
+          return focus();
+        }
+        appearance.meaningStatus(t(atlas.indexReady ? 'folder.graphMeaningFinding' : 'folder.graphMeaningBuilding'));
+        const notes = data.nodes.filter((n) => !isFileNode(n)).map((n) => n.id);
+        const near = await atlas
+          .closest(notes, choice.count, (done, total) => run === meaningRun && appearance.meaningStatus(t('folder.graphMeaningProgress', { done, total })))
+          .catch(() => null);
+        if (run !== meaningRun || !el.isConnected) return;
+        graph = withMeaning(data, (id) => near?.get(id) ?? [], choice.count);
+        appearance.meaningStatus(near ? '' : t('folder.graphMeaningNoIndex'));
+        appearance.setMeaning((graph.meaning ?? []).map(([x, y]) => [data.nodes[x]!.id, data.nodes[y]!.id] as const));
+        focus();
+      };
+      const appearance = linkDisplay(el, a, linkCount, atlas.key, opts.tags, opts.withFiles ? { change: () => { remember(); void relations(); } } : undefined, { available: atlas.meaningOn(), change: () => void findMeaning() });
       const saved = states.get('relationsrelations');
+      const kept = locals.get(atlas);
       const anchor = saved?.focus && data.nodes.some(n => n.id === saved.focus) ? saved.focus : opts.current;
       const current = anchor && data.nodes.some(n => n.id === anchor) ? anchor : undefined;
       const around = h('input', { type: 'checkbox' });
       const depth = h('input', { type: 'number', min: '1', max: '9', value: '1', disabled: '', 'aria-label': t('folder.graphDepth') });
+      // The notes drawn by PWO for the local graph by meaning, or '' for every note.
+      let drawn = '';
       const focus = (): void => {
         depth.disabled = !around.checked;
-        el.focusNote = around.checked && current ? current : null;
-        el.depth = Math.max(1, Math.min(9, Number(depth.value) || 1));
+        const d = Math.max(1, Math.min(9, Number(depth.value) || 1));
+        const on = around.checked && current ? current : null;
+        locals.set(atlas, { focus: on, depth: d });
+        // EMBED-021: around a note, the links by meaning are followed too, so PWO picks the notes itself.
+        localByMeaning = !!on && !!graph.meaning?.length;
+        const shown = on && localByMeaning ? localNodes(graph, on, d) : undefined;
+        const key = shown ? [...shown].sort().join('\n') : '';
+        if (key !== drawn) {
+          drawn = key;
+          el.data = shown ? { ...full, nodes: full.nodes.filter((n) => shown.has(n.id)), edges: full.edges.filter((e) => shown.has(e.from) && (shown.has(e.to) || e.kind === 'unresolved')) } : full;
+          appearance.draw();
+        }
+        const centre = localByMeaning ? null : on;
+        if (el.focusNote !== centre) el.focusNote = centre;
+        if (el.depth !== d) el.depth = d;
       };
-      around.checked = !!saved?.focus && saved.focus === current;
-      depth.value = String(saved?.depth ?? 1);
+      around.checked = kept ? !!current && kept.focus === current : !!saved?.focus && saved.focus === current;
+      depth.value = String(kept?.depth ?? saved?.depth ?? 1);
       around.addEventListener('change', focus);
       depth.addEventListener('input', focus);
       panel.replaceChildren(...(current ? [h('p', { class: 'notes-graph-focus' }, h('label', {}, around, ` ${t('folder.graphAround', { name: noteName(current) })}`), ' ', h('label', {}, `${t('folder.graphDepth')} `, depth))] : []), appearance.element, el);
       appearance.draw();
       focus();
       restore(el);
+      // The state restored keeps the focus of the view; PWO's own local graph has none.
+      focus();
+      void findMeaning();
     }
 
     // ATLAS-005: the notes placed by meaning, coloured by group, each group named.

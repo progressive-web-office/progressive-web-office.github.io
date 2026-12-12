@@ -1,7 +1,7 @@
 import { categoricalColours, colourOf, numericColours, sizes, type RelationsElement } from '@semanticatlas/core';
 import { h } from '../../app/dom';
 import { t } from '../../i18n';
-import { isFileNode } from '../graph';
+import { isFileNode, meaningCount } from '../graph';
 import type { FolderAnalysis } from './service';
 
 const storageKey = (key: string): string => 'pwo.atlas.links.' + key;
@@ -18,10 +18,23 @@ export function filesShown(key: string): boolean {
   }
 }
 
+/** EMBED-021: whether the notes are linked by meaning in the graph of this folder (off by default), and to how many notes each (1 to 10, 3 by default). */
+export function meaningChoice(key: string): { shown: boolean; count: number } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(key)) ?? '{}');
+    return { shown: saved?.meaning === true, count: meaningCount(saved?.meaningCount) };
+  } catch {
+    return { shown: false, count: meaningCount(undefined) };
+  }
+}
+
 /**
  * Change visual encodings and edge overlays without restarting the force
  * layout. EMBED-019: with `files`, a choice shows the inserted files too
  * (`change` draws the graph again); they are drawn in a colour of their own.
+ * EMBED-021: with `meaning`, a choice links the notes to the notes closest to
+ * them in meaning, `available` only while the meaning of the notes is on;
+ * `change` finds them again, then `setMeaning` gives the pairs to draw.
  */
 export function linkDisplay(
   el: RelationsElement,
@@ -29,7 +42,8 @@ export function linkDisplay(
   degree: (id: string) => number,
   key: string,
   tags?: (id: string) => readonly string[],
-  files?: { change(shown: boolean): void }
+  files?: { change(shown: boolean): void },
+  meaning?: { available: boolean; change(): void }
 ) {
   const values = ['group', 'folder', 'tag', 'links'] as const;
   const colour = h(
@@ -47,6 +61,13 @@ export function linkDisplay(
   const suggested = h('input', { type: 'checkbox', disabled: !a?.result.suggestions.items.length });
   const showFiles = h('input', { type: 'checkbox' });
   showFiles.checked = filesShown(key);
+  // EMBED-021: kept while the meaning of the notes is off, shown off and disabled then.
+  const savedMeaning = meaningChoice(key);
+  const showMeaning = h('input', { type: 'checkbox', disabled: !meaning?.available });
+  showMeaning.checked = !!meaning?.available && savedMeaning.shown;
+  const meaningNotes = h('input', { type: 'number', min: '1', max: '10', step: '1', value: String(savedMeaning.count), 'aria-label': t('folder.graphMeaningCount') });
+  const meaningStatus = h('span', { class: 'hint atlas-meaning-status', 'aria-live': 'polite' }, meaning && !meaning.available ? t('folder.graphMeaningOff') : '');
+  let meaningPairs: readonly (readonly [string, string])[] = [];
   const legend = h('ul', { class: 'atlas-space-legend', 'aria-label': t('atlas.legend') });
   // EMBED-019: the files keep their own colour; the choices colour the notes.
   const all = el.data.nodes;
@@ -113,10 +134,13 @@ export function linkDisplay(
             label: `${(by === 'group' ? names.get(e.label) : undefined) ?? e.label} (${e.count})`,
           }));
     if (fileCount) entries.push({ colour: FILE_COLOUR, label: `${t('folder.graphFiles')} (${fileCount})` });
+    const byMeaning = showMeaning.checked && meaningPairs.length;
     legend.replaceChildren(
       ...entries.map((e) =>
         h('li', {}, h('span', { class: 'atlas-swatch', style: `background-color:${e.colour}` }), ' ', e.label)
-      )
+      ),
+      // EMBED-021: a dashed line, as the links by meaning are drawn.
+      ...(byMeaning ? [h('li', {}, h('span', { class: 'atlas-swatch atlas-swatch-meaning' }), ' ', `${t('folder.graphMeaning')} (${meaningPairs.length})`)] : [])
     );
     const overlays: NonNullable<typeof el.data.overlays> = [];
     if (a && semantic.checked) {
@@ -136,23 +160,52 @@ export function linkDisplay(
     }
     if (a && suggested.checked)
       for (const edge of a.result.suggestions.items) overlays.push({ from: edge.a, to: edge.b, kind: 'suggested' });
+    // EMBED-021: undirected and dashed, apart from the written links; they do not move the notes.
+    if (byMeaning) for (const [from, to] of meaningPairs) overlays.push({ from, to, kind: 'semantic' });
     el.setOverlays(overlays);
   }
-  for (const control of [colour, size, semantic, suggested, showFiles])
+  const meaningControls = (): void => {
+    meaningNotes.disabled = !showMeaning.checked;
+  };
+  meaningControls();
+  for (const control of [colour, size, semantic, suggested, showFiles, showMeaning, meaningNotes])
     control.onchange = () => {
+      if (control === meaningNotes) meaningNotes.value = String(meaningCount(meaningNotes.value));
       try {
         localStorage.setItem(
           storage,
-          JSON.stringify({ colour: colour.value, size: size.value, semantic: semantic.checked, suggested: suggested.checked, files: showFiles.checked })
+          JSON.stringify({
+            colour: colour.value,
+            size: size.value,
+            semantic: semantic.checked,
+            suggested: suggested.checked,
+            files: showFiles.checked,
+            meaning: showMeaning.disabled ? savedMeaning.shown : showMeaning.checked,
+            meaningCount: meaningCount(meaningNotes.value),
+          })
         );
       } catch {
         /* optional */
       }
       if (control === showFiles) files?.change(showFiles.checked);
-      else draw();
+      else if (control === showMeaning || control === meaningNotes) {
+        meaningControls();
+        if (!showMeaning.checked) meaningPairs = [];
+        draw();
+        meaning?.change();
+      } else draw();
     };
   return {
     draw,
+    /** EMBED-021: the pairs of notes linked by meaning, drawn while the choice is on. */
+    setMeaning(pairs: readonly (readonly [string, string])[]) {
+      meaningPairs = pairs;
+      draw();
+    },
+    /** EMBED-021: what the links by meaning are waiting for, or why there are none. */
+    meaningStatus(text: string) {
+      meaningStatus.textContent = text;
+    },
     element: h(
       'div',
       {},
@@ -163,7 +216,20 @@ export function linkDisplay(
         h('label', {}, t('atlas.sizeBy'), ' ', size),
         h('label', {}, semantic, ' ', t('atlas.semanticEdges')),
         h('label', {}, suggested, ' ', t('atlas.edge.suggested')),
-        ...(files ? [h('label', { title: t('folder.graphFilesTitle') }, showFiles, ' ', t('folder.graphFiles'))] : [])
+        ...(files ? [h('label', { title: t('folder.graphFilesTitle') }, showFiles, ' ', t('folder.graphFiles'))] : []),
+        ...(meaning
+          ? [
+              h(
+                'span',
+                { class: 'atlas-meaning-links' },
+                h('label', { title: t(meaning.available ? 'folder.graphMeaningTitle' : 'folder.graphMeaningOff') }, showMeaning, ' ', t('folder.graphMeaning')),
+                ' ',
+                meaningNotes,
+                ' ',
+                meaningStatus
+              ),
+            ]
+          : [])
       ),
       legend
     ),
