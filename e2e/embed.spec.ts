@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /** The policy of the Ardoisix desktop window: no inline script, no eval, no network but its own. */
 const HOST_CSP =
@@ -50,9 +50,8 @@ test('the manifest names files the build serves (EMBED-002)', async ({ request }
   }
 });
 
-test('a host application opens its SVG files in the drawing editor and gets the SVG back (EMBED-022)', async ({ page }) => {
-  const problems: string[] = [];
-  page.on('pageerror', (e) => problems.push(String(e)));
+/** A host page under a strict policy that imports embed.js, with the drawing editor opened on a text and its result. */
+async function drawHost(page: Page): Promise<{ open(svg: string | null, options: object): Promise<void>; result(): Promise<string> }> {
   await page.route('**/draw-host.html', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -87,6 +86,13 @@ test('a host application opens its SVG files in the drawing editor and gets the 
     await expect(page.locator('body')).toHaveAttribute('data-result', /./);
     return (await page.locator('body').getAttribute('data-result'))!;
   };
+  return { open, result };
+}
+
+test('a host application opens its SVG files in the drawing editor and gets the SVG back (EMBED-022)', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(String(e)));
+  const { open, result } = await drawHost(page);
 
   // A new drawing, at once with the freehand tool, on the whole window.
   await open(null, { tool: 'free', full: true, title: 'Sketch' });
@@ -191,5 +197,50 @@ test('a host application opens its SVG files in the drawing editor and gets the 
   await expect(again.locator('.draw-objects button', { hasText: 'Rectangle' })).toHaveCount(1);
   await again.getByRole('button', { name: 'Done' }).click();
   expect(await format(await result())).toBe('svg');
+  expect(problems).toEqual([]);
+});
+
+test('a host application shows a sketch of a note as a picture, and keeps its ink compact (EMBED-024)', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(String(e)));
+  const { open, result } = await drawHost(page);
+  const pictureOf = (text: string): Promise<string | null> => page.evaluate((s) => (window as unknown as { pwo: { drawingSvg(s: string): Promise<string | null> } }).pwo.drawingSvg(s), text);
+  const ink = '<ink xmlns="http://www.w3.org/2003/InkML"><traceFormat><channel name="X"/><channel name="Y"/><channel name="F"/></traceFormat><trace>20 20 0.3,60 40 0.9,100 20 0.5</trace></ink>';
+  // The picture, without the editor, shown by the host as an image from a Blob URL.
+  const picture = (await pictureOf(ink))!;
+  expect(picture).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  expect(picture).toContain('stroke="none"');
+  expect(picture).not.toContain('<metadata');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const size = await page.evaluate(async (svg) => {
+    const img = Object.assign(document.createElement('img'), { alt: 'Sketch', src: URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) });
+    document.getElementById('out')!.append(img);
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }, picture);
+  expect(size[0]).toBeGreaterThan(0);
+  expect(await pictureOf('not a picture')).toBeNull();
+
+  // An empty sketch, drawn with the pen, given back as compact ink.
+  await open('<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free', ink: 'compact' });
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await expect(dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => {
+    const svg = document.querySelector('svg.draw-stage')!;
+    const r = svg.getBoundingClientRect();
+    const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent =>
+      new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, tiltX: 10, tiltY: -5, ...init });
+    svg.dispatchEvent(at(40, 40, 0.2, 'pointerdown', { button: 0, buttons: 1 }));
+    for (const [x, y, p] of [[60, 70, 0.4], [80, 40, 0.7], [100, 70, 1], [120, 40, 0.6]]) svg.dispatchEvent(at(x!, y!, p!, 'pointermove', { button: -1, buttons: 1 }));
+    svg.dispatchEvent(at(120, 40, 0, 'pointerup', { button: 0, buttons: 0 }));
+  });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const compact = await result();
+  expect(compact).toMatch(/^<ink xmlns="http:\/\/www.w3.org\/2003\/InkML">.*<\/ink>$/);
+  expect(compact).not.toMatch(/name="(T|OTx|OTy)"|\n/);
+  expect(compact).toMatch(/<trace[^>]*>\d+(\.\d)? \d+(\.\d)? 0\.2,/);
+  // Its picture, as the editor draws it.
+  expect(await pictureOf(compact)).toContain('stroke="none"');
   expect(problems).toEqual([]);
 });

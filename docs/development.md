@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.6.0",
+    "api": "1.7.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.6.0`. It follows
+The embedding API version is `1.7.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -206,8 +206,9 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `t` | A message of the interface in the language in use |
 | `CalendarView` | The calendar |
 | `CanvasView` | The canvas (JSON Canvas) |
-| `editDrawing` | `editDrawing(host, text, { tool, full, title })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0) |
+| `editDrawing` | `editDrawing(host, text, { tool, full, title, ink })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0). `ink: 'compact'` writes that InkML for a sketch kept in a note: the channels X, Y and F only, coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element without XML declaration nor whitespace; `ink: 'full'`, the default, keeps every channel the pen gave (since 1.7.0) |
 | `drawingFormat` | `drawingFormat(text)`: `'svg'` or `'inkml'` by the root element of the text (an `ink` element of the InkML namespace), `null` for anything else; at once, without a promise (since 1.5.0) |
+| `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `Plugin` | ProseMirror's, as the editor uses it |

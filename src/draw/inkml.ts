@@ -5,6 +5,10 @@
  * (the tilt of the pen, in degrees) when the pen gave them; a brush for the
  * colour, the width and the transparency of each stroke. An InkML file opens
  * as a drawing of freehand strokes.
+ *
+ * EMBED-024: a compact ink for a sketch kept in a note: X, Y and F only,
+ * coordinates rounded to 0.1 and pressure to 0.01, without declaration nor
+ * whitespace between the elements.
  */
 import { INKML_START } from '../core/format';
 import { emptyDrawing, newId, type Drawing, type FreeShape, type Pt } from './model';
@@ -16,11 +20,19 @@ type Channel = 'X' | 'Y' | 'F' | 'T' | 'OTx' | 'OTy';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v: number): string => String(Math.round(v * 100) / 100);
+const n1 = (v: number): string => String(Math.round(v * 10) / 10);
+
+/** How the ink is written: in full (all the channels, two decimals), or compact (EMBED-024). */
+export interface InkOptions {
+  compact?: boolean;
+}
 
 /** The channels a stroke has: its pressure, time and tilt only when there is one value for each point. */
-function channelsOf(s: FreeShape): Channel[] {
+function channelsOf(s: FreeShape, compact = false): Channel[] {
   const len = s.points.length;
-  return ['X', 'Y', ...(s.pressure?.length === len ? (['F'] as const) : []), ...(s.time?.length === len ? (['T'] as const) : []), ...(s.tilt?.length === len ? (['OTx', 'OTy'] as const) : [])];
+  const pressure = s.pressure?.length === len ? (['F'] as const) : [];
+  if (compact) return ['X', 'Y', ...pressure];
+  return ['X', 'Y', ...pressure, ...(s.time?.length === len ? (['T'] as const) : []), ...(s.tilt?.length === len ? (['OTx', 'OTy'] as const) : [])];
 }
 
 const CHANNEL_ATTRS: Record<Channel, string> = {
@@ -32,10 +44,15 @@ const CHANNEL_ATTRS: Record<Channel, string> = {
   OTy: 'type="decimal" units="deg"',
 };
 
-const traceFormat = (channels: Channel[], id?: string): string =>
-  `<traceFormat${id ? ` xml:id="${id}"` : ''}>${channels.map((c) => `<channel name="${c}" ${CHANNEL_ATTRS[c]}/>`).join('')}</traceFormat>`;
+/** The attributes of a channel; decimal is the type by default, left out of a compact ink. */
+const channelAttrs = (c: Channel, compact: boolean): string => (compact ? CHANNEL_ATTRS[c].replace(/^type="decimal" ?/, '') : CHANNEL_ATTRS[c]);
 
-function traceValues(s: FreeShape, channels: Channel[]): string {
+const traceFormat = (channels: Channel[], compact: boolean, id?: string): string =>
+  `<traceFormat${id ? ` xml:id="${id}"` : ''}>${channels.map((c) => `<channel name="${c}"${channelAttrs(c, compact) ? ` ${channelAttrs(c, compact)}` : ''}/>`).join('')}</traceFormat>`;
+
+function traceValues(s: FreeShape, channels: Channel[], compact: boolean): string {
+  if (compact)
+    return s.points.map(([x, y], i) => [n1(x), n1(y), ...(channels.includes('F') ? [n(s.pressure![i]!)] : [])].join(' ')).join(',');
   return s.points
     .map(([x, y], i) =>
       channels
@@ -55,7 +72,7 @@ function traceValues(s: FreeShape, channels: Channel[]): string {
 }
 
 /** The ink element of the freehand strokes of a drawing; empty when it has none. */
-export function inkElement(d: Drawing): string {
+export function inkElement(d: Drawing, { compact = false }: InkOptions = {}): string {
   const strokes = d.shapes.filter((s): s is FreeShape => s.kind === 'free' && s.points.length > 0);
   if (!strokes.length) return '';
   const brushes = new Map<string, string>();
@@ -67,25 +84,26 @@ export function inkElement(d: Drawing): string {
     return brushes.get(key)!;
   };
   const sets = new Map<string, Channel[]>();
-  for (const s of strokes) sets.set(channelsOf(s).join(' '), channelsOf(s));
+  for (const s of strokes) sets.set(channelsOf(s, compact).join(' '), channelsOf(s, compact));
   const single = sets.size === 1;
   const contextId = (channels: Channel[]): string => `pwo-${channels.join('')}`;
   const traces = strokes
     .map((s) => {
-      const channels = channelsOf(s);
+      const channels = channelsOf(s, compact);
       const brush = brushOf(s);
-      return `<trace${single ? '' : ` contextRef="#${contextId(channels)}-context"`} brushRef="#${brush}">${traceValues(s, channels)}</trace>`;
+      return `<trace${single ? '' : ` contextRef="#${contextId(channels)}-context"`} brushRef="#${brush}">${traceValues(s, channels, compact)}</trace>`;
     })
     .join('');
   const definitions =
     [...brushes].map(([props, id]) => `<brush xml:id="${id}">${props}</brush>`).join('') +
-    (single ? '' : [...sets.values()].map((c) => traceFormat(c, contextId(c)) + `<context xml:id="${contextId(c)}-context" traceFormatRef="#${contextId(c)}"/>`).join(''));
-  return `<ink xmlns="${INKML_NS}"><definitions>${definitions}</definitions>${single ? traceFormat([...sets.values()][0]!) : ''}${traces}</ink>`;
+    (single ? '' : [...sets.values()].map((c) => traceFormat(c, compact, contextId(c)) + `<context xml:id="${contextId(c)}-context" traceFormatRef="#${contextId(c)}"/>`).join(''));
+  return `<ink xmlns="${INKML_NS}"><definitions>${definitions}</definitions>${single ? traceFormat([...sets.values()][0]!, compact) : ''}${traces}</ink>`;
 }
 
-/** An InkML file of the freehand strokes of a drawing. */
-export function toInkml(d: Drawing): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${inkElement(d) || `<ink xmlns="${INKML_NS}"/>`}\n`;
+/** An InkML file of the freehand strokes of a drawing; compact, a single ink element without declaration nor whitespace. */
+export function toInkml(d: Drawing, options: InkOptions = {}): string {
+  const ink = inkElement(d, options) || `<ink xmlns="${INKML_NS}"/>`;
+  return options.compact ? ink : `<?xml version="1.0" encoding="UTF-8"?>\n${ink}\n`;
 }
 
 /** Whether a text is InkML. */
@@ -247,7 +265,8 @@ export function fromInkml(text: string): Drawing {
   const scale = extent > 4000 ? 2000 / extent : 1;
   const [dx, dy] = [x0 < 0 || scale !== 1 ? 20 - x0 * scale : 0, y0 < 0 || scale !== 1 ? 20 - y0 * scale : 0];
   if (scale !== 1 || dx || dy) for (const s of strokes) s.points = s.points.map(([x, y]) => [round(x * scale + dx, 100), round(y * scale + dy, 100)]);
-  const d = emptyDrawing(Math.max(50, Math.ceil(x1 * scale + dx + 20)), Math.max(50, Math.ceil(y1 * scale + dy + 20)));
+  // An empty ink: an empty sketch of the usual size, to draw on.
+  const d = strokes.length ? emptyDrawing(Math.max(50, Math.ceil(x1 * scale + dx + 20)), Math.max(50, Math.ceil(y1 * scale + dy + 20))) : emptyDrawing();
   d.showGrid = false;
   for (const s of strokes) d.shapes.push({ id: newId(d), ...s } as FreeShape);
   return d;

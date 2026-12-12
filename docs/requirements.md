@@ -1011,6 +1011,7 @@ files.
 | EMBED-021 | S | 0.2.0 | When the user asks for it (off by default), the graph of the notes shall also link each note to the notes closest to it in meaning (from 1 to 10, 3 by default), dashed and apart from the written links, and the local graph shall follow these links too; this shall require the meaning of the notes to be on. |
 | EMBED-022 | S | 0.2.0 | The system shall give the host application its drawing editor: it shall open an SVG (or none, for a new drawing), or an InkML file, given back as InkML while it holds only strokes, directly with the freehand tool on the whole window when asked, and give back the modified standalone SVG, or nothing if the user cancels; the host shall keep the reading and writing of the file. |
 | EMBED-023 | S | 0.2.0 | In a note of a folder or of a vault, the system shall save a new drawing or a new painting as a file next to the note and link it, instead of putting it in the note. |
+| EMBED-024 | S | 0.2.0 | The system shall give the host application the SVG picture of a drawing (SVG or InkML), drawn as in the drawing editor, without opening the editor; and, on request, the editor shall give back compact InkML ink (position and pressure only, rounded coordinates) for a sketch kept in a note. |
 
 ## 10. Out of scope (Won't, this time)
 

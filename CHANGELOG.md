@@ -10,6 +10,20 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **A drawing's picture for a host, and compact ink for sketches in notes**
+  (EMBED-024): `drawingSvg(text)` of embed.js gives the picture of a
+  drawing as a standalone SVG, for a host to show as an image without
+  opening the editor: an SVG drawing made here, drawn again from its
+  editable drawing, or InkML ink, drawn as the editor draws it, with its
+  pressure outlines and brushes; an SVG made elsewhere, or changed by
+  another program, as it shows. The picture leaves out the editable
+  drawing, scripts and event handlers; a text that is not a drawing gives
+  `null`. `editDrawing(host, text, { ink: 'compact' })` gives InkML back
+  compact for a sketch kept in a note: the channels X, Y and F only,
+  coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element
+  without declaration nor whitespace, about half the size of the full ink;
+  `ink: 'full'`, the default, is unchanged. An empty `<ink>` opens as an
+  empty sketch of the usual size. The embedding API is now 1.7.0.
 - **Drawings and paintings of a note kept as files next to it** (EMBED-023,
   EMBED-018): in a note of a folder or of a host's vault, a new drawing
   (*Drawing or schematic…*) or painting (*Painting (new picture)…*) is

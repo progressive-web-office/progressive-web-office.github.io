@@ -14,7 +14,7 @@ vi.mock('../src/draw/editor', () => ({
   },
 }));
 
-const { drawingFormat, drawingStatus, editDrawing, isDrawing } = await import('../src/draw/embed-api');
+const { drawingFormat, drawingStatus, drawingSvg, editDrawing, isDrawing } = await import('../src/draw/embed-api');
 
 beforeEach(() => {
   opened.length = 0;
@@ -161,5 +161,102 @@ describe('EMBED-022 the drawing editor for a host application', () => {
   it('gives nothing back when the user cancels the ink', async () => {
     answer = () => null;
     expect(await editDrawing(document.body, ink)).toBeNull();
+  });
+
+  it('opens an empty ink as an empty sketch, and gives ink back while it holds only strokes (EMBED-024)', async () => {
+    answer = (initial) => {
+      initial!.shapes.push({ id: 's', kind: 'free', points: [[10, 10], [30.04, 20.06]], pressure: [0.333, 0.777], time: [0, 20], tilt: [[5, 5], [6, 6]], width: 2.5 });
+      return initial!;
+    };
+    const out = await editDrawing(document.body, '<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free' });
+    expect(opened[0]!.initial!.shapes).toEqual([]);
+    expect(opened[0]!.options).toEqual({ tool: 'free' });
+    expect(drawingFormat(out!)).toBe('inkml');
+    // In full by default: time and tilt kept.
+    expect(out).toContain('name="T"');
+    // Compact on request: X, Y and F, rounded, nothing else.
+    const compact = await editDrawing(document.body, '<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free', ink: 'compact' });
+    expect(opened[1]!.options).toEqual({ tool: 'free' });
+    expect(compact).toMatch(/^<ink xmlns="http:\/\/www.w3.org\/2003\/InkML">/);
+    expect(compact).not.toContain('name="T"');
+    expect(compact).toContain('>10 10 0.33,30 20.1 0.78</trace>');
+    expect(await editDrawing(document.body, '<ink xmlns="http://www.w3.org/2003/InkML"/>', { ink: 'full' })).toBe(out);
+  });
+
+  it('gives the standalone SVG, not ink, once a compact sketch holds a shape', async () => {
+    answer = (initial) => {
+      initial!.shapes.push({ id: 'r', kind: 'rect', x: 5, y: 5, w: 20, h: 10 });
+      return initial!;
+    };
+    expect(drawingFormat((await editDrawing(document.body, ink, { ink: 'compact' }))!)).toBe('svg');
+  });
+});
+
+describe('EMBED-024 the picture of a drawing, without the editor', () => {
+  const picture = (svg: string): Document => {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect(doc.documentElement.namespaceURI).toBe('http://www.w3.org/2000/svg');
+    return doc;
+  };
+
+  it('draws a drawing made here as the editor does, without its metadata', async () => {
+    const d = emptyDrawing(300, 200);
+    d.alt = 'A sketch';
+    d.shapes.push({ id: 'p', kind: 'free', points: [[10, 10], [40, 20], [70, 10]], pressure: [0.2, 0.9, 0.5], width: 3 }, { id: 'r', kind: 'rect', x: 100, y: 50, w: 40, h: 30, fill: '#ffff00' });
+    const svg = (await drawingSvg(toSvg(d)))!;
+    const doc = picture(svg);
+    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 300 200');
+    expect(doc.querySelector('title')?.textContent).toBe('A sketch');
+    expect(doc.querySelector('path[data-id="p"][stroke="none"]')).not.toBeNull();
+    expect(doc.querySelector('rect[data-id="r"][fill="#ffff00"]')).not.toBeNull();
+    expect(svg).not.toContain('<metadata');
+    expect(svg.length).toBeLessThan(toSvg(d).length);
+    expect(opened).toHaveLength(0);
+  });
+
+  it('draws ink with its pressure and brushes', async () => {
+    const svg = (await drawingSvg('<ink xmlns="http://www.w3.org/2003/InkML"><definitions><brush xml:id="b"><brushProperty name="color" value="#cc0000"/><brushProperty name="width" value="4"/></brush></definitions><traceFormat><channel name="X"/><channel name="Y"/><channel name="F"/></traceFormat><trace brushRef="#b">10 10 0.2,40 30 0.9,70 10 0.5</trace></ink>'))!;
+    const doc = picture(svg);
+    const path = doc.querySelector('path[stroke="none"]')!;
+    expect(path.getAttribute('fill')).toBe('#cc0000');
+    expect(path.getAttribute('d')).toMatch(/Z$/);
+    expect(svg).not.toContain('<metadata');
+    // An empty ink: an empty picture.
+    expect(picture((await drawingSvg('<ink xmlns="http://www.w3.org/2003/InkML"/>'))!).documentElement.localName).toBe('svg');
+  });
+
+  it('gives an SVG made elsewhere as it is, without scripts', async () => {
+    const foreign = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><script>alert(1)</script><rect width="100" height="50" fill="url(#g)" onclick="alert(2)"/></svg>';
+    const svg = (await drawingSvg(foreign))!;
+    const doc = picture(svg);
+    expect(doc.querySelector('linearGradient')).not.toBeNull();
+    expect(doc.querySelector('rect')!.getAttribute('fill')).toBe('url(#g)');
+    expect(doc.querySelector('script')).toBeNull();
+    expect(svg).not.toContain('onclick');
+  });
+
+  it('leaves out a script kept in a part of a drawing made here', async () => {
+    const d = emptyDrawing(100, 100);
+    d.shapes.push({ id: 'g', kind: 'raw', markup: '<script>alert(1)</script><circle cx="5" cy="5" r="4" onload="alert(2)"/>' });
+    const svg = (await drawingSvg(toSvg(d)))!;
+    const doc = picture(svg);
+    expect(doc.querySelector('circle')).not.toBeNull();
+    expect(doc.querySelector('script')).toBeNull();
+    expect(svg).not.toContain('onload');
+  });
+
+  it('shows a drawing changed elsewhere as its SVG shows it now', async () => {
+    const d = emptyDrawing(200, 100);
+    d.shapes.push({ id: 'r', kind: 'rect', x: 10, y: 10, w: 20, h: 20 });
+    const changed = toSvg(d).replace('</svg>', '<circle cx="150" cy="50" r="10"/></svg>');
+    const doc = picture((await drawingSvg(changed))!);
+    expect(doc.querySelector('circle')).not.toBeNull();
+    expect(doc.querySelector('metadata')).toBeNull();
+    expect(document.querySelector('dialog')).toBeNull();
+  });
+
+  it('gives nothing for what is not a drawing', async () => {
+    for (const text of ['', 'not a picture', '<html/>', '<ink xmlns="urn:other"/>', '<svg']) expect(await drawingSvg(text)).toBeNull();
   });
 });
