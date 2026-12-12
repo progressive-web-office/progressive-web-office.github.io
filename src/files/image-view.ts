@@ -122,7 +122,8 @@ export class ImageView implements EditorView {
       } catch {
         initial = undefined;
       }
-      const drawing = await editDrawing(this.element, initial, { tool: 'free' });
+      // EMBED-026: with the sketch bar (DRAW-027).
+      const drawing = await editDrawing(this.element, initial, { tool: 'free', sketch: true });
       if (!drawing) return false;
       if (drawing.shapes.every((s) => s.kind === 'free')) out = new TextEncoder().encode(toInkml(drawing));
       else {

@@ -21,7 +21,7 @@ export interface ImmersiveParts {
   scroller: HTMLElement;
 }
 
-export function immersive({ dialog, title, actions, rows, body, scroller }: ImmersiveParts): { setFolded(folded: boolean): void } {
+export function immersive({ dialog, title, actions, rows, body, scroller }: ImmersiveParts): { setFolded(folded: boolean): void; relayout(): void } {
   dialog.classList.add('draw-full');
   const chrome = h('div', { class: 'draw-chrome' });
   const fold = button(t('draw.hideTools'), () => setFolded(!chrome.classList.contains('folded')), { text: '▴', title: t('draw.hideTools'), className: 'draw-fold' });
@@ -67,5 +67,6 @@ export function immersive({ dialog, title, actions, rows, body, scroller }: Imme
   // The tools first, for the keyboard; they float over what is edited.
   dialog.append(chrome, body);
   queueMicrotask(room);
-  return { setFolded };
+  // DRAW-027: rows of tools shown or hidden on demand: the room above what is edited follows.
+  return { setFolded, relayout: room };
 }
