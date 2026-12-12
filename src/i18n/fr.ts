@@ -1349,6 +1349,7 @@ export const fr: Record<MessageKey, string> = {
   'folder.noRepositories': 'Ce compte n’a aucun dépôt.',
   'folder.denied': 'L’accès au dossier « {name} » n’a pas été accordé.',
   'folder.error': 'Le dossier n’a pas pu être ouvert : {message}',
+  'folder.changeFailed': 'Le dossier n’a pas pu être modifié : {message}',
   'folder.panel': 'Dossier',
   'folder.toggleTitle': 'Afficher ou masquer le dossier « {name} »',
   'folder.files': 'Documents du dossier',

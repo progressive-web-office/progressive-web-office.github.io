@@ -1349,6 +1349,7 @@ export const zh: Record<MessageKey, string> = {
   'folder.noRepositories': '此帐户没有仓库。',
   'folder.denied': '未获得文件夹“{name}”的访问权限。',
   'folder.error': '无法打开文件夹：{message}',
+  'folder.changeFailed': '无法修改文件夹：{message}',
   'folder.panel': '文件夹',
   'folder.toggleTitle': '显示或隐藏文件夹“{name}”',
   'folder.files': '文件夹中的文档',

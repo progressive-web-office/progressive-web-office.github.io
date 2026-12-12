@@ -145,6 +145,20 @@ test('renames the open note through the host: its tab follows (EMBED-006)', asyn
   await name.getByRole('button', { name: 'OK' }).click();
   await expect.poll(() => vault<string[]>(page, 'paths()')).toEqual(['Start.md']);
   await expect(page.locator('.doc-name')).toHaveText('Start.md');
+
+  // A new name typed without its extension keeps the note's.
+  await page.getByRole('complementary', { name: 'Folder' }).getByRole('button', { name: 'Start.md' }).press('F2');
+  await name.getByRole('textbox').fill('Rythme');
+  await name.getByRole('button', { name: 'OK' }).click();
+  await expect.poll(() => vault<string[]>(page, 'paths()')).toEqual(['Rythme.md']);
+  await expect(page.locator('.doc-name')).toHaveText('Rythme.md');
+
+  // A refused rename says so, as a change of the folder.
+  await page.getByRole('complementary', { name: 'Folder' }).getByRole('button', { name: 'Rythme.md' }).press('F2');
+  await name.getByRole('textbox').fill('Rythme.txt');
+  await name.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByRole('alert')).toContainText('The folder could not be changed: A note keeps its kind');
+  expect(await vault<string[]>(page, 'paths()')).toEqual(['Rythme.md']);
 });
 
 test('makes a folder and deletes a note through the host, asking in the page (EMBED-006)', async ({ page }) => {

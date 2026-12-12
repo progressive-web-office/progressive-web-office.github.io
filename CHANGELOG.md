@@ -375,6 +375,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Renaming a file to a name typed without its extension keeps the extension
+  it had: "Rythme" renames "Rhythm.md" to "Rythme.md". Before, a note in a
+  host application's vault was not renamed at all. A change the folder
+  refuses now says "The folder could not be changed", no longer "could not
+  be opened" (EMBED-006).
 - When the graph of the notes cannot be drawn (its engine refused, as by
   a host application's content security policy), it says so without
   pointing to a list below that the window does not show (ATLAS-002).

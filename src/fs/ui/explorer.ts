@@ -720,7 +720,10 @@ export class Explorer {
     const name = await this.prompt(this.strings.namePrompt, s.name, s.kind === 'file');
     if (!name || name === s.name) return;
     try {
-      const to = join(dirname(s.path), checkName(name));
+      // A file's new name typed without an extension keeps the one it had (its name is selected without it).
+      const typed = checkName(name);
+      const to = join(dirname(s.path), s.kind === 'file' && !extname(typed) && extname(s.name) ? typed + extname(s.name) : typed);
+      if (to === s.path) return;
       await this.provider.move(s.path, to);
       this.rebaseExpanded(s.path, to);
       this.select({ ...s, name: basename(to), path: to });
