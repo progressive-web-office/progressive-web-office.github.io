@@ -3,6 +3,8 @@
  * deleted through the storage that asks the user (a host application's
  * vault), or given the picture as edited: the file replaced, or a copy made
  * next to the note. EMBED-023: a new picture of a note, a file next to it.
+ * EMBED-025: the file renamed or moved by the storage, the links of the
+ * other notes following.
  */
 import { extensionForType, mediaTypeForName } from '../document/model';
 import { basename, dirname, extname, findPath, FsError, join, normalize, relative, sha256Hex, type StorageProvider } from '../fs';
@@ -119,6 +121,37 @@ export async function storeNewPicture(o: { provider: StorageProvider; note: stri
     return relative(o.note, target);
   }
   throw new Error(writeFailure('exists', name));
+}
+
+/** EMBED-025: a file renamed or moved from a picture of a note: where it was and is, its new link from the note, and the notes whose links followed or could not. */
+export interface RenamedLinkedFile {
+  from: string;
+  path: string;
+  link: string;
+  updated: string[];
+  failed: string[];
+}
+
+/**
+ * EMBED-025: the file a picture of the note links to (`src`, as written)
+ * renamed or moved by the storage to `to` (a link from the note, unencoded);
+ * the storage rewrites the links of the other notes, not those of the note,
+ * which the editor follows itself. Null when it is the same file. Rejects
+ * with a message to show.
+ */
+export async function renameLinkedFile(o: { provider: StorageProvider; files: readonly string[]; note: string; src: string; to: string }): Promise<RenamedLinkedFile | null> {
+  const from = findPath(o.src, o.note, o.files);
+  if (!from) throw new Error(t('folder.missing', { path: o.src }));
+  let target: string;
+  try {
+    target = normalize(join(dirname(o.note), o.to));
+  } catch {
+    throw new FsError('Invalid', o.to, t('host.renameInvalid', { name: o.to.split('/').pop() ?? o.to }));
+  }
+  if (!target || target === from) return null;
+  const moved = await o.provider.move(from, target, { skip: [o.note] });
+  const path = moved ? moved.path : target;
+  return { from, path, link: relative(o.note, path), updated: moved ? moved.updated.filter((n) => n !== o.note) : [], failed: moved ? moved.failed : [] };
 }
 
 /** The message for a file the vault did not write. */

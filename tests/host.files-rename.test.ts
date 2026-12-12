@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Explorer, FsError, listFiles, MemoryProvider, type ExplorerChange, type StorageFileRenamed, type StorageFiles } from '../src/fs';
 import { HostVaultProvider, type NotebookHost } from '../src/host/vault-provider';
+import { renameLinkedFile } from '../src/folder/linked-files';
 
 // EMBED-020: the inserted files of the host's vault renamed and moved by the host, the links of the notes following.
 
@@ -10,6 +11,8 @@ function fakeHost(notes: Record<string, string>, inserted: Record<string, number
   const byId = new Map(Object.entries(notes).map(([path, source]) => [`n${++seq}`, { path, source, revision: `r${seq}` }]));
   const files = new Map<string, Uint8Array>(Object.entries(inserted).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
   const calls: string[] = [];
+  /** EMBED-025: the notes the host was told not to rewrite, at each rename. */
+  const skips: (string[] | undefined)[] = [];
   const state: { answer?: Exclude<StorageFileRenamed['kind'], 'renamed'>; reject?: string; failed: string[] } = { failed: [] };
   const hostFiles: StorageFiles = {
     list: async () => [...files.keys()],
@@ -20,8 +23,9 @@ function fakeHost(notes: Record<string, string>, inserted: Record<string, number
     ...(opts.rename === false
       ? {}
       : {
-          rename: async (from: string, to: string): Promise<StorageFileRenamed> => {
+          rename: async (from: string, to: string, opts?: { skip?: string[] }): Promise<StorageFileRenamed> => {
             calls.push(`rename ${from} ${to}`);
+            skips.push(opts?.skip);
             if (state.reject) throw new Error(state.reject);
             if (state.answer) return { kind: state.answer };
             const bytes = files.get(from);
@@ -30,7 +34,7 @@ function fakeHost(notes: Record<string, string>, inserted: Record<string, number
             files.set(to, bytes);
             const updated: string[] = [];
             for (const n of byId.values())
-              if (n.source.includes(from)) {
+              if (n.source.includes(from) && !opts?.skip?.includes(n.path)) {
                 n.source = n.source.split(from).join(to);
                 n.revision = `r${++seq}`;
                 updated.push(`./${n.path}`);
@@ -56,7 +60,7 @@ function fakeHost(notes: Record<string, string>, inserted: Record<string, number
     deleteNote: async () => ({ kind: 'refused' }),
     files: hostFiles,
   } as unknown as NotebookHost;
-  return { host, files, calls, state, source: (path: string) => [...byId.values()].find((n) => n.path === path)?.source };
+  return { host, files, calls, skips, state, source: (path: string) => [...byId.values()].find((n) => n.path === path)?.source };
 }
 
 describe('EMBED-020 an inserted file renamed and moved through the host', () => {
@@ -173,5 +177,50 @@ describe('EMBED-020 the explorer, with a storage that rewrites the links of a mo
     row('Home.md').click();
     await x.moveSelectionInto('pics');
     expect(changes[1]).toEqual({ type: 'move', path: 'Home.md', to: 'pics/Home.md', kind: 'file' });
+  });
+});
+
+describe('EMBED-025 the file of a picture of the open note renamed or moved through the host', () => {
+  it('passes the open note as one not to rewrite, and the open note alone is left to the editor', async () => {
+    const f = fakeHost({ 'notes/Home.md': '![](../img/my photo.png)', 'Other.md': '![](img/my photo.png)' }, { 'img/my photo.png': [1] });
+    const p = new HostVaultProvider(f.host, 'V');
+    expect(await p.move('img/my photo.png', 'img/holiday.png', { skip: ['notes/Home.md'] })).toEqual({ path: 'img/holiday.png', updated: ['Other.md'], failed: [] });
+    expect(f.skips).toEqual([['notes/Home.md']]);
+    expect(f.source('notes/Home.md')).toBe('![](../img/my photo.png)');
+    expect(f.source('Other.md')).toBe('![](img/holiday.png)');
+    // Without the option, as before: no third argument.
+    await p.move('img/holiday.png', 'img/again.png');
+    expect(f.skips).toEqual([['notes/Home.md'], undefined]);
+  });
+
+  it('resolves the link as written from the note, and answers the new link from the note', async () => {
+    const f = fakeHost({ 'notes/Home.md': '![](../img/my%20photo.png)', 'Other.md': '![](img/my photo.png)' }, { 'img/my photo.png': [1], 'img/keep.png': [2] });
+    const p = new HostVaultProvider(f.host, 'V');
+    const files = await listFiles(p);
+    // An encoded link, renamed and moved; the new link unencoded, relative to the note.
+    expect(await renameLinkedFile({ provider: p, files, note: 'notes/Home.md', src: '../img/my%20photo.png', to: '../pics/holiday.png' })).toEqual({
+      from: 'img/my photo.png',
+      path: 'pics/holiday.png',
+      link: '../pics/holiday.png',
+      updated: ['Other.md'],
+      failed: [],
+    });
+    expect(f.calls).toEqual(['rename img/my photo.png pics/holiday.png']);
+    expect(f.skips).toEqual([['notes/Home.md']]);
+    // An embed by name: found where it is; the new link is typed from the note.
+    expect(await renameLinkedFile({ provider: p, files: await listFiles(p), note: 'notes/Home.md', src: 'keep.png', to: 'kept.png' })).toMatchObject({ from: 'img/keep.png', path: 'notes/kept.png', link: 'kept.png' });
+  });
+
+  it('answers null for the same file, and says why it cannot rename', async () => {
+    const f = fakeHost({ 'Home.md': '' }, { 'photo.png': [1], 'taken.png': [2] });
+    const p = new HostVaultProvider(f.host, 'V');
+    const files = await listFiles(p);
+    expect(await renameLinkedFile({ provider: p, files, note: 'Home.md', src: 'photo.png', to: './photo.png' })).toBeNull();
+    await expect(renameLinkedFile({ provider: p, files, note: 'Home.md', src: 'gone.png', to: 'x.png' })).rejects.toThrow('gone.png');
+    await expect(renameLinkedFile({ provider: p, files, note: 'Home.md', src: 'photo.png', to: 'taken.png' })).rejects.toThrow('“taken.png” already exists in the vault.');
+    await expect(renameLinkedFile({ provider: p, files, note: 'Home.md', src: 'photo.png', to: '../out.png' })).rejects.toThrow('“out.png” is not a valid name or place for this file in the vault.');
+    f.state.answer = 'refused';
+    await expect(renameLinkedFile({ provider: p, files, note: 'Home.md', src: 'photo.png', to: 'new.png' })).rejects.toThrow(/refused to rename or move “photo\.png”/);
+    expect(f.calls).toEqual(['rename photo.png new.png']);
   });
 });

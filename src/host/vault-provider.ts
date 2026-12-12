@@ -307,13 +307,13 @@ export class HostVaultProvider implements StorageProvider {
     if (outcome.kind !== 'created' && outcome.kind !== 'exists') throw this.failure(outcome, p);
   }
 
-  async move(from: string, to: string): Promise<void | StorageMoved> {
+  async move(from: string, to: string, opts?: { skip?: string[] }): Promise<void | StorageMoved> {
     const a = normalize(from);
     const b = normalize(to);
     // EMBED-020: an inserted file, renamed or moved by the host when it can.
     if (this.insertedFiles?.rename) {
       await this.index();
-      if (this.isInserted(a)) return this.renameFile(a, b);
+      if (this.isInserted(a)) return this.renameFile(a, b, opts);
     }
     // The host renames in place: a note or folder keeps its folder.
     if (dirname(a) !== dirname(b)) throw new FsError('Invalid', b, `The vault renames in place only: ${a} → ${b}`);
@@ -358,10 +358,11 @@ export class HostVaultProvider implements StorageProvider {
    * next write is based on the host's, while a draft keeps the revision it
    * came from (its save is then a conflict, never an overwrite).
    */
-  private async renameFile(from: string, to: string): Promise<StorageMoved> {
+  private async renameFile(from: string, to: string, opts?: { skip?: string[] }): Promise<StorageMoved> {
     if (this.listed.has(to) || this.folders.has(to) || this.inserted.has(to)) throw new FsError('Exists', to, t('host.renameExists', { name: basename(to) }));
     // A rejection of the host carries its message for the user.
-    const outcome = await this.insertedFiles!.rename!(from, to);
+    // EMBED-025: the notes the host leaves as they are, when told.
+    const outcome = await (opts?.skip ? this.insertedFiles!.rename!(from, to, { skip: opts.skip }) : this.insertedFiles!.rename!(from, to));
     if (outcome.kind !== 'renamed') throw renameFailure(outcome.kind, from, to);
     const base = this.fileBases.get(from);
     this.fileBases.delete(from);
@@ -474,8 +475,8 @@ function hostFiles(files: StorageFiles | undefined, changed: () => void): Storag
     // EMBED-020: optional; older hosts do not rename their files.
     ...(typeof files.rename === 'function'
       ? {
-          rename: async (from: string, to: string): Promise<StorageFileRenamed> => {
-            const outcome = await files.rename!(from, to);
+          rename: async (from: string, to: string, opts?: { skip?: string[] }): Promise<StorageFileRenamed> => {
+            const outcome = await (opts ? files.rename!(from, to, opts) : files.rename!(from, to));
             if (outcome.kind !== 'renamed') return outcome;
             changed();
             return { kind: 'renamed', path: cleanPath(outcome.path ?? '')[0] ?? normalize(to), updated: cleanPaths(outcome.updated), failed: cleanPaths(outcome.failed) };

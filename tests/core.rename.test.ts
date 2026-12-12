@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renamedKeepingExtension, splitExtension } from '../src/core/filename';
+import { linkKeepingExtension, renamedKeepingExtension, splitExtension } from '../src/core/filename';
 
 describe('FILE-026 renaming the open file keeps its extension', () => {
   it('splits a name into stem and extension', () => {
@@ -25,5 +25,24 @@ describe('FILE-026 renaming the open file keeps its extension', () => {
     expect(renamedKeepingExtension('report.docx', 'a/b')).toBeNull();
     expect(renamedKeepingExtension('report.docx', 'a:b?')).toBeNull();
     expect(renamedKeepingExtension('report.docx', '..')).toBeNull();
+  });
+});
+
+describe('EMBED-025 the new link of a file renamed or moved from a picture', () => {
+  it('keeps the old extension when none is typed, and the typed one otherwise', () => {
+    expect(linkKeepingExtension('photo.png', 'holiday')).toBe('holiday.png');
+    expect(linkKeepingExtension('img/photo.png', '../pics/holiday')).toBe('../pics/holiday.png');
+    expect(linkKeepingExtension('photo.png', '  pics/holiday.png  ')).toBe('pics/holiday.png');
+    expect(linkKeepingExtension('photo.png', 'holiday.jpg')).toBe('holiday.jpg');
+    // A dot in a folder or a number is not an extension.
+    expect(linkKeepingExtension('photo.png', 'v1.2')).toBe('v1.2.png');
+    expect(linkKeepingExtension('photo.png', 'trip.2024/day')).toBe('trip.2024/day.png');
+    expect(linkKeepingExtension('README', 'NOTES')).toBe('NOTES');
+  });
+
+  it('gives nothing for an empty name or a folder', () => {
+    expect(linkKeepingExtension('photo.png', '   ')).toBeNull();
+    expect(linkKeepingExtension('photo.png', 'pics/')).toBeNull();
+    expect(linkKeepingExtension('photo.png', '..')).toBeNull();
   });
 });

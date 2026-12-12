@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.7.0",
+    "api": "1.8.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.7.0`. It follows
+The embedding API version is `1.8.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -187,7 +187,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 |---|---|
 | `EMBED_API` | The version of this API |
 | `BUILD` | PWO's version, commit, build date and open-source components |
-| `DocumentEditor` | The text and Markdown editor; its `ViewContext` may give `linkedFiles` (since 1.3.0), whose `saveEdited` is also called for a drawing redrawn and whose `store` keeps a new drawing or painting as a file next to the note (since 1.6.0); see [Hooks for a host application](#hooks-for-a-host-application) |
+| `DocumentEditor` | The text and Markdown editor; its `ViewContext` may give `linkedFiles` (since 1.3.0), whose `saveEdited` is also called for a drawing redrawn and whose `store` keeps a new drawing or painting as a file next to the note (since 1.6.0) and whose `rename` renames or moves the file of a picture (since 1.8.0); see [Hooks for a host application](#hooks-for-a-host-application) |
 | `MemoryProvider` | A file system held in memory |
 | `allParagraphs` | Every paragraph of a document, tables and cells included |
 | `paragraphText` | The text of a paragraph |
@@ -398,7 +398,7 @@ of them may reject, and PWO shows the message in the page:
 | `uses(path)` | `[{ path, contexts }]`, the notes whose pictures, embeds or links resolve to the file, or `null` |
 | `delete(path)` | `{ kind: 'deleted', path }`, or `{ kind }` with `cancelled`, `missing`, `refused` or `failed` |
 | `write(path, bytes, baseSha256?)` | `{ kind: 'saved', path }`, or `{ kind }` with `conflict`, `exists`, `invalid`, `tooLarge`, `refused` or `failed` |
-| `rename(from, to)` (optional) | `{ kind: 'renamed', path, updated, failed }`, or `{ kind }` with `missing`, `exists`, `invalid`, `refused` or `failed` |
+| `rename(from, to, { skip }?)` (optional) | `{ kind: 'renamed', path, updated, failed }`, or `{ kind }` with `missing`, `exists`, `invalid`, `refused` or `failed` |
 
 - The explorer lists the files beside the notes, opens them like any
   picture or PDF of a folder, and the pictures of the notes are read through
@@ -439,6 +439,15 @@ of them may reject, and PWO shows the message in the page:
   and the types of notes (`.md`, `.base`, `.canvas`); notes keep
   `renameNote`. Without `rename`, renaming an inserted file is refused, as
   before.
+- `rename`'s third argument `{ skip }` (EMBED-025, since 1.8.0) lists the
+  notes whose links the host must leave as they are: PWO passes the open
+  note when "Rename or move the file…" is chosen in the menu of one of its
+  pictures, because the editor points that note's pictures to the new link
+  itself, keeping its unsaved changes. It is best effort: a host that
+  ignores it rewrites the open note too, and saving the note may then ask,
+  as for a note changed in the vault. The other notes of `updated` are read
+  again and those of `failed` named in the page, with the messages of
+  EMBED-020.
 
 ## Hooks for a host application
 
@@ -459,7 +468,7 @@ other files and what becomes of them:
   `embedFile` is given, unless this is `false`. It does not start while a
   mouse button is held, and after a key (other than a modifier) it is
   hidden and none starts until the pointer moves.
-- `linkedFiles()` (EMBED-016, EMBED-018, EMBED-023, since 1.3.0) gives the
+- `linkedFiles()` (EMBED-016, EMBED-018, EMBED-023, EMBED-025, since 1.3.0) gives the
   files the pictures of the note link to (`![](photo.png)`, `![[photo.png]]`),
   or `undefined` when the document is not a note of a folder. A host that
   embeds the editor implements this `LinkedFiles` (`src/app/views.ts`)
@@ -489,6 +498,21 @@ other files and what becomes of them:
     user and keeps the picture inside the note too. PWO's application
     writes through `files.write` without a base in a host's vault, and
     through the folder's storage otherwise.
+  - `rename(src, to)` (optional, since 1.8.0) adds "Rename or move the
+    file…" to the menu of such a picture. The new link is asked in the page,
+    the current one given, the name selected without its extension; a name
+    typed without an extension keeps the file's. `to` is that link, relative
+    to the note and unencoded. Rename or move the file, make the links of
+    every other note follow, but do not rewrite the note being edited: the
+    editor points every picture of it with the same `src` to the link you
+    answer (relative to the note, unencoded), as a change of the note that
+    can be undone and is saved with it. Answer `null` when cancelled, or
+    failed and the user was told; a rejection's message is shown in the
+    page. Cancelling the question, or typing the same name, calls nothing.
+    PWO's application gives it in a host's vault whose `files` has `rename`
+    (through `files.rename(from, to, { skip: [note] })`), not in a plain
+    folder, where the links to a file (embeds by name among them) would not
+    all follow.
 - A host that reads notes itself with `readMarkdown(text, { resolveImage })`
   must also pass `keepImageLinks: true`, so that each resolved picture keeps
   the link it was written with. Without it, the pictures are read as data

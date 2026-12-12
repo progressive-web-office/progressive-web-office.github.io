@@ -3817,6 +3817,8 @@ export const fr: Record<MessageKey, string> = {
   'host.retry': 'Réessayer',
   'picture.remove': 'Retirer de la note',
   'picture.deleteFile': 'Supprimer le fichier…',
+  'picture.renameFile': 'Renommer ou déplacer le fichier…',
+  'picture.renamePrompt': 'Nouveau nom du fichier, ou son chemin depuis la note :',
   'linked.question': '« {name} » est un fichier du dossier. Où mettre l’image modifiée ?',
   'linked.replace': 'Remplacer le fichier',
   'linked.replaceOne': 'Remplacer le fichier (utilisé par 1 note)',

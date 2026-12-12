@@ -20,3 +20,17 @@ export function renamedKeepingExtension(oldName: string, typed: string): string 
   if (!stem || FORBIDDEN.test(stem) || /^\.+$/.test(stem)) return null;
   return stem + ext;
 }
+
+/**
+ * EMBED-025: the new link of a file from what the user typed (a name or a
+ * path): the old extension added when none is typed (a dot followed by a
+ * number is not one); null for an empty name or a folder.
+ */
+export function linkKeepingExtension(oldLink: string, typed: string): string | null {
+  const link = typed.trim();
+  const name = link.split('/').pop() ?? '';
+  if (!name || /^\.+$/.test(name)) return null;
+  if (/^.+\.[a-z][a-z0-9]*$/i.test(name)) return link;
+  const { ext } = splitExtension(oldLink.split('/').pop() ?? '');
+  return link + ext;
+}

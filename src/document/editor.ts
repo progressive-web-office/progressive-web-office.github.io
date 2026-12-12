@@ -19,6 +19,7 @@ import type { PrintSettings } from '../print/settings';
 import { getLocale, t, type MessageKey } from '../i18n';
 import { button, h } from '../app/dom';
 import { askText, tell } from '../app/dialogs';
+import { linkKeepingExtension } from '../core/filename';
 import { onContextMenu, openContextMenu, tableSizePicker, type MenuAction, type MenuEntry } from '../app/context-menu';
 import { sizeInput, type SizeInput } from '../app/size-input';
 import type { EditorView, SaveVariant, SyncableDocument, ViewContext } from '../app/views';
@@ -1222,6 +1223,8 @@ export class DocumentEditor implements EditorView {
         // IMG-010: out of the note, its file left alone.
         { label: t('picture.remove'), icon: '✂', run: () => this.removePicture(imgPos, imgNode) },
         // EMBED-016: its file deleted, when the storage asks the user itself.
+        // EMBED-025: its file renamed or moved, when the storage makes the links of the notes follow.
+        ...(linkedSrc(imgNode) !== undefined && this.ctx.linkedFiles?.()?.rename ? [{ label: t('picture.renameFile'), icon: '✎', run: () => void this.renamePictureFile(imgNode) }] : []),
         ...(linkedSrc(imgNode) !== undefined && this.ctx.linkedFiles?.()?.delete ? [{ label: t('picture.deleteFile'), icon: '🗑', run: () => void this.deletePictureFile(imgPos, imgNode) }] : []),
         'separator',
       );
@@ -3220,6 +3223,42 @@ export class DocumentEditor implements EditorView {
       return;
     }
     if (answer === 'deleted') this.removePicture(pos, node);
+  }
+
+  /**
+   * EMBED-025: the file of a picture renamed or moved by the storage, which
+   * makes the links of the other notes follow; the new link asked in the page
+   * (the extension kept when omitted). The pictures of the note with the same
+   * link point to the new one: a change of the note, undone like any other,
+   * saved with it. Cancelled, or the same name: nothing changes.
+   */
+  private async renamePictureFile(node: PmNode): Promise<void> {
+    const src = linkedSrc(node);
+    const rename = this.ctx.linkedFiles?.()?.rename;
+    if (src === undefined || !rename) return;
+    let shown = src;
+    try {
+      shown = decodeURI(src);
+    } catch {
+      /* as written */
+    }
+    const typed = await askText(t('picture.renamePrompt'), shown, { fileName: true });
+    const to = typed === null ? null : linkKeepingExtension(shown, typed);
+    if (!to || to === shown) return this.refocus();
+    let link: string | null;
+    try {
+      link = await rename(src, to);
+    } catch (err) {
+      this.ctx.notify?.((err as Error).message);
+      return;
+    }
+    if (!link) return this.refocus();
+    const tr = this.view.state.tr;
+    this.view.state.doc.descendants((n, p) => {
+      if (n.type === schema.nodes.image && n.attrs.src === src) tr.setNodeMarkup(p, undefined, { ...n.attrs, src: link });
+    });
+    if (tr.docChanged) this.view.dispatch(tr);
+    this.refocus();
   }
 
   /** Where the picture `node` (found at `pos`) is now: there, else the first picture with its link and its bytes. */
