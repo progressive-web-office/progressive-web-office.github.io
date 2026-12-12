@@ -23,7 +23,8 @@ export type HostOutcome =
 /** The notebook contract of a host application (the Ardoisix host, `createTauriHost`). */
 export interface NotebookHost {
   /** The notes: Markdown, bases and canvases. */
-  list(): Promise<{ noteId: string; path: string }[]>;
+  /** EMBED-011: `stamp`, when given, changes whenever the note changes (compared for equality, within a session). */
+  list(): Promise<{ noteId: string; path: string; stamp?: string }[]>;
   listFolders(): Promise<string[]>;
   read(noteId: string): Promise<HostOutcome>;
   statNote(noteId: string): Promise<HostOutcome>;
@@ -77,6 +78,8 @@ export class HostVaultProvider implements StorageProvider {
 
   /** The notes as last listed, kept while they are listed again. */
   private listed = new Map<string, string>();
+  /** EMBED-011: the stamps of the notes, as last listed. */
+  private stamps = new Map<string, string>();
   /** Grows with every change: a listing begun before one is not kept. */
   private changes = 0;
 
@@ -87,6 +90,7 @@ export class HostVaultProvider implements StorageProvider {
       const [notes, folders] = await Promise.all([this.host.list(), this.host.listFolders()]);
       if (at !== this.changes) continue;
       this.notes = this.listed = new Map(notes.map((n) => [normalize(n.path), n.noteId]));
+      this.stamps = new Map(notes.flatMap((n) => (typeof n.stamp === 'string' ? [[normalize(n.path), n.stamp] as const] : [])));
       this.folders = new Set(folders.map(normalize).filter(Boolean));
       // The folders holding notes, even when the host does not list them.
       for (const path of this.notes.keys()) for (let d = dirname(path); d; d = dirname(d)) this.folders.add(d);
@@ -151,7 +155,7 @@ export class HostVaultProvider implements StorageProvider {
     if (dir && !this.folders.has(dir)) throw new FsError('NotFound', path);
     const dirs = [...this.folders].filter((d) => dirname(d) === dir).sort((a, b) => a.localeCompare(b));
     const files = [...notes.keys()].filter((p) => dirname(p) === dir).sort((a, b) => a.localeCompare(b));
-    return [...dirs.map((p): Entry => ({ name: basename(p), path: p, kind: 'directory' })), ...files.map((p): Entry => ({ name: basename(p), path: p, kind: 'file' }))];
+    return [...dirs.map((p): Entry => ({ name: basename(p), path: p, kind: 'directory' })), ...files.map((p): Entry => ({ name: basename(p), path: p, kind: 'file', ...(this.stamps.has(p) ? { stamp: this.stamps.get(p)! } : {}) }))];
   }
 
   async read(path: string): Promise<Blob> {

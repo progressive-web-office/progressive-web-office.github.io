@@ -233,7 +233,7 @@ on:
 
 | Call | Answers (`kind`) |
 |---|---|
-| `list()`, `listFolders()` | `[{ noteId, path }]`, `[path]` |
+| `list()`, `listFolders()` | `[{ noteId, path, stamp? }]`, `[path]` |
 | `read(noteId)` | `opened` (`path`, `source`, `revision`) |
 | `statNote(noteId)` | `stat` (`path`, `revision`) |
 | `write({ noteId, baseRevision, source })` | `saved` (`revision`) |
@@ -310,9 +310,11 @@ on; when `startPage` throws, PWO shows its own start screen.
 
 PWO does not see the changes the host makes to its vault by itself: call
 `sync()` after them. The open note is never reloaded: if it changed in the
-vault, its next save answers `conflict` and the user chooses. The contract
-gives no date or revision in `list()`, so PWO reads every note again to
-update the links.
+vault, its next save answers `conflict` and the user chooses.
+
+The index of the notes and the atlas read a note again only when its
+`stamp` changed (EMBED-011). The stamp is opaque and compared for equality
+only, within a session; a note without one is read again at each refresh.
 
 ## Hooks for a host application
 

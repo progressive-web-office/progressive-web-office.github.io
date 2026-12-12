@@ -19,6 +19,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   too when its host gives it no dialogs (`ok` and `cancel` labels in its
   strings, embedding API 1.2.0). A test fails on any use of the browser's
   dialogs.
+- A host application may give a `stamp` with each note it lists: the index of
+  the notes and the atlas then read again only the notes whose stamp changed,
+  instead of every note at each refresh (EMBED-011).
 - PWO's page works under the strict security policy of a host application's
   window, as a test checks (EMBED-008). Where that policy forbids running
   code, a code cell says so instead of waiting for ever; where it forbids

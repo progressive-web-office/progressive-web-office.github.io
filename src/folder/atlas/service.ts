@@ -67,7 +67,7 @@ const bytesOf = async (url: string): Promise<ArrayBuffer> => {
 
 export class FolderAtlas {
   private atlas: Promise<SemanticAtlas> | undefined;
-  private texts = new Map<string, { modified: number | undefined; note: AtlasNote }>();
+  private texts = new Map<string, { modified: number | undefined; stamp?: string | undefined; note: AtlasNote }>();
   /** The last analysis: groups and positions stay from one run to the next (ATLAS-005). */
   private last: FolderAnalysis | undefined;
   private indexed = false;
@@ -134,13 +134,15 @@ export class FolderAtlas {
     for (const e of entries) {
       seen.add(e.path);
       const kept = this.texts.get(e.path);
-      if (kept && e.modified !== undefined && kept.modified === e.modified && (e.size === undefined || kept.note.bytes === e.size)) {
+      // EMBED-011: a stamp says alone whether the note changed; else its date and size.
+      const same = e.stamp !== undefined ? kept?.stamp === e.stamp : e.modified !== undefined && kept?.modified === e.modified && (e.size === undefined || kept.note.bytes === e.size);
+      if (kept && same) {
         out.push(kept.note);
         continue;
       }
       const text = await this.source.text(e.path).catch(() => undefined);
       const note = atlasNote(e,text ?? '');
-      if (text !== undefined) this.texts.set(e.path, {modified:e.modified,note});
+      if (text !== undefined) this.texts.set(e.path, {modified:e.modified,stamp:e.stamp,note});
       out.push(note);
     }
     for (const k of [...this.texts.keys()]) if (!seen.has(k)) this.texts.delete(k);

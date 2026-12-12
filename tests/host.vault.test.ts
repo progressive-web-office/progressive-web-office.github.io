@@ -5,7 +5,7 @@ import { hostApplication } from '../src/host';
 import { HostVaultProvider, isNotebookHost, type NotebookHost, type HostOutcome } from '../src/host/vault-provider';
 
 /** A notebook host in memory, with the outcomes of the Ardoisix host contract. */
-function fakeHost(notes: Record<string, string>, folders: string[] = []) {
+function fakeHost(notes: Record<string, string>, folders: string[] = [], stamps = false) {
   let seq = 0;
   const byId = new Map<string, { path: string; source: string; revision: string }>();
   const dirs = new Set(folders);
@@ -17,7 +17,7 @@ function fakeHost(notes: Record<string, string>, folders: string[] = []) {
   const find = (id: string) => byId.get(id);
   const guard = (): HostOutcome | undefined => (refuse ? { kind: 'refused' } : fail ? { kind: 'failed' } : undefined);
   const host: NotebookHost = {
-    list: async () => [...byId].map(([noteId, n]) => ({ noteId, path: n.path })),
+    list: async () => [...byId].map(([noteId, n]) => ({ noteId, path: n.path, ...(stamps ? { stamp: n.revision } : {}) })),
     listFolders: async () => [...dirs],
     read: async (noteId) => {
       const n = find(noteId);
@@ -214,6 +214,15 @@ describe('EMBED-005 the note being edited keeps the revision it was opened with'
     await p.move('B/Start.md', 'B/End.md');
     await expect(p.saveEdited('B/End.md', new Blob(['mine 2']))).rejects.toMatchObject({ code: 'Conflict' });
     expect(f.source('B/End.md')).toBe('theirs');
+  });
+});
+
+describe('EMBED-011 the stamps of the notes', () => {
+  it('are given with the notes listed, when the host gives them', async () => {
+    const p = new HostVaultProvider(fakeHost({ 'A.md': 'a' }, [], true).host, 'V');
+    expect(await p.list('')).toEqual([{ name: 'A.md', path: 'A.md', kind: 'file', stamp: 'r2' }]);
+    const q = new HostVaultProvider(fakeHost({ 'A.md': 'a' }).host, 'V');
+    expect(await q.list('')).toEqual([{ name: 'A.md', path: 'A.md', kind: 'file' }]);
   });
 });
 
