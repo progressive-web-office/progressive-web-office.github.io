@@ -1,9 +1,9 @@
 import { appendPropertyLink, propertyLinkPath } from '@semanticatlas/web';
-import { readProperties } from '../../document/note-properties';
+import { isPropertyKey, readProperties } from '../../document/note-properties';
 
 /** Replace only the named YAML entry, preserving other fields, Markdown and line endings. */
 export function withSuggestedLink(text: string, key: string, target: string, sameTarget: (path: string) => boolean) {
-  if (!/^[A-Za-z_][\w -]{0,80}$/.test(key) || /[\[\]|#\n\r]/.test(target)) throw new Error('Unsupported key or path');
+  if (!isPropertyKey(key, { spaces: true }) || key.length > 81 || /[\[\]|#\n\r]/.test(target)) throw new Error('Unsupported key or path');
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const front = /^(---[ \t]*\r?\n)([\s\S]*?)(^(?:---|\.\.\.)[ \t]*(?:\r?\n|$))/m.exec(text);
   const hasFront = front?.index === 0;

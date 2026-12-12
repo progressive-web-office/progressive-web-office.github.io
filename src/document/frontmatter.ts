@@ -77,7 +77,7 @@ export function parseFrontMatter(text: string): FrontMatter {
   const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(src);
   // YAML starts with a key (or a comment); otherwise this is a Markdown rule.
   const firstLine = m?.[1]!.split(/\r?\n/).find((l) => l.trim()) ?? '';
-  if (!m || !/^([A-Za-z_][\w-]*:(\s|$)|#)/.test(firstLine)) return { meta: {}, extra: '', body: text };
+  if (!m || !/^([\p{L}_][\p{L}\p{M}\p{N}_-]*:(\s|$)|#)/u.test(firstLine)) return { meta: {}, extra: '', body: text };
   const lines = m[1]!.split(/\r?\n/);
   const meta: DocumentMeta = {};
   const extra: string[] = [];
@@ -86,7 +86,7 @@ export function parseFrontMatter(text: string): FrontMatter {
     // Group the key with its indented continuation lines.
     const group = [line];
     while (i + 1 < lines.length && /^(\s+|$)/.test(lines[i + 1]!) && lines[i + 1] !== '') group.push(lines[++i]!);
-    const kv = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/.exec(line);
+    const kv = /^([\p{L}_][\p{L}\p{M}\p{N}_-]*):(?:\s+(.*))?$/u.exec(line);
     const key = kv ? KEYS[kv[1]!.toLowerCase()] : undefined;
     let ok = false;
     if (kv && key) {
