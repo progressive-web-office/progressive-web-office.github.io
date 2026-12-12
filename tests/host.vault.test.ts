@@ -233,7 +233,7 @@ describe('EMBED-004 the list of the vault', () => {
     // Asked for before the folder is made, answered after.
     const asked = p.list('');
     await f.host.createAt('New/B.md');
-    (p as unknown as { invalidate(): void }).invalidate();
+    p.invalidate();
     slow = false;
     release();
     expect((await asked).map((e) => e.path)).toEqual(['New', 'A.md']);

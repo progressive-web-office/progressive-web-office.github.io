@@ -19,6 +19,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   too when its host gives it no dialogs (`ok` and `cancel` labels in its
   strings, embedding API 1.2.0). A test fails on any use of the browser's
   dialogs.
+- A host application follows and drives PWO (EMBED-007, EMBED-010): `pwoHost.ready`
+  receives a shell that tells the open note, the notes and their
+  identifiers, opens and reveals a note, lists the vault again after a
+  change made by the host (`sync`), and announces notes opened, saved,
+  renamed and deleted. `pwoHost.startPage` draws the host's own page when no note is
+  open.
 - A host application can set how many results the palette shows, before and
   while typing: `openPalette(…, { limit: 10 })` (EMBED-009, embedding API
   1.1.0).

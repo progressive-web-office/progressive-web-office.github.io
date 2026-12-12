@@ -255,6 +255,52 @@ Any of them may also answer `conflict`, `refused`, `invalid`, `exists` or
   files are refused. Notes and folders are renamed in place, not moved to
   another folder, because the contract has no call for it.
 
+### Following and driving PWO from the host
+
+Two optional members of `pwoHost` (EMBED-007, EMBED-010, `src/host/shell.ts`):
+
+```js
+globalThis.pwoHost = {
+  label: 'My vault',
+  notes,
+  // Called once the vault is open.
+  ready(shell) {
+    shell.on('open', ({ path }) => showPanelsOf(shell.idOf(path)))
+  },
+  // Drawn when no note is open, instead of PWO's start screen.
+  startPage(container, signal) {
+    container.append(myPage())
+    signal.addEventListener('abort', () => myPageIsGone())
+  },
+}
+```
+
+| Member of `shell` | Gives |
+|---|---|
+| `current()` | the path of the open note, or `undefined` |
+| `notes()` | the paths of the notes, sorted, as last listed |
+| `idOf(path)` | the host's `noteId`, or `undefined` |
+| `open(path)` | a promise: `true` when that note is now the open one, `false` when another stays open |
+| `reveal(path)` | a promise, once the note is shown in the tree |
+| `sync()` | a promise, once the vault was listed again and the tree shows it; the links follow in the background |
+| `on(event, listener)` | a function that stops listening |
+
+| Event | Detail | When |
+|---|---|---|
+| `'open'` | `{ path }` | a note was opened, or opened again |
+| `'save'` | `{ path }` | the host answered `saved` |
+| `'rename'` | `{ from, to, kind }` | a note (`file`) or a folder (`directory`) was renamed in the tree; one event for a folder, not one per note |
+| `'delete'` | `{ path, kind }` | a note or a folder was deleted in the tree; one event for a folder |
+
+An error thrown by `ready`, `startPage` or a listener is logged and PWO goes
+on; when `startPage` throws, PWO shows its own start screen.
+
+PWO does not see the changes the host makes to its vault by itself: call
+`sync()` after them. The open note is never reloaded: if it changed in the
+vault, its next save answers `conflict` and the user chooses. The contract
+gives no date or revision in `list()`, so PWO reads every note again to
+update the links.
+
 ## Hooks for a host application
 
 An application that embeds PWO's editor (Ardoisix, for example) gives it a
