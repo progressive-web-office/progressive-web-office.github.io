@@ -333,3 +333,12 @@ test('ATLAS-015, ATLAS-016, ATLAS-021 the guided visit and submap return to thei
   expect((await state()).selected).toEqual(stop.selected);
   expect((await state()).camera).toEqual(stop.camera);
 });
+
+test('says the graph could not be drawn without pointing to a list it does not show (ATLAS-002)', async ({ page }) => {
+  // The engine refused, as by a host's content security policy.
+  await page.route(/\/assets\/engine-[^/]*\.wasm$/, (route) => route.abort('blockedbyclient'));
+  await openApp(page);
+  const { dialog } = await openAtlas(page);
+  await expect(dialog.getByText('The graph could not be drawn.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText(/see the list below/)).toHaveCount(0);
+});

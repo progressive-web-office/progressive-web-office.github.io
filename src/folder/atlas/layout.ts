@@ -172,7 +172,7 @@ export function layoutControls(el: ExplorerElement | SpaceElement, atlas: Folder
         status.textContent = t('atlas.shapeQuality', { n: Math.round(100 * p.quality.knnPreservation) });
       }
     } catch {
-      if (token === generation) status.textContent = t('code.dagFailed');
+      if (token === generation) status.textContent = t('atlas.drawFailed');
     }
   }
   selector.onchange = () => {

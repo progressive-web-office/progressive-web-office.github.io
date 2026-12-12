@@ -355,6 +355,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- When the graph of the notes cannot be drawn (its engine refused, as by
+  a host application's content security policy), it says so without
+  pointing to a list below that the window does not show (ATLAS-002).
 - Saving a Markdown note no longer adds a `title` copied from its first
   heading to its front matter, nor a blank line after the front matter
   (DOC-017). A title confirmed in the document properties is still written.
