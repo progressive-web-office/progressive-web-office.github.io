@@ -19,6 +19,7 @@ import { drawingBody, shapeSvg, toSvg } from './svg';
 import { searchSymbols, symbolDef, type SymbolCategory, type SymbolDef } from './symbols';
 import { askConfirm } from '../app/dialogs';
 import { fitZoom, lassoPick, preferPressure, pressurePreferred, SKETCH_COLOURS, SKETCH_WIDTHS } from './sketch';
+import { keyCommand, withKey, type KeyCommand } from './keys';
 
 /** DRAW-028: the lasso; DRAW-029: the hand, both of the sketch bar. */
 export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser' | 'lasso' | 'hand';
@@ -349,6 +350,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (focused) objects.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
       undoBtn.disabled = !undo.length;
       redoBtn.disabled = !redo.length;
+      // DRAW-031: the grid and the snap as the drawing has them (undo brings them back too).
+      gridBtn.setAttribute('aria-pressed', String(!!d.showGrid));
+      snapBtn.setAttribute('aria-pressed', String(d.grid > 0));
       syncSketch();
       netlistBtn.hidden = bomBtn.hidden = !electrical();
       status.textContent = selected.length ? t('draw.selected', { n: selected.length, name: one ? shapeName(one) : '' }) : '';
@@ -1001,16 +1005,18 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       snapshot();
       select(duplicate(d, selected, d.grid * 2 || 10, d.grid * 2 || 10).map((s) => s.id));
     };
-    const turn = (): void => {
+    // DRAW-030: counter-clockwise too (Shift+R).
+    const turn = (quarters: 1 | -1 = 1): void => {
       if (!sel().some((s) => s.kind === 'symbol')) return;
       snapshot();
-      rotate(d, selected);
+      rotate(d, selected, quarters);
       render();
     };
-    const flip = (): void => {
+    // DRAW-030: top to bottom too (Shift+M).
+    const flip = (axis: 'leftRight' | 'topBottom' = 'leftRight'): void => {
       if (!sel().some((s) => s.kind === 'symbol')) return;
       snapshot();
-      mirror(d, selected);
+      mirror(d, selected, axis);
       render();
     };
     const order = (front: boolean): void => {
@@ -1114,7 +1120,34 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       svg.focus();
     };
 
+    /** DRAW-030: a key typed in a field (the text typed in place, an input, the symbol search) is text, not a command. */
+    const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    /** DRAW-030: what each key does (see keys.ts). */
+    const COMMANDS: Record<Exclude<KeyCommand, Tool>, () => void> = {
+      rotate: () => turn(),
+      rotateBack: () => turn(-1),
+      mirror: () => flip(),
+      mirrorTopBottom: () => flip('topBottom'),
+      front: () => order(true),
+      back: () => order(false),
+      grid: () => toggleGrid(),
+      snap: () => toggleSnap(),
+      zoomIn: () => setZoom(zoom * 1.25),
+      zoomOut: () => setZoom(zoom / 1.25),
+      fitView: () => fitView(),
+      symbols: () => searchSymbolsNow(),
+    };
+    /** DRAW-030: the tool before Space was held, given back when it is let go. */
+    let spaceFrom: Tool | undefined;
+    const spaceUp = (): void => {
+      if (spaceFrom === undefined) return;
+      const back = spaceFrom;
+      spaceFrom = undefined;
+      setTool(back, true);
+    };
+
     function onKey(e: KeyboardEvent): void {
+      if (e.isComposing || typing(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -1123,6 +1156,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (mod && e.key.toLowerCase() === 'y') return void (e.preventDefault(), doRedo());
       if (mod && e.key.toLowerCase() === 'd') return void (e.preventDefault(), dup());
       if (mod && e.key.toLowerCase() === 'a') return void (e.preventDefault(), select(d.shapes.map((s) => s.id)));
+      // DRAW-030: Ctrl+] and Ctrl+[ (Cmd on a Mac), to the front and to the back.
+      const command = keyCommand(e);
+      if (mod && (command === 'front' || command === 'back')) return void (e.preventDefault(), COMMANDS[command]());
       if (mod || e.altKey) return;
       if (e.key === 'Delete' || e.key === 'Backspace') return void (e.preventDefault(), del());
       // DRAW-027: in a sketch, Escape lets go of the selection, else asks before discarding (the dialog's cancel).
@@ -1146,23 +1182,55 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         moveShapes(d, selected, ...moves[e.key]!);
         return render();
       }
-      if (e.key === 'r' || e.key === 'R') return turn();
-      // DRAW-024: the eraser.
-      if (e.key === 'e' || e.key === 'E') return setTool('eraser');
-      if (e.key === 'm' || e.key === 'M') return flip();
-      // DRAW-028, DRAW-029: the lasso and the hand of the sketch bar.
-      if (sketch && (e.key === 'l' || e.key === 'L')) return setTool('lasso');
-      if (sketch && (e.key === 'h' || e.key === 'H')) return setTool('hand');
+      // DRAW-030: Space held, the hand while it is held (on the drawing, not on a button it would press).
+      if (e.key === ' ' && e.currentTarget === svg) {
+        e.preventDefault();
+        if (!e.repeat && spaceFrom === undefined && tool !== 'hand' && !drag) {
+          spaceFrom = tool;
+          setTool('hand', true);
+        }
+        return;
+      }
+      // DRAW-030: a key for every tool (DRAW-024 the eraser, DRAW-028 the lasso, DRAW-029 the hand) and command.
+      if (!command) return;
+      e.preventDefault();
+      if (command in COMMANDS) return COMMANDS[command as keyof typeof COMMANDS]();
+      setTool(command as Tool);
     }
     svg.addEventListener('keydown', onKey);
+    svg.addEventListener('keyup', (e) => {
+      if (e.key === ' ') spaceUp();
+    });
+    svg.addEventListener('blur', spaceUp);
 
     // --- toolbar -------------------------------------------------------------------
-    const tools: [Tool, string, string][] = [
-      ['select', '⬚', t('draw.select')], ['rect', '▭', t('draw.rect')], ['ellipse', '◯', t('draw.ellipse')], ['line', '╱', t('draw.line')],
-      ['arrow', '➝', t('draw.arrow')], ['free', '✎', t('draw.free')], ['highlight', '🖍', t('pdf.highlight')], ['eraser', '⌫', t('draw.eraser')], ['text', 'T', t('draw.text')], ['wire', '⌐', t('draw.wire')],
+    // --- DRAW-027: the icons of the sketch bar, some in the toolbar too ------------------
+    const icon = (paths: string): string => `<svg xmlns="${SVG_NS}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    const ICONS = {
+      pen: icon('<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>'),
+      eraser: icon('<path d="M4 15l9-9 7 7-7 7H9z"/><path d="M9 10l7 7"/><path d="M13 20h8"/>'),
+      lasso: icon('<ellipse cx="12" cy="9" rx="8" ry="5" stroke-dasharray="3 2.5"/><path d="M7 13c-1.5 2.5-.5 6 3 7"/>'),
+      hand: icon('<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 11V6a1.5 1.5 0 0 1 3 0v6"/><path d="M17 10a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.6-1.5L8 13"/>'),
+      pressure: icon('<path d="M3 19C8 7 13 21 21 5C14 15 9 3 3 19z" fill="currentColor" stroke-width="1"/>'),
+      fit: icon('<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/>'),
+      recentre: icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v5"/><path d="M12 17v5"/><path d="M2 12h5"/><path d="M17 12h5"/>'),
+      clear: icon('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>'),
+    };
+    /** A button of the toolbar drawn with an icon of the sketch bar. */
+    const iconButton = (b: HTMLButtonElement, art: string): HTMLButtonElement => {
+      b.innerHTML = art;
+      return b;
+    };
+    // DRAW-030: the lasso and the hand in the full toolbar too; each tool's tooltip names its key (DRAW-031).
+    const tools: [Tool, string, string, string][] = [
+      ['select', '⬚', t('draw.select'), t('draw.select')], ['lasso', ICONS.lasso, t('draw.sketch.lasso'), t('draw.sketch.lassoTitle')], ['hand', ICONS.hand, t('draw.sketch.hand'), t('draw.sketch.handTitle')],
+      ['rect', '▭', t('draw.rect'), t('draw.rect')], ['ellipse', '◯', t('draw.ellipse'), t('draw.ellipse')], ['line', '╱', t('draw.line'), t('draw.line')], ['arrow', '➝', t('draw.arrow'), t('draw.arrow')],
+      ['free', '✎', t('draw.free'), t('draw.free')], ['highlight', '🖍', t('pdf.highlight'), t('draw.highlightTitle')], ['eraser', '⌫', t('draw.eraser'), t('draw.eraserTitle')], ['text', 'T', t('draw.text'), t('draw.text')], ['wire', '⌐', t('draw.wire'), t('draw.wire')],
     ];
-    const toolButtons = tools.map(([value, icon, label]) => {
-      const b = button(label, () => setTool(value), { text: icon, title: value === 'highlight' ? t('mark.highlightTitle') : value === 'eraser' ? t('draw.eraserTitle') : label, pressed: value === tool });
+    const toolButtons = tools.map(([value, art, label, title]) => {
+      const svgArt = art.startsWith('<svg');
+      const b = button(label, () => setTool(value), { text: svgArt ? '' : art, title: withKey(title, value), pressed: value === tool });
+      if (svgArt) iconButton(b, art);
       b.dataset.tool = value;
       return b;
     });
@@ -1170,25 +1238,27 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       for (const b of [...toolButtons, ...sketchTools]) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
       svg.dataset.tool = tool;
     };
-    const setTool = (value: Tool): void => {
+    /** A tool chosen; DRAW-030: `keep`, the selection kept, for the hand while Space is held. */
+    const setTool = (value: Tool, keep = false): void => {
       tool = value;
-      if (tool !== 'select') selected = [];
+      if (tool !== 'select' && !keep) selected = [];
       syncTools();
       render();
     };
     const undoBtn = button(t('common.undo'), doUndo, { text: '↶', title: t('common.undo') });
     const redoBtn = button(t('common.redo'), doRedo, { text: '↷', title: t('common.redo') });
     const zoomLabel = h('span', { class: 'draw-zoom' }, '100 %');
-    const gridBox = h('input', { type: 'checkbox', checked: !!d.showGrid });
-    gridBox.addEventListener('change', () => {
-      d.showGrid = gridBox.checked;
+    // DRAW-031: the grid and the snap, buttons pressed or not, so that they are commands of the palette too.
+    const gridBtn = button(t('draw.gridShow'), () => toggleGrid(), { text: t('draw.grid'), title: withKey(t('draw.gridShow'), 'grid'), pressed: !!d.showGrid });
+    const snapBtn = button(t('draw.snapToGrid'), () => toggleSnap(), { text: t('draw.snap'), title: withKey(t('draw.snapToGrid'), 'snap'), pressed: d.grid > 0 });
+    function toggleGrid(): void {
+      d.showGrid = !d.showGrid;
       render();
-    });
-    const snapBox = h('input', { type: 'checkbox', checked: d.grid > 0 });
-    snapBox.addEventListener('change', () => {
-      d.grid = snapBox.checked ? 10 : 0;
+    }
+    function toggleSnap(): void {
+      d.grid = d.grid > 0 ? 0 : 10;
       render();
-    });
+    }
     const alignSelect = h('select', { 'aria-label': t('draw.align') }, h('option', { value: '' }, t('draw.align')), ...(['left', 'center', 'right', 'top', 'middle', 'bottom'] as const).map((a) => h('option', { value: a }, t(`draw.align.${a}`))));
     alignSelect.addEventListener('change', () => {
       if (alignSelect.value) align(alignSelect.value as Parameters<typeof align>[0]);
@@ -1280,8 +1350,13 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       const { billOfMaterials, bomCsv } = await import('./netlist');
       save(new Blob([bomCsv(billOfMaterials(d), [t('draw.bom.quantity'), t('draw.bom.references'), t('draw.bom.component'), t('draw.value')])], { type: 'text/csv' }), 'bill-of-materials.csv');
     };
-    const netlistBtn = button(t('draw.netlist'), () => void exportNetlist(), { title: t('draw.netlistTitle') });
-    const bomBtn = button(t('draw.bom'), () => void exportBom(), { title: t('draw.bomTitle') });
+    /** DRAW-031: a button named by its text, not by its longer tooltip, in the command palette too. */
+    const named = (b: HTMLButtonElement): HTMLButtonElement => {
+      b.setAttribute('aria-label', b.textContent ?? '');
+      return b;
+    };
+    const netlistBtn = named(button(t('draw.netlist'), () => void exportNetlist(), { title: t('draw.netlistTitle') }));
+    const bomBtn = named(button(t('draw.bom'), () => void exportBom(), { title: t('draw.bomTitle') }));
 
     const dialog = h('dialog', { class: 'dialog draw-dialog', 'aria-labelledby': 'draw-title' });
     const library = h('aside', { class: 'draw-library', 'aria-label': t('draw.symbols') }, search, category, list);
@@ -1296,7 +1371,14 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       b.setAttribute('aria-pressed', String(!panel.hidden));
       return b;
     };
-    const panelButtons = [panelToggle(library, t('draw.symbols'), '🔣'), panelToggle(side, t('draw.objects'), '☰')];
+    const libraryToggle = panelToggle(library, t('draw.symbols'), '🔣');
+    /** DRAW-030: "/" — the symbols shown, the cursor in their search. */
+    const searchSymbolsNow = (): void => {
+      if (library.hidden) libraryToggle.click();
+      search.focus();
+      search.select();
+    };
+    const panelButtons = [libraryToggle, panelToggle(side, t('draw.objects'), '☰'), button(t('draw.searchSymbolsCmd'), searchSymbolsNow, { text: '🔍', title: withKey(t('draw.searchSymbolsCmd'), 'symbols') })];
     const actions = h('div', { class: 'dialog-actions' }, button(t('common.cancel'), () => finish(null)), button(t('draw.done'), () => finish(d), { className: 'primary' }));
     const finish = (value: Drawing | null): void => {
       if (editing) closeText();
@@ -1314,20 +1396,25 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         { class: 'draw-group' },
         button(t('draw.delete'), del, { text: '🗑', title: `${t('draw.delete')} (Del)` }),
         button(t('draw.duplicate'), dup, { text: '⧉', title: `${t('draw.duplicate')} (Ctrl+D)` }),
-        button(t('draw.rotate'), turn, { text: '⟳', title: `${t('draw.rotate')} (R)` }),
-        button(t('draw.mirror'), flip, { text: '⇋', title: `${t('draw.mirror')} (M)` }),
-        button(t('draw.front'), () => order(true), { text: '⬆', title: t('draw.front') }),
-        button(t('draw.back'), () => order(false), { text: '⬇', title: t('draw.back') }),
+        // DRAW-030: both ways, and both mirrors; each tooltip names its key (DRAW-031).
+        button(t('draw.rotate'), () => turn(), { text: '⟳', title: withKey(t('draw.rotate'), 'rotate') }),
+        button(t('draw.rotateBack'), () => turn(-1), { text: '⟲', title: withKey(t('draw.rotateBack'), 'rotateBack') }),
+        button(t('draw.mirror'), () => flip(), { text: '⇋', title: withKey(t('draw.mirror'), 'mirror') }),
+        button(t('draw.mirrorTopBottom'), () => flip('topBottom'), { text: '⇵', title: withKey(t('draw.mirrorTopBottom'), 'mirrorTopBottom') }),
+        button(t('draw.front'), () => order(true), { text: '⬆', title: withKey(t('draw.front'), 'front') }),
+        button(t('draw.back'), () => order(false), { text: '⬇', title: withKey(t('draw.back'), 'back') }),
         alignSelect,
       ),
       h(
         'span',
         { class: 'draw-group' },
-        button(t('draw.zoomOut'), () => setZoom(zoom / 1.25), { text: '−', title: t('draw.zoomOut') }),
+        button(t('draw.zoomOut'), () => setZoom(zoom / 1.25), { text: '−', title: withKey(t('draw.zoomOut'), 'zoomOut') }),
         zoomLabel,
-        button(t('draw.zoomIn'), () => setZoom(zoom * 1.25), { text: '+', title: t('draw.zoomIn') }),
-        h('label', {}, gridBox, ` ${t('draw.grid')}`),
-        h('label', {}, snapBox, ` ${t('draw.snap')}`),
+        button(t('draw.zoomIn'), () => setZoom(zoom * 1.25), { text: '+', title: withKey(t('draw.zoomIn'), 'zoomIn') }),
+        // DRAW-030: the fit to the view of the sketch bar (DRAW-027), in the full toolbar too.
+        iconButton(button(t('draw.sketch.fitView'), () => fitView(), { text: '', title: withKey(t('draw.sketch.fitViewTitle'), 'fitView') }), ICONS.fit),
+        gridBtn,
+        snapBtn,
       ),
       ...(panelButtons.length ? [h('span', { class: 'draw-group' }, ...panelButtons)] : []),
     );
@@ -1344,22 +1431,11 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       textProps,
     );
     // --- DRAW-027: the sketch bar ------------------------------------------------------
-    const icon = (paths: string): string => `<svg xmlns="${SVG_NS}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
     /** A button of the bar: its name read, its title shown, its icon drawn. */
     const sketchButton = (label: string, run: () => void, art: string, opts: { title?: string; className?: string; svg?: boolean } = {}): HTMLButtonElement => {
       const b = button(label, run, { text: opts.svg ? '' : art, title: opts.title ?? label, ...(opts.className ? { className: opts.className } : {}) });
       if (opts.svg) b.innerHTML = art;
       return b;
-    };
-    const ICONS = {
-      pen: icon('<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>'),
-      eraser: icon('<path d="M4 15l9-9 7 7-7 7H9z"/><path d="M9 10l7 7"/><path d="M13 20h8"/>'),
-      lasso: icon('<ellipse cx="12" cy="9" rx="8" ry="5" stroke-dasharray="3 2.5"/><path d="M7 13c-1.5 2.5-.5 6 3 7"/>'),
-      hand: icon('<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 11V6a1.5 1.5 0 0 1 3 0v6"/><path d="M17 10a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.6-1.5L8 13"/>'),
-      pressure: icon('<path d="M3 19C8 7 13 21 21 5C14 15 9 3 3 19z" fill="currentColor" stroke-width="1"/>'),
-      fit: icon('<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/>'),
-      recentre: icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v5"/><path d="M12 17v5"/><path d="M2 12h5"/><path d="M17 12h5"/>'),
-      clear: icon('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>'),
     };
     const sketchTools = sketch
       ? ([
@@ -1368,7 +1444,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           ['lasso', t('draw.sketch.lasso'), ICONS.lasso, t('draw.sketch.lassoTitle')],
           ['hand', t('draw.sketch.hand'), ICONS.hand, t('draw.sketch.handTitle')],
         ] as const).map(([value, label, art, title]) => {
-          const b = sketchButton(label, () => setTool(value), art, { title, svg: true });
+          // DRAW-031: each tooltip names its key.
+          const b = sketchButton(label, () => setTool(value), art, { title: withKey(title, value), svg: true });
           b.dataset.tool = value;
           return b;
         })
@@ -1473,9 +1550,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       group(t('draw.sketch.history'), sketchUndo, sketchRedo),
       group(
         t('draw.sketch.view'),
-        sketchButton(t('draw.zoomIn'), () => setZoom(zoom * 1.25), '+', { title: t('draw.zoomIn') }),
-        sketchButton(t('draw.zoomOut'), () => setZoom(zoom / 1.25), '−', { title: t('draw.zoomOut') }),
-        sketchButton(t('draw.sketch.fitView'), fitView, ICONS.fit, { title: t('draw.sketch.fitViewTitle'), svg: true }),
+        sketchButton(t('draw.zoomIn'), () => setZoom(zoom * 1.25), '+', { title: withKey(t('draw.zoomIn'), 'zoomIn') }),
+        sketchButton(t('draw.zoomOut'), () => setZoom(zoom / 1.25), '−', { title: withKey(t('draw.zoomOut'), 'zoomOut') }),
+        sketchButton(t('draw.sketch.fitView'), fitView, ICONS.fit, { title: withKey(t('draw.sketch.fitViewTitle'), 'fitView'), svg: true }),
         sketchButton(t('draw.sketch.recentre'), recentre, ICONS.recentre, { title: t('draw.sketch.recentreTitle'), svg: true }),
       ),
       group(
@@ -1518,18 +1595,21 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
               h('label', {}, `${t('draw.alt')} `, alt),
               ...(options.fixedSize
                 ? []
-                : [h('label', {}, `${t('draw.widthPx')} `, widthSize), h('label', {}, `${t('draw.heightPx')} `, heightSize), button(t('draw.fit'), fit, { title: t('draw.fitTitle') })]),
+                : [h('label', {}, `${t('draw.widthPx')} `, widthSize), h('label', {}, `${t('draw.heightPx')} `, heightSize), named(button(t('draw.fit'), fit, { title: t('draw.fitTitle') }))]),
               button(t('draw.exportSvg'), exportSvg),
               button(t('draw.exportPng'), () => void exportAsPng()),
-              button(t('draw.exportPdf'), () => void exportAsPdf(), { title: t('draw.exportPdfTitle') }),
-              button(t('draw.exportInk'), () => void exportInk(), { title: t('draw.exportInkTitle') }),
+              named(button(t('draw.exportPdf'), () => void exportAsPdf(), { title: t('draw.exportPdfTitle') })),
+              named(button(t('draw.exportInk'), () => void exportInk(), { title: t('draw.exportInkTitle') })),
               netlistBtn,
               bomBtn,
             ),
           ]),
     ];
-    // DRAW-027: in a sketch, the rows of tools wait behind "More tools".
-    for (const row of sketch ? rows : []) row.hidden = true;
+    // DRAW-027: in a sketch, the rows of tools wait behind "More tools"; DRAW-031: their commands stay in the palette.
+    for (const row of sketch ? rows : []) {
+      row.hidden = true;
+      row.classList.add('draw-folded');
+    }
     // DRAW-022: the drawing has the whole window, the tools over it.
     const layout = immersive({ dialog, title, actions, body, scroller: stage, rows: sketch ? [sketchBar, ...rows] : rows });
     moreBtn.addEventListener('click', () => {
