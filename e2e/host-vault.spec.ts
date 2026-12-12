@@ -58,6 +58,7 @@ async function hostVault(page: Page, notes: Record<string, string>): Promise<voi
         n.revision = rev();
         return { kind: 'renamed', noteId, path: n.path, revision: n.revision };
       },
+      index: (window as unknown as { __index?: object }).__index,
       deleteNote: async ({ noteId, baseRevision }: { noteId: string; baseRevision: string }) => {
         if (byId.get(noteId)?.revision !== baseRevision) return { kind: 'conflict' };
         byId.delete(noteId);
@@ -256,4 +257,25 @@ test('shows what the host changed in its vault, and tells it of a deletion (EMBE
   await panel.getByRole('button', { name: 'Today.md' }).first().press('Delete');
   await page.getByRole('dialog', { name: /Delete .*Today\.md/ }).getByRole('button', { name: 'OK' }).click();
   await expect.poll(() => page.evaluate('window.__deleted')).toEqual([{ path: 'Today.md', kind: 'file' }]);
+});
+
+test('takes the backlinks, the mentions and the search from the index of the host (EMBED-012)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__asked = [];
+    // The notes hold no link: what is shown comes from the host.
+    w.__index = {
+      backlinks: async (path: string) => ((w.__asked as string[]).push(`backlinks ${path}`), path === 'Home.md' ? [{ path: 'Journal.md', contexts: ['Met at [[Home]].'] }] : []),
+      mentions: async () => [{ path: 'Other.md', contexts: ['Home is near.'] }],
+      search: async (query: string) => [{ path: 'Other.md', snippets: [`found ${query}`] }],
+    };
+  });
+  await hostVault(page, { 'Home.md': 'First.\n', 'Journal.md': 'Nothing.\n', 'Other.md': 'Nothing either.\n' });
+  await openNote(page, 'Home.md');
+  await expect(page.getByRole('button', { name: /Linked from \(1\)/ })).toBeVisible();
+  await expect(page.locator('.folder-backlinks').getByText('Met at [[Home]].')).toBeVisible();
+
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await panel.getByRole('searchbox', { name: 'Search the folder' }).fill('anything');
+  await expect(panel.getByText('found anything')).toBeVisible();
 });

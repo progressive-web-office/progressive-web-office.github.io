@@ -7,7 +7,7 @@
  * written past the host and a newer revision is never overwritten.
  */
 import { basename, dirname, extname, normalize } from '../fs/path';
-import { FsError, type Entry, type StorageProvider } from '../fs/types';
+import { FsError, type Entry, type StorageNoteIndex, type StorageProvider } from '../fs/types';
 
 /** An answer of the host: `kind` says what happened. */
 export type HostOutcome =
@@ -22,10 +22,14 @@ export type HostOutcome =
 
 /** The notebook contract of a host application (the Ardoisix host, `createTauriHost`). */
 export interface NotebookHost {
-  /** The notes: Markdown, bases and canvases. */
-  /** EMBED-011: `stamp`, when given, changes whenever the note changes (compared for equality, within a session). */
+  /**
+   * The notes: Markdown, bases and canvases. EMBED-011: `stamp`, when given,
+   * changes whenever the note changes (compared for equality, within a session).
+   */
   list(): Promise<{ noteId: string; path: string; stamp?: string }[]>;
   listFolders(): Promise<string[]>;
+  /** EMBED-012: the host's own index of the notes, if it keeps one. */
+  index?: StorageNoteIndex;
   read(noteId: string): Promise<HostOutcome>;
   statNote(noteId: string): Promise<HostOutcome>;
   write(change: { noteId: string; baseRevision: string; source: string }): Promise<HostOutcome>;
@@ -63,6 +67,8 @@ export const HOST_VAULT_ID = 'host:vault';
 export class HostVaultProvider implements StorageProvider {
   readonly id = HOST_VAULT_ID;
   readonly capabilities = { write: true, persistentAccess: true };
+  /** EMBED-012: the calls of the host's index, its paths written as the vault's. */
+  readonly noteIndex: StorageNoteIndex | undefined;
   /** Note identifiers by path, as last listed. */
   private notes: Map<string, string> | undefined;
   private folders = new Set<string>();
@@ -74,7 +80,9 @@ export class HostVaultProvider implements StorageProvider {
   constructor(
     readonly host: NotebookHost,
     readonly label: string,
-  ) {}
+  ) {
+    this.noteIndex = hostIndex(host.index);
+  }
 
   /** The notes as last listed, kept while they are listed again. */
   private listed = new Map<string, string>();
@@ -276,4 +284,21 @@ export class HostVaultProvider implements StorageProvider {
     await this.relist();
     for (const map of [this.known, this.edited]) for (const key of [...map.keys()]) if (key === p || key.startsWith(`${p}/`)) map.delete(key);
   }
+}
+
+/** EMBED-012: the calls of the host's index that are calls, with the paths of their answers normalised. */
+function hostIndex(index: StorageNoteIndex | undefined): StorageNoteIndex | undefined {
+  if (!index || typeof index !== 'object') return undefined;
+  const out: StorageNoteIndex = {};
+  const paths = <T extends { path: string }>(list: T[] | null): T[] | null => list && list.map((x) => ({ ...x, path: normalize(x.path) }));
+  if (typeof index.backlinks === 'function') out.backlinks = async (path) => paths(await index.backlinks!(path));
+  if (typeof index.mentions === 'function') out.mentions = async (path) => paths(await index.mentions!(path));
+  if (typeof index.search === 'function') out.search = async (query, opts) => paths(await index.search!(query, opts));
+  if (typeof index.aliases === 'function') out.aliases = async () => paths(await index.aliases!());
+  if (typeof index.graph === 'function')
+    out.graph = async () => {
+      const graph = await index.graph!();
+      return graph && { ...graph, nodes: paths(graph.nodes)! };
+    };
+  return Object.keys(out).length ? out : undefined;
 }

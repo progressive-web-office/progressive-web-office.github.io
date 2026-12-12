@@ -3,8 +3,8 @@
  * and links kept up to date when a note is renamed — on the index of the
  * notes (FOLDER-025), so that a folder of thousands of notes stays quick.
  */
-import { readText, relative, resolve, walk, type Entry, type StorageProvider } from '../fs';
-import { noteName, renameWikiLinks } from '../document/wiki-links';
+import { readText, relative, resolve, walk, type Entry, type StorageNoteIndex, type StorageProvider } from '../fs';
+import { noteName, renameWikiLinks, resolveNote } from '../document/wiki-links';
 import { renameTag } from './tags';
 import { NoteIndex } from './note-index';
 
@@ -68,14 +68,90 @@ export class NoteVault {
     return readText(this.provider, path).catch(() => '');
   }
 
+  /** EMBED-012: what the storage's own index answers; undefined when it has no such call, answers null, or fails. */
+  private async fromStorage<K extends keyof StorageNoteIndex>(call: K, ...args: Parameters<NonNullable<StorageNoteIndex[K]>>): Promise<NonNullable<Awaited<ReturnType<NonNullable<StorageNoteIndex[K]>>>> | undefined> {
+    const fn = this.provider.noteIndex?.[call] as ((...a: unknown[]) => Promise<unknown>) | undefined;
+    if (!fn) return undefined;
+    try {
+      return ((await fn.apply(this.provider.noteIndex, args)) ?? undefined) as never;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The note a `[[target]]` written in `from` points to. */
   async resolve(target: string, from: string): Promise<string | undefined> {
-    return (await this.indexed()).resolve(target, from);
+    return (await this.resolver())(target, from);
+  }
+
+  /** What resolves links at once: EMBED-012, by the names listed and the aliases of the storage, without reading the notes. */
+  async resolver(): Promise<(target: string, from: string) => string | undefined> {
+    const listing = this.listing;
+    const aliases = listing && (await this.fromStorage('aliases'));
+    if (aliases && listing) {
+      const byNote = new Map<string, string[]>();
+      for (const a of aliases) byNote.set(a.path, [...(byNote.get(a.path) ?? []), a.alias]);
+      const notes = listing.filter((e) => e.kind === 'file' && isNote(e.path)).map((e) => e.path);
+      return (target, from) => resolveNote(target, notes, from, byNote);
+    }
+    const index = await this.indexed();
+    return (target, from) => index.resolve(target, from);
+  }
+
+  /** The tags of each note: EMBED-012, from the storage's graph when it gives them, else from the notes read. */
+  async tagsByNote(): Promise<(path: string) => string[]> {
+    const graph = await this.fromStorage('graph');
+    if (graph) {
+      const tags = new Map(graph.nodes.filter((n) => n.kind === 'note').map((n) => [n.path, n.tags ?? []]));
+      return (path) => tags.get(path) ?? [];
+    }
+    const index = await this.indexed();
+    return (path) => index.entry(path)?.tags ?? [];
   }
 
   /** Notes that link to `path`, with the words around the link. */
   async backlinks(path: string): Promise<{ from: string; context: string }[]> {
+    const kept = await this.fromStorage('backlinks', path);
+    if (kept) return kept.flatMap((b) => (b.contexts.length ? b.contexts.map((context) => ({ from: b.path, context })) : [{ from: b.path, context: '' }]));
     return (await this.indexed()).backlinks(path);
+  }
+
+  /** EMBED-012: the notes naming `path` without a link, from the storage's index; undefined without one. */
+  async mentions(path: string): Promise<{ from: string; context: string }[] | undefined> {
+    const kept = await this.fromStorage('mentions', path);
+    return kept?.flatMap((b) => (b.contexts.length ? b.contexts.map((context) => ({ from: b.path, context })) : [{ from: b.path, context: '' }]));
+  }
+
+  /** The notes, in path order: EMBED-012, as listed when the storage gives the graph; else as indexed. */
+  async notePaths(): Promise<string[]> {
+    if (this.provider.noteIndex?.graph && this.listing)
+      return this.listing.filter((e) => e.kind === 'file' && isNote(e.path)).map((e) => e.path).sort((a, b) => a.localeCompare(b));
+    return (await this.indexed()).notes();
+  }
+
+  /** EMBED-012: the aliases of a note, from the storage's index when it gives them, else from the notes read. */
+  async aliasesOf(path: string): Promise<string[]> {
+    const all = await this.fromStorage('aliases');
+    if (all) return all.filter((a) => a.path === path).map((a) => a.alias);
+    return (await this.indexed()).entry(path)?.aliases ?? [];
+  }
+
+  /** EMBED-012: the notes holding `query`, from the storage's index; undefined without one. */
+  async search(query: string): Promise<{ path: string; snippets: string[] }[] | undefined> {
+    return this.fromStorage('search', query);
+  }
+
+  /** Links to notes not written yet, by the name written (FOLDER-018). */
+  async unresolved(): Promise<Map<string, { from: string }[]>> {
+    const graph = await this.fromStorage('graph');
+    if (!graph) return (await this.indexed()).unresolved();
+    const out = new Map<string, { from: string }[]>();
+    for (const [a, b] of graph.edges) {
+      const from = graph.nodes[a];
+      const to = graph.nodes[b];
+      if (from?.kind === 'note' && to?.kind === 'missing') out.set(to.path, [...(out.get(to.path) ?? []), { from: from.path }]);
+    }
+    return out;
   }
 
   /** Notes of each tag, the most used first (FOLDER-017). */
@@ -104,7 +180,20 @@ export class NoteVault {
 
   /** Links between the notes, each once (FOLDER-018). */
   async links(): Promise<{ from: string; to: string }[]> {
-    return (await this.indexed()).links();
+    const graph = await this.fromStorage('graph');
+    if (!graph) return (await this.indexed()).links();
+    // EMBED-012: the links between notes of the storage's graph, each once.
+    const seen = new Set<string>();
+    const out: { from: string; to: string }[] = [];
+    for (const [a, b] of graph.edges) {
+      const from = graph.nodes[a];
+      const to = graph.nodes[b];
+      const key = `${a} ${b}`;
+      if (from?.kind !== 'note' || to?.kind !== 'note' || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ from: from.path, to: to.path });
+    }
+    return out;
   }
 
   /**

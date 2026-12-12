@@ -312,6 +312,26 @@ PWO does not see the changes the host makes to its vault by itself: call
 `sync()` after them. The open note is never reloaded: if it changed in the
 vault, its next save answers `conflict` and the user chooses.
 
+### The index of the host
+
+A host that keeps its own index of the notes gives it as `notes.index`
+(EMBED-012, `StorageNoteIndex` in `src/fs/types.ts`). Every call is
+optional, and `null` means "nothing" (no vault open):
+
+| Call | Answer |
+|---|---|
+| `backlinks(path)`, `mentions(path)` | `[{ path, contexts }]` |
+| `search(query, { case? })` | `[{ path, snippets }]`, the best first |
+| `graph()` | `{ nodes: [{ path, kind, tags? }], edges: [[from, to]] }`, `kind` being `note`, `missing`, … |
+| `aliases()` | `[{ alias, path }]` |
+
+PWO then shows the backlinks, the unlinked mentions, the search and the
+graph from them, and resolves links by the names listed and the host's
+aliases, without waiting for its own index. A call that is missing, answers
+`null` or fails leaves PWO's own index in use. The answers must include the
+changes PWO made through `notes.write` once that call has resolved. The tags,
+properties and tasks still come from PWO's own index.
+
 The index of the notes and the atlas read a note again only when its
 `stamp` changed (EMBED-011). The stamp is opaque and compared for equality
 only, within a session; a note without one is read again at each refresh.
