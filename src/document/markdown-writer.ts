@@ -481,6 +481,8 @@ export function writeMarkdown(doc: RichDocument, opts: MarkdownWriteOptions = {}
  */
 function markdownFrontMatter(doc: RichDocument): string {
   const meta = cleanMeta(doc.meta);
+  // The title read from the first heading, not changed since: it stays in the heading only.
+  if (meta.title !== undefined && meta.title === doc.extras?.headingTitle) delete meta.title;
   // FILE-029: where the file comes from is no reason on its own to add a front matter to it (a README of a repository).
   const { source, ...others } = meta;
   const onlySource = source !== undefined && Object.keys(others).length === 0;
@@ -511,6 +513,7 @@ function markdownFrontMatter(doc: RichDocument): string {
   const onlyHeadingTitle = Object.keys(meta).length === 1 && meta.title !== undefined && firstHeading !== undefined && paragraphText(firstHeading) === meta.title;
   const onlyHeadingAndSource = source !== undefined && Object.keys(others).length === 1 && others.title !== undefined && firstHeading !== undefined && paragraphText(firstHeading) === others.title;
   if (!extra && (Object.keys(meta).length === 0 || onlyHeadingTitle || onlySource || onlyHeadingAndSource)) return '';
-  return writeFrontMatter(meta, extra);
+  const head = writeFrontMatter(meta, extra);
+  return doc.extras?.frontMatterTight ? head.replace(/\n\n$/, '\n') : head;
 }
 
