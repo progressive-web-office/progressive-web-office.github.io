@@ -446,6 +446,10 @@ test('an InkML file opens as freehand strokes, is saved as InkML, and the ink of
   await expect(dialog.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(2);
   // As wide as the pen pressed: filled outlines.
   await expect(dialog.locator('.draw-content path[stroke="none"]')).toHaveCount(2);
+  // EMBED-026: with the sketch bar, its pen chosen; the full toolbar behind "More tools".
+  const sketch = dialog.getByRole('toolbar', { name: 'Sketch tools' });
+  await expect(sketch.getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await sketch.getByRole('button', { name: 'More tools' }).click();
   await expect(dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   // The ink of the drawing, downloaded as InkML.
@@ -470,6 +474,7 @@ test('an InkML file opens as freehand strokes, is saved as InkML, and the ink of
 
   // A shape added: the ink becomes an SVG drawing.
   await page.getByRole('button', { name: 'Edit the drawing' }).click();
+  await dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: 'More tools' }).click();
   await dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
   const a = await screen(page, [90, 5]);
   const b = await screen(page, [150, 30]);

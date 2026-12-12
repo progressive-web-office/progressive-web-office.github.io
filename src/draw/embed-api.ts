@@ -25,6 +25,11 @@ export interface HostDrawOptions {
    * F only, rounded, without declaration nor whitespace.
    */
   ink?: 'compact' | 'full';
+  /**
+   * EMBED-026: the sketch bar (DRAW-027) in place of the toolbar and the
+   * properties; by default for InkML ink, not for an SVG.
+   */
+  sketch?: boolean;
 }
 
 /**
@@ -44,10 +49,10 @@ export function drawingFormat(text: string): 'svg' | 'inkml' | null {
 /**
  * Opens the drawing editor on the text of a file: an SVG drawing made here as
  * it was saved, another SVG with its simple shapes editable, InkML ink as
- * freehand strokes (with the freehand tool unless told otherwise), or a new
- * drawing for `null` (or an empty text). When another program changed what a
- * drawing made here shows, the user chooses first between the SVG as it is
- * and the drawing (DRAW-026). Resolves with InkML while the drawing opened
+ * freehand strokes (with the freehand tool and the sketch bar, EMBED-026,
+ * unless told otherwise), or a new drawing for `null` (or an empty text).
+ * When another program changed what a drawing made here shows, the user
+ * chooses first between the SVG as it is and the drawing (DRAW-026). Resolves with InkML while the drawing opened
  * from InkML holds only strokes, else with the standalone SVG of the drawing,
  * its editable drawing in its metadata (`drawingFormat` tells which), or
  * `null` when the user cancels. Rejects what is neither an SVG picture nor
@@ -62,8 +67,10 @@ export async function editDrawing(host: HTMLElement, text: string | null, option
   if (initial === null) return null;
   const { full, title, ink: inkForm } = options;
   const tool = options.tool ?? (ink ? 'free' : undefined);
+  // EMBED-026: ink opens with the sketch bar, as it opens with the freehand tool, unless told otherwise.
+  const sketch = options.sketch ?? ink;
   const { editDrawing: openEditor } = await import('./editor');
-  const drawing = await openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}) });
+  const drawing = await openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}) });
   if (!drawing) return null;
   // As the application saves an .inkml file: ink while it is only strokes.
   return ink && drawing.shapes.every((s) => s.kind === 'free') ? toInkml(drawing, { compact: inkForm === 'compact' }) : toSvg(drawing);

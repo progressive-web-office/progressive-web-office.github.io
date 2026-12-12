@@ -506,6 +506,27 @@ textarea.pdf-field { resize: none; }
 .draw-group, .draw-props-group { display: inline-flex; gap: 4px; align-items: center; padding-right: 6px; border-right: 1px solid var(--border); }
 .draw-props-group[hidden] { display: none; }
 .draw-toolbar button[aria-pressed="true"] { background: var(--accent, #2563eb); color: #fff; }
+/* DRAW-027: the sketch bar — icon buttons large enough for a finger, wrapping on a narrow window; the rows of tools behind "More tools". */
+.draw-toolbar[hidden], .draw-props[hidden], .draw-footer[hidden] { display: none; }
+.draw-sketch { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+.draw-sketch-group { display: inline-flex; flex-wrap: wrap; gap: 2px; align-items: center; padding-right: 6px; border-right: 1px solid var(--border); }
+.draw-sketch-group:last-child { border-right: 0; }
+.draw-sketch button { box-sizing: border-box; min-width: 44px; min-height: 44px; margin: 0; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; line-height: 1; border: 2px solid transparent; border-radius: 10px; background: transparent; color: inherit; }
+.draw-sketch button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
+.draw-sketch button:disabled { opacity: 0.4; }
+.draw-sketch button[aria-pressed="true"] { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent); }
+.draw-sketch button svg { pointer-events: none; }
+.draw-sketch .draw-swatch::before { content: ""; width: 26px; height: 26px; border-radius: 50%; background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.draw-sketch .draw-swatch { border-radius: 50%; }
+.draw-sketch .draw-swatch[aria-pressed="true"] { background: transparent; box-shadow: 0 0 0 2px var(--surface, #fff) inset; }
+.draw-sketch .draw-any { position: relative; }
+.draw-sketch .draw-any::before { position: absolute; }
+.draw-any-wrap { position: relative; display: inline-flex; }
+.draw-any-input { position: absolute; left: 0; bottom: 0; width: 44px; height: 44px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.draw-sketch .draw-dot::before { content: ""; width: var(--dot, 6px); height: var(--dot, 6px); border-radius: 50%; background: currentColor; }
+.draw-stage[data-tool="hand"] { cursor: grab; }
+.draw-stage[data-tool="hand"].panning { cursor: grabbing; }
+.draw-lasso { fill: rgba(37, 99, 235, 0.08); stroke: #2563eb; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; vector-effect: non-scaling-stroke; }
 .draw-props label, .draw-footer label { display: inline-flex; gap: 4px; align-items: center; font-size: 0.85rem; }
 .draw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr 180px; gap: 6px; }
 .draw-library, .draw-side { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; }

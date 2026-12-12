@@ -138,13 +138,13 @@ describe('EMBED-022 the drawing editor for a host application', () => {
     const out = await editDrawing(document.body, ink);
     const initial = opened[0]!.initial!;
     expect(initial.shapes).toEqual([expect.objectContaining({ kind: 'free', points: [[10, 10], [40, 20], [70, 10]], pressure: [0.2, 0.8, 0.5] })]);
-    // At once with the freehand tool, unless the host says otherwise.
-    expect(opened[0]!.options).toEqual({ tool: 'free' });
+    // At once with the freehand tool and the sketch bar (EMBED-026), unless the host says otherwise.
+    expect(opened[0]!.options).toEqual({ tool: 'free', sketch: true });
     expect(drawingFormat(out!)).toBe('inkml');
     expect(out).toContain('<trace');
     expect(document.querySelector('dialog.ask-dialog')).toBeNull();
     await editDrawing(document.body, ink, { tool: 'select', full: true });
-    expect(opened[1]!.options).toEqual({ tool: 'select', full: true });
+    expect(opened[1]!.options).toEqual({ tool: 'select', full: true, sketch: true });
   });
 
   it('gives the standalone SVG back once the ink holds anything else than strokes', async () => {
@@ -170,13 +170,13 @@ describe('EMBED-022 the drawing editor for a host application', () => {
     };
     const out = await editDrawing(document.body, '<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free' });
     expect(opened[0]!.initial!.shapes).toEqual([]);
-    expect(opened[0]!.options).toEqual({ tool: 'free' });
+    expect(opened[0]!.options).toEqual({ tool: 'free', sketch: true });
     expect(drawingFormat(out!)).toBe('inkml');
     // In full by default: time and tilt kept.
     expect(out).toContain('name="T"');
     // Compact on request: X, Y and F, rounded, nothing else.
     const compact = await editDrawing(document.body, '<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free', ink: 'compact' });
-    expect(opened[1]!.options).toEqual({ tool: 'free' });
+    expect(opened[1]!.options).toEqual({ tool: 'free', sketch: true });
     expect(compact).toMatch(/^<ink xmlns="http:\/\/www.w3.org\/2003\/InkML">/);
     expect(compact).not.toContain('name="T"');
     expect(compact).toContain('>10 10 0.33,30 20.1 0.78</trace>');
@@ -189,6 +189,19 @@ describe('EMBED-022 the drawing editor for a host application', () => {
       return initial!;
     };
     expect(drawingFormat((await editDrawing(document.body, ink, { ink: 'compact' }))!)).toBe('svg');
+  });
+});
+
+describe('EMBED-026 the sketch bar for a host', () => {
+  const ink = '<ink xmlns="http://www.w3.org/2003/InkML"><trace>10 10, 40 20</trace></ink>';
+
+  it('opens with the sketch bar when asked, and for ink unless told otherwise', async () => {
+    await editDrawing(document.body, null, { sketch: true, full: true });
+    await editDrawing(document.body, toSvg(emptyDrawing()), { sketch: true });
+    await editDrawing(document.body, ink, { sketch: false });
+    await editDrawing(document.body, ink);
+    await editDrawing(document.body, null);
+    expect(opened.map((o) => o.options?.sketch)).toEqual([true, true, undefined, true, undefined]);
   });
 });
 

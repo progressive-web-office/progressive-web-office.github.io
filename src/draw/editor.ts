@@ -18,8 +18,10 @@ import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns }
 import { drawingBody, shapeSvg, toSvg } from './svg';
 import { searchSymbols, symbolDef, type SymbolCategory, type SymbolDef } from './symbols';
 import { askConfirm } from '../app/dialogs';
+import { fitZoom, lassoPick, preferPressure, pressurePreferred, SKETCH_COLOURS, SKETCH_WIDTHS } from './sketch';
 
-export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser';
+/** DRAW-028: the lasso; DRAW-029: the hand, both of the sketch bar. */
+export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser' | 'lasso' | 'hand';
 
 /** PDF-021: how the editor opens — over a picture of a PDF page, for example. */
 export interface DrawOptions {
@@ -36,6 +38,12 @@ export interface DrawOptions {
    * symbols and objects panels hidden until asked for, no export buttons.
    */
   full?: boolean;
+  /**
+   * DRAW-027: a sketch — one bar of icon buttons (pen, eraser, lasso, hand,
+   * colours, widths, pressure, history, zoom, clear) in place of the toolbar
+   * and the properties, shown on demand.
+   */
+  sketch?: boolean;
 }
 
 /** Sizes of text offered (DRAW-001, PDF-021). */
@@ -112,6 +120,11 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       redo.length = 0;
     };
     let style = { stroke: '#000000', fill: 'none', width: 1.5, dash: '' as '' | 'dash' | 'dot', size: 16 };
+    // DRAW-027: the sketch bar, and whether a pen's width follows its pressure (on, unless turned off on this device).
+    const sketch = !!options.sketch;
+    let pressure = sketch ? pressurePreferred() : true;
+    // DRAW-027: the thinnest width of the bar, the one a stroke has at least.
+    if (sketch) style.width = 2;
 
     // --- stage ---------------------------------------------------------------
     const svg = svgEl('svg', { class: 'draw-stage', tabindex: 0, role: 'application', 'aria-roledescription': t('draw.canvas'), 'aria-label': t('draw.canvas') });
@@ -132,7 +145,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     const strokeInput = h('input', { type: 'color', value: style.stroke, 'aria-label': t('draw.stroke') });
     const fillInput = h('input', { type: 'color', value: '#ffffff', 'aria-label': t('draw.fill') });
     const noFill = h('input', { type: 'checkbox', checked: true });
-    const widthInput = h('select', { 'aria-label': t('draw.width') }, ...[0.5, 1, 1.5, 2, 3, 5, 8].map((w) => h('option', { value: String(w), selected: w === 1.5 }, `${w}`)));
+    // DRAW-027: the widths of the sketch bar among them.
+    const widths = [...new Set([0.5, 1, 1.5, 2, 3, 5, 8, ...(sketch ? SKETCH_WIDTHS : [])])].sort((a, b) => a - b);
+    const widthInput = h('select', { 'aria-label': t('draw.width') }, ...widths.map((w) => h('option', { value: String(w), selected: w === style.width }, `${w}`)));
     const dashInput = h('select', { 'aria-label': t('draw.dash') }, h('option', { value: '' }, '———'), h('option', { value: 'dash' }, '– – –'), h('option', { value: 'dot' }, '· · ·'));
     const refInput = h('input', { type: 'text', size: 5, 'aria-label': t('draw.ref') });
     const valueInput = h('input', { type: 'text', size: 10, 'aria-label': t('draw.value') });
@@ -334,6 +349,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (focused) objects.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
       undoBtn.disabled = !undo.length;
       redoBtn.disabled = !redo.length;
+      syncSketch();
       netlistBtn.hidden = bomBtn.hidden = !electrical();
       status.textContent = selected.length ? t('draw.selected', { n: selected.length, name: one ? shapeName(one) : '' }) : '';
     };
@@ -356,6 +372,12 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (chosen) return chosen.id;
       for (let i = d.shapes.length - 1; i >= 0; i--) if (near(d.shapes[i]!)) return d.shapes[i]!.id;
       return undefined;
+    };
+    /** DRAW-028: the box around the selected shapes. */
+    const selectionBox = (): [number, number, number, number] | undefined => {
+      const boxes = sel().map((s) => bbox(s) ?? domBox(s.id)).filter((b): b is [number, number, number, number] => !!b);
+      if (!boxes.length) return undefined;
+      return [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
     };
     const toggle = (id: string): string[] => (selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
@@ -391,7 +413,11 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       | { kind: 'resize'; id: string; from: Pt }
       | { kind: 'end'; id: string; which: 'start' | 'end' }
       | { kind: 'bend'; id: string; index: number }
-      | { kind: 'erase'; last: Pt; erased: boolean };
+      | { kind: 'erase'; last: Pt; erased: boolean }
+      // DRAW-028: the loop of the lasso, drawn over the drawing.
+      | { kind: 'lasso'; points: Pt[]; el: SVGPolylineElement }
+      // DRAW-029: the view moved by the hand, in pixels on screen.
+      | { kind: 'pan'; x: number; y: number };
     let drag: Drag | undefined;
     /** The pointer that began the drag: another one (a palm under the pen) neither moves nor ends it. */
     let dragPointer: { id: number; type: string } | undefined;
@@ -440,6 +466,30 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         drag = { kind: 'erase', last: p, erased: false };
         return eraseAlong(drag, p, p);
       }
+      // DRAW-029: the hand moves the view, whatever the pointer, and draws nothing.
+      if (tool === 'hand') {
+        svg.focus();
+        capture(e);
+        drag = { kind: 'pan', x: e.clientX, y: e.clientY };
+        svg.classList.add('panning');
+        return;
+      }
+      // DRAW-028: the lasso; a press on what it selected drags it, as with the select tool.
+      if (tool === 'lasso') {
+        svg.focus();
+        capture(e);
+        const p = point(e);
+        const box = selectionBox();
+        if (box && p[0] >= box[0] - 3 && p[0] <= box[2] + 3 && p[1] >= box[1] - 3 && p[1] <= box[3] + 3) {
+          snapshot();
+          drag = { kind: 'move', from: snapPt(p), last: snapPt(p), moved: false };
+          return;
+        }
+        const el = svgEl('polyline', { class: 'draw-lasso', points: `${p[0]},${p[1]}` });
+        overlay.append(el);
+        drag = { kind: 'lasso', points: [p], el };
+        return;
+      }
       if (isDouble(e)) {
         drag = undefined;
         // The text typed in place keeps the focus (PDF-021).
@@ -486,7 +536,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (tool === 'rect' || tool === 'ellipse') shape = { id, kind: tool, x: at[0], y: at[1], w: 0, h: 0, ...st, fill: style.fill };
       // DRAW-023: a pen keeps its pressure at each point.
       // DRAW-025: and the time and tilt of each point.
-      else if (tool === 'free') shape = { id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width), ...(e.pointerType === 'pen' ? { pressure: [pressureOf(e)], time: [0], tilt: [tiltOf(e)] } : {}) };
+      // DRAW-027: the pressure turned off, a pen draws one width, as a mouse.
+      else if (tool === 'free') shape = { id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width), ...(e.pointerType === 'pen' && pressure ? { pressure: [pressureOf(e)], time: [0], tilt: [tiltOf(e)] } : {}) };
       // MARK-002: the highlighter.
       else if (tool === 'highlight') shape = highlightShape(id, [p]);
       else if (tool === 'text') {
@@ -523,7 +574,20 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         return;
       }
       if (otherPointer(e)) return;
+      if (drag.kind === 'pan') {
+        stage.scrollLeft -= e.clientX - drag.x;
+        stage.scrollTop -= e.clientY - drag.y;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        return;
+      }
       const p = point(e);
+      if (drag.kind === 'lasso') {
+        const box = svg.getBoundingClientRect();
+        for (const ev of movesOf(e)) drag.points.push(point(ev, box));
+        drag.el.setAttribute('points', drag.points.map(([x, y]) => `${x},${y}`).join(' '));
+        return;
+      }
       if (drag.kind === 'erase') {
         const box = svg.getBoundingClientRect();
         for (const ev of movesOf(e)) {
@@ -619,8 +683,15 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       drag = undefined;
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      if (!dr || dr.kind === 'erase') return;
+      svg.classList.remove('panning');
+      if (!dr || dr.kind === 'erase' || dr.kind === 'pan') return;
       if (dr.kind === 'move' && !dr.moved) undo.pop();
+      // DRAW-028: the strokes half inside the loop, the other shapes by their centre.
+      if (dr.kind === 'lasso') {
+        dr.el.remove();
+        dr.points.push(point(e));
+        return select(lassoPick(d.shapes, dr.points, (s) => domBox(s.id)));
+      }
       if (dr.kind === 'band') {
         const p = point(e);
         const [x0, x1] = [Math.min(dr.from[0], p[0]), Math.max(dr.from[0], p[0])];
@@ -664,7 +735,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           delete s.tilt;
           s.points = simplify(s.points, 0.8).map(round);
         }
-        selected = [s.id];
+        // DRAW-027: in a sketch, a stroke drawn is not selected: the next colour or width is for the next strokes.
+        selected = sketch && s.kind === 'free' ? [] : [s.id];
       }
       render();
     };
@@ -976,7 +1048,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       },
       cancel: (): void => {
         if (!drag) return;
-        if (drag.kind === 'band') drag.el.remove();
+        if (drag.kind === 'band' || drag.kind === 'lasso') drag.el.remove();
+        else if (drag.kind === 'pan') svg.classList.remove('panning');
         else if (drag.kind === 'erase') {
           const before = drag.erased ? undo.pop() : undefined;
           if (before) d = JSON.parse(before) as Drawing;
@@ -1052,6 +1125,13 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       if (mod && e.key.toLowerCase() === 'a') return void (e.preventDefault(), select(d.shapes.map((s) => s.id)));
       if (mod || e.altKey) return;
       if (e.key === 'Delete' || e.key === 'Backspace') return void (e.preventDefault(), del());
+      // DRAW-027: in a sketch, Escape lets go of the selection, else asks before discarding (the dialog's cancel).
+      if (e.key === 'Escape' && sketch) {
+        if (!selected.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return select([]);
+      }
       if (e.key === 'Escape' && (selected.length || tool !== 'select')) {
         e.preventDefault();
         e.stopPropagation();
@@ -1070,6 +1150,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       // DRAW-024: the eraser.
       if (e.key === 'e' || e.key === 'E') return setTool('eraser');
       if (e.key === 'm' || e.key === 'M') return flip();
+      // DRAW-028, DRAW-029: the lasso and the hand of the sketch bar.
+      if (sketch && (e.key === 'l' || e.key === 'L')) return setTool('lasso');
+      if (sketch && (e.key === 'h' || e.key === 'H')) return setTool('hand');
     }
     svg.addEventListener('keydown', onKey);
 
@@ -1084,7 +1167,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       return b;
     });
     const syncTools = (): void => {
-      for (const b of toolButtons) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+      for (const b of [...toolButtons, ...sketchTools]) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
       svg.dataset.tool = tool;
     };
     const setTool = (value: Tool): void => {
@@ -1260,38 +1343,200 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       lineProps,
       textProps,
     );
+    // --- DRAW-027: the sketch bar ------------------------------------------------------
+    const icon = (paths: string): string => `<svg xmlns="${SVG_NS}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    /** A button of the bar: its name read, its title shown, its icon drawn. */
+    const sketchButton = (label: string, run: () => void, art: string, opts: { title?: string; className?: string; svg?: boolean } = {}): HTMLButtonElement => {
+      const b = button(label, run, { text: opts.svg ? '' : art, title: opts.title ?? label, ...(opts.className ? { className: opts.className } : {}) });
+      if (opts.svg) b.innerHTML = art;
+      return b;
+    };
+    const ICONS = {
+      pen: icon('<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>'),
+      eraser: icon('<path d="M4 15l9-9 7 7-7 7H9z"/><path d="M9 10l7 7"/><path d="M13 20h8"/>'),
+      lasso: icon('<ellipse cx="12" cy="9" rx="8" ry="5" stroke-dasharray="3 2.5"/><path d="M7 13c-1.5 2.5-.5 6 3 7"/>'),
+      hand: icon('<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 11V6a1.5 1.5 0 0 1 3 0v6"/><path d="M17 10a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.6-1.5L8 13"/>'),
+      pressure: icon('<path d="M3 19C8 7 13 21 21 5C14 15 9 3 3 19z" fill="currentColor" stroke-width="1"/>'),
+      fit: icon('<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/>'),
+      recentre: icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v5"/><path d="M12 17v5"/><path d="M2 12h5"/><path d="M17 12h5"/>'),
+      clear: icon('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>'),
+    };
+    const sketchTools = sketch
+      ? ([
+          ['free', t('draw.sketch.pen'), ICONS.pen, t('draw.sketch.penTitle')],
+          ['eraser', t('draw.eraser'), ICONS.eraser, t('draw.eraserTitle')],
+          ['lasso', t('draw.sketch.lasso'), ICONS.lasso, t('draw.sketch.lassoTitle')],
+          ['hand', t('draw.sketch.hand'), ICONS.hand, t('draw.sketch.handTitle')],
+        ] as const).map(([value, label, art, title]) => {
+          const b = sketchButton(label, () => setTool(value), art, { title, svg: true });
+          b.dataset.tool = value;
+          return b;
+        })
+      : [];
+    /** DRAW-027: a colour or a width for the next strokes, and for the selected shapes in one step. */
+    const pickColour = (colour: string): void => {
+      style.stroke = colour;
+      strokeInput.value = colour;
+      applyStyle({ stroke: colour } as Partial<Shape>);
+      syncSketch();
+    };
+    const pickWidth = (w: number): void => {
+      style.width = w;
+      widthInput.value = String(w);
+      applyStyle({ width: w } as Partial<Shape>);
+      syncSketch();
+    };
+    const swatches = SKETCH_COLOURS.map(({ colour, name }) => {
+      const b = sketchButton(t(name as Parameters<typeof t>[0]), () => pickColour(colour), '', { className: 'draw-swatch' });
+      b.style.setProperty('--swatch', colour);
+      b.dataset.colour = colour;
+      return b;
+    });
+    // Any colour: the system picker, the selection changed once it is closed.
+    const anyInput = h('input', { type: 'color', value: '#000000', 'aria-label': t('draw.sketch.pickColour'), title: t('draw.sketch.pickColour'), tabindex: -1, class: 'draw-any-input' });
+    const anyBtn = sketchButton(
+      t('draw.sketch.anyColour'),
+      () => {
+        anyInput.value = /^#[0-9a-f]{6}$/i.test(style.stroke) ? style.stroke : '#000000';
+        try {
+          anyInput.showPicker();
+        } catch {
+          anyInput.click();
+        }
+      },
+      '+',
+      { title: t('draw.sketch.anyColourTitle'), className: 'draw-swatch draw-any' },
+    );
+    anyInput.addEventListener('input', () => {
+      style.stroke = anyInput.value;
+      strokeInput.value = anyInput.value;
+      syncSketch();
+    });
+    anyInput.addEventListener('change', () => pickColour(anyInput.value));
+    const widthDots = SKETCH_WIDTHS.map((w) => {
+      const b = sketchButton(t('draw.sketch.width', { n: w }), () => pickWidth(w), '', { className: 'draw-dot' });
+      b.style.setProperty('--dot', `${Math.round(3 + w)}px`);
+      b.dataset.width = String(w);
+      return b;
+    });
+    const pressureBtn = sketchButton(
+      t('draw.sketch.pressure'),
+      () => {
+        pressure = !pressure;
+        preferPressure(pressure);
+        syncSketch();
+      },
+      ICONS.pressure,
+      { title: t('draw.sketch.pressureTitle'), svg: true },
+    );
+    const sketchUndo = sketchButton(t('common.undo'), doUndo, '↶');
+    const sketchRedo = sketchButton(t('common.redo'), doRedo, '↷');
+    /** The part of the view not under the tools nor the panels: the scrolled area within its padding. */
+    const viewRoom = (): { left: number; top: number; w: number; h: number } => {
+      const box = getComputedStyle(stage);
+      const [pl, pt, pr, pb] = [box.paddingLeft, box.paddingTop, box.paddingRight, box.paddingBottom].map((v) => parseFloat(v) || 0) as [number, number, number, number];
+      const r = stage.getBoundingClientRect();
+      return { left: r.left + stage.clientLeft + pl, top: r.top + stage.clientTop + pt, w: stage.clientWidth - pl - pr, h: stage.clientHeight - pt - pb };
+    };
+    /** DRAW-027: the drawing's centre in the middle of the view, at the same zoom. */
+    const recentre = (): void => {
+      const room = viewRoom();
+      const s = svg.getBoundingClientRect();
+      stage.scrollLeft += s.left + s.width / 2 - (room.left + room.w / 2);
+      stage.scrollTop += s.top + s.height / 2 - (room.top + room.h / 2);
+    };
+    /** DRAW-027: zoomed so that the whole drawing is in view (twice: the scroll bars may go), then centred. */
+    const fitView = (): void => {
+      for (let i = 0; i < 2; i++) {
+        const room = viewRoom();
+        const z = fitZoom(room.w, room.h, d.width, d.height);
+        if (z && Math.abs(z - zoom) > 1e-3) zoomPan.setZoom(z);
+      }
+      recentre();
+    };
+    /** DRAW-027: every shape removed, in one step to undo, without a question. */
+    const clearAll = (): void => {
+      if (!d.shapes.length) return;
+      snapshot();
+      d.shapes = [];
+      select([]);
+    };
+    const moreBtn = sketchButton(t('draw.sketch.more'), () => undefined, '⋯', { title: t('draw.sketch.moreTitle') });
+    moreBtn.setAttribute('aria-expanded', 'false');
+    const group = (label: string, ...kids: HTMLElement[]): HTMLElement => h('span', { class: 'draw-sketch-group', role: 'group', 'aria-label': label }, ...kids);
+    const sketchBar = h(
+      'div',
+      { class: 'draw-sketch', role: 'toolbar', 'aria-label': t('draw.sketch.tools') },
+      group(t('draw.tools'), ...sketchTools),
+      group(t('draw.stroke'), ...swatches, h('span', { class: 'draw-any-wrap' }, anyBtn, anyInput)),
+      group(t('draw.width'), ...widthDots, pressureBtn),
+      group(t('draw.sketch.history'), sketchUndo, sketchRedo),
+      group(
+        t('draw.sketch.view'),
+        sketchButton(t('draw.zoomIn'), () => setZoom(zoom * 1.25), '+', { title: t('draw.zoomIn') }),
+        sketchButton(t('draw.zoomOut'), () => setZoom(zoom / 1.25), '−', { title: t('draw.zoomOut') }),
+        sketchButton(t('draw.sketch.fitView'), fitView, ICONS.fit, { title: t('draw.sketch.fitViewTitle'), svg: true }),
+        sketchButton(t('draw.sketch.recentre'), recentre, ICONS.recentre, { title: t('draw.sketch.recentreTitle'), svg: true }),
+      ),
+      group(
+        t('draw.sketch.more'),
+        sketchButton(t('draw.sketch.clear'), clearAll, ICONS.clear, { title: t('draw.sketch.clearTitle'), svg: true }),
+        moreBtn,
+        // ✕ keeps the drawing, as Done does.
+        sketchButton(t('draw.sketch.close'), () => finish(d), '✕', { title: t('draw.sketch.closeTitle'), className: 'draw-sketch-close' }),
+      ),
+    );
+    /** DRAW-027: the bar shows the tool, the colour and the width chosen, the pressure, what can be undone. */
+    function syncSketch(): void {
+      if (!sketch) return;
+      const colour = style.stroke.toLowerCase();
+      let preset = false;
+      for (const b of swatches) {
+        const on = b.dataset.colour === colour;
+        preset ||= on;
+        b.setAttribute('aria-pressed', String(on));
+      }
+      anyBtn.setAttribute('aria-pressed', String(!preset));
+      anyBtn.style.setProperty('--swatch', preset ? 'transparent' : colour);
+      for (const b of widthDots) b.setAttribute('aria-pressed', String(Number(b.dataset.width) === style.width));
+      pressureBtn.setAttribute('aria-pressed', String(pressure));
+      sketchUndo.disabled = !undo.length;
+      sketchRedo.disabled = !redo.length;
+    }
     const title = h('h2', { id: 'draw-title' }, options.title ?? t('draw.title'));
     const body = h('div', { class: 'draw-body' }, library, h('div', { class: 'draw-main' }, stage, status), side);
+    const rows: HTMLElement[] = [
+      toolbarEl,
+      propsEl,
+      // A page of a PDF is not exported on its own.
+      ...(options.full
+        ? []
+        : [
+            h(
+              'div',
+              { class: 'draw-footer' },
+              h('label', {}, `${t('draw.alt')} `, alt),
+              ...(options.fixedSize
+                ? []
+                : [h('label', {}, `${t('draw.widthPx')} `, widthSize), h('label', {}, `${t('draw.heightPx')} `, heightSize), button(t('draw.fit'), fit, { title: t('draw.fitTitle') })]),
+              button(t('draw.exportSvg'), exportSvg),
+              button(t('draw.exportPng'), () => void exportAsPng()),
+              button(t('draw.exportPdf'), () => void exportAsPdf(), { title: t('draw.exportPdfTitle') }),
+              button(t('draw.exportInk'), () => void exportInk(), { title: t('draw.exportInkTitle') }),
+              netlistBtn,
+              bomBtn,
+            ),
+          ]),
+    ];
+    // DRAW-027: in a sketch, the rows of tools wait behind "More tools".
+    for (const row of sketch ? rows : []) row.hidden = true;
     // DRAW-022: the drawing has the whole window, the tools over it.
-    immersive({
-      dialog,
-      title,
-      actions,
-      body,
-      scroller: stage,
-      rows: [
-        toolbarEl,
-        propsEl,
-        // A page of a PDF is not exported on its own.
-        ...(options.full
-          ? []
-          : [
-              h(
-                'div',
-                { class: 'draw-footer' },
-                h('label', {}, `${t('draw.alt')} `, alt),
-                ...(options.fixedSize
-                  ? []
-                  : [h('label', {}, `${t('draw.widthPx')} `, widthSize), h('label', {}, `${t('draw.heightPx')} `, heightSize), button(t('draw.fit'), fit, { title: t('draw.fitTitle') })]),
-                button(t('draw.exportSvg'), exportSvg),
-                button(t('draw.exportPng'), () => void exportAsPng()),
-                button(t('draw.exportPdf'), () => void exportAsPdf(), { title: t('draw.exportPdfTitle') }),
-                button(t('draw.exportInk'), () => void exportInk(), { title: t('draw.exportInkTitle') }),
-                netlistBtn,
-                bomBtn,
-              ),
-            ]),
-      ],
+    const layout = immersive({ dialog, title, actions, body, scroller: stage, rows: sketch ? [sketchBar, ...rows] : rows });
+    moreBtn.addEventListener('click', () => {
+      const open = moreBtn.getAttribute('aria-expanded') !== 'true';
+      moreBtn.setAttribute('aria-expanded', String(open));
+      for (const row of rows) row.hidden = !open;
+      layout.relayout();
     });
     dialog.addEventListener('cancel', async (e) => {
       e.preventDefault();

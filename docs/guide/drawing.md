@@ -35,9 +35,9 @@ A document outside a folder keeps its drawings inside.
 
 An **`.inkml` file** (the W3C ink format that pens and tablets write) opens
 the same way: its **✏️ Edit the drawing** gives its strokes as freehand
-strokes, as wide as the pen pressed when the file has the pressure. It is
-saved back as InkML while it holds only strokes; add a shape or a text and it
-becomes an `.svg` drawing.
+strokes, as wide as the pen pressed when the file has the pressure, with the
+[sketch bar](#the-sketch-bar). It is saved back as InkML while it holds only
+strokes; add a shape or a text and it becomes an `.svg` drawing.
 
 ### A drawing changed by another program
 
@@ -96,6 +96,41 @@ varying width.
 Once the editor has seen the pen, a **finger no longer draws**: the hand
 resting on the screen leaves no marks, one finger moves the view and two
 fingers zoom. The mouse draws as before.
+
+### The sketch bar
+
+A sketch — an `.inkml` file, or a sketch an application embedding PWO opens
+as such — has one bar of large icon buttons, made for a finger or a pen, in
+place of the toolbar and the properties. On a narrow screen it wraps onto
+more rows. In order:
+
+- **Pen**, **Eraser**, **Lasso** (<kbd>L</kbd>) and **Hand**
+  (<kbd>H</kbd>); the chosen tool is outlined;
+- eight **colours** (white, light grey, yellow, red, green, blue, purple,
+  black) and **+** for any colour, from the system's picker; the current
+  colour is ringed;
+- four **widths** (2, 4, 8 and 16), drawn as dots;
+- **Pressure**: on, a pen's stroke is as wide as it presses; off, it has one
+  width. The choice is remembered on the device;
+- **Undo** and **Redo**;
+- **Zoom in**, **Zoom out**, **Fit to the view** (the whole drawing in
+  sight) and **Recentre** (the middle of the drawing in the middle of the
+  view, at the same zoom);
+- **Clear** removes everything, at once; **Undo** brings it back;
+- **More tools** shows the full toolbar and properties (shapes, text,
+  symbols, export), and hides them again;
+- **✕** finishes, keeping the drawing, as **Done** does. <kbd>Escape</kbd>
+  still asks before discarding the changes.
+
+A colour or a width applies to the next strokes, and to the selected shapes
+(one step to undo). A stroke just drawn is not selected, so the next colour
+is for the next stroke only.
+
+The **lasso** selects by drawing a loop around: a stroke is taken when at
+least half of its points are inside the loop, another shape when its centre
+is. Drag the selection to move it, pick a colour or a width to change it,
+or press <kbd>Delete</kbd>. The **hand** moves the view when dragged — with a
+finger, a pen or the mouse — and draws nothing.
 
 ### Formatting text
 
@@ -217,6 +252,7 @@ bottom of the editor:
 | Ctrl+A | Select all |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | E | The eraser |
+| L / H | The lasso / the hand ([sketch bar](#the-sketch-bar)) |
 | Escape | Clear the selection and go back to the select tool |
 
 The **Objects** list on the right names every shape — "Resistor R1 4.7 kΩ",

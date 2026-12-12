@@ -181,7 +181,8 @@ test('a host application opens its SVG files in the drawing editor and gets the 
   expect(await status(ink)).toBe('drawing');
   await open(ink, {});
   await expect(again.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(1);
-  await expect(again.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // EMBED-026: ink opens with the sketch bar, its pen chosen.
+  await expect(again.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await again.getByRole('button', { name: 'Done' }).click();
   const inkBack = await result();
   expect(await format(inkBack)).toBe('inkml');
@@ -224,7 +225,8 @@ test('a host application shows a sketch of a note as a picture, and keeps its in
   // An empty sketch, drawn with the pen, given back as compact ink.
   await open('<ink xmlns="http://www.w3.org/2003/InkML"/>', { tool: 'free', ink: 'compact' });
   const dialog = page.getByRole('dialog', { name: 'Drawing' });
-  await expect(dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // EMBED-026: with the sketch bar, its pen chosen.
+  await expect(dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => {
     const svg = document.querySelector('svg.draw-stage')!;
     const r = svg.getBoundingClientRect();

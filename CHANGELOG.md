@@ -10,6 +10,23 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **A sketch bar in the drawing editor** (DRAW-027, DRAW-028, DRAW-029,
+  EMBED-026): a sketch, or ink, opens with one bar of icon buttons, large
+  enough for a finger and wrapping on a narrow window, in place of the
+  toolbar and the properties: the pen, the eraser, a lasso and a hand;
+  eight colours and any colour from the system picker; four widths drawn
+  as dots; a pressure toggle, on by default and remembered on the device
+  (off, a pen draws one width); undo and redo; zoom in, zoom out, fit the
+  whole drawing to the view and recentre it; clear, in one step that undo
+  brings back; *More tools* for the full toolbar and properties; and ✕,
+  which keeps the drawing as Done does. A colour or a width goes to the
+  next strokes and to the selected shapes, in one step to undo. The lasso
+  (L) selects the strokes with at least half of their points inside its
+  loop and the other shapes whose centre is inside, to move, recolour,
+  resize or delete them; the hand (H) moves the view with a finger, a pen
+  or a mouse and draws nothing. PWO opens its `.inkml` files with it;
+  `editDrawing(host, text, { sketch: true })` asks for it, and InkML opens
+  with it unless `sketch: false` is given; the embedding API is now 1.9.0.
 - **The file of a picture renamed or moved from its menu** (EMBED-025): in
   a note of a host's vault whose host renames its files, the menu of a
   picture linked to a file offers *Rename or move the file…*. The new name,
