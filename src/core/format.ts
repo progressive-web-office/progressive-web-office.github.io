@@ -42,8 +42,11 @@ export function formatLabel(format: DocumentFormat): string {
 }
 
 
+/** DRAW-025: the start of an InkML file (its declaration and comments, then the ink element). */
+export const INKML_START = /^(?:\s|\uFEFF|<\?[^>]*\?>|<!--[\s\S]*?-->)*<(?:\w+:)?ink[\s>/]/;
+
 /** File extensions accepted by the open dialog. */
-export const ACCEPTED_EXTENSIONS = ['.docx', '.odt', '.md', '.markdown', '.mdz', '.textpack', '.tex', '.jl', '.zip', '.xlsx', '.ods', '.csv', '.tsv', '.pptx', '.odp', '.pdf', '.ott', '.ots', '.otp', '.dotx', '.xltx', '.potx', '.txt', '.c', '.h', '.cpp', '.hpp', '.py', '.java', '.js', '.ts', '.json', '.html', '.css', '.mcd', '.base', '.sqlite', '.sqlite3', '.db', '.kdbx', '.canvas', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ora'];
+export const ACCEPTED_EXTENSIONS = ['.docx', '.odt', '.md', '.markdown', '.mdz', '.textpack', '.tex', '.jl', '.zip', '.xlsx', '.ods', '.csv', '.tsv', '.pptx', '.odp', '.pdf', '.ott', '.ots', '.otp', '.dotx', '.xltx', '.potx', '.txt', '.c', '.h', '.cpp', '.hpp', '.py', '.java', '.js', '.ts', '.json', '.html', '.css', '.mcd', '.base', '.sqlite', '.sqlite3', '.db', '.kdbx', '.canvas', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ora', '.inkml'];
 
 export function formatKind(format: DocumentFormat): DocumentKind {
   switch (format) {
@@ -119,6 +122,8 @@ export function detectFormat(name: string, bytes: Uint8Array): DocumentFormat | 
   // DOC-039: a marimo notebook (cells as `@app.cell` functions); other Python files are source files.
   if (ext === 'py' && isMarimo(new TextDecoder().decode(bytes))) return 'marimo';
   if (ext === 'svg' && /<svg[\s>]/.test(new TextDecoder().decode(bytes.subarray(0, 4096)))) return 'image';
+  // DRAW-025: the strokes of an InkML file open as a drawing.
+  if (ext === 'inkml' && INKML_START.test(new TextDecoder().decode(bytes.subarray(0, 4096)))) return 'image';
   if (TEXT_EXTENSIONS.has(ext) || TEXT_NAMES.test(baseName(name))) return 'text';
   return null;
 }

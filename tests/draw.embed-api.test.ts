@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DrawOptions } from '../src/draw/editor';
+import { emptyDrawing, type Drawing } from '../src/draw/model';
+import { toSvg } from '../src/draw/svg';
+
+/** What the editor was opened with, and what it gives back. */
+const opened: { host?: HTMLElement; initial?: Drawing; options?: DrawOptions }[] = [];
+let answer: (d: Drawing | undefined) => Drawing | null = (d) => d ?? emptyDrawing();
+
+vi.mock('../src/draw/editor', () => ({
+  editDrawing: (host: HTMLElement, initial?: Drawing, options?: DrawOptions) => {
+    opened.push({ host, initial: initial && structuredClone(initial), options });
+    return Promise.resolve(answer(initial));
+  },
+}));
+
+const { drawingFormat, drawingStatus, editDrawing, isDrawing } = await import('../src/draw/embed-api');
+
+beforeEach(() => {
+  opened.length = 0;
+  answer = (d) => d ?? emptyDrawing();
+  document.body.replaceChildren();
+});
+
+/** Answers the question asked in the page (DRAW-026): a choice, or Cancel. */
+async function choose(choice: number | null): Promise<void> {
+  await expect.poll(() => document.querySelectorAll('dialog.ask-dialog').length).toBe(1);
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.ask-dialog')!;
+  if (choice === null) [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click();
+  else {
+    dialog.querySelectorAll<HTMLInputElement>('input[type=radio]')[choice]!.checked = true;
+    dialog.querySelector('form')!.requestSubmit();
+  }
+}
+
+describe('EMBED-022 the drawing editor for a host application', () => {
+  it('tells a drawing made here from another SVG', () => {
+    const d = emptyDrawing(100, 80);
+    d.shapes.push({ id: 'a', kind: 'free', points: [[0, 0], [10, 10]], pressure: [0.3, 0.7] });
+    expect(isDrawing(toSvg(d))).toBe(true);
+    expect(isDrawing('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toBe(false);
+    expect(isDrawing('')).toBe(false);
+  });
+
+  it('opens a drawing made here as it was saved, and gives back the standalone SVG', async () => {
+    const d = emptyDrawing(300, 200);
+    d.shapes.push({ id: 'p', kind: 'free', points: [[10, 10], [40, 20]], pressure: [0.2, 0.9], width: 3 });
+    const host = document.createElement('div');
+    answer = (initial) => {
+      initial!.shapes.push({ id: 'r', kind: 'rect', x: 5, y: 5, w: 20, h: 10 });
+      return initial!;
+    };
+    const out = await editDrawing(host, toSvg(d), { tool: 'free', full: true, title: 'Sketch' });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]!.host).toBe(host);
+    expect(opened[0]!.initial).toEqual(d);
+    expect(opened[0]!.options).toEqual({ tool: 'free', full: true, title: 'Sketch' });
+    expect(out).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="300" height="200"/);
+    expect(isDrawing(out!)).toBe(true);
+    expect(out).toContain('&quot;pressure&quot;:[0.2,0.9]');
+    expect(out).toContain('<rect data-id="r"');
+  });
+
+  it('opens an SVG made elsewhere with its simple shapes editable', async () => {
+    const out = await editDrawing(document.body, '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><circle cx="30" cy="30" r="10" fill="red"/></svg>');
+    const initial = opened[0]!.initial!;
+    expect([initial.width, initial.height]).toEqual([120, 60]);
+    expect(initial.shapes).toEqual([expect.objectContaining({ kind: 'ellipse', x: 20, y: 20, w: 20, h: 20, fill: 'red' })]);
+    expect(opened[0]!.options).toEqual({});
+    expect(isDrawing(out!)).toBe(true);
+  });
+
+  it('starts a new drawing from nothing', async () => {
+    await editDrawing(document.body, null, { tool: 'free' });
+    await editDrawing(document.body, '');
+    expect(opened.map((o) => o.initial)).toEqual([undefined, undefined]);
+    expect(opened[0]!.options).toEqual({ tool: 'free' });
+  });
+
+  it('gives back nothing when the user cancels', async () => {
+    answer = () => null;
+    expect(await editDrawing(document.body, null)).toBeNull();
+  });
+
+  it('refuses what is not an SVG picture', async () => {
+    await expect(editDrawing(document.body, 'not a picture')).rejects.toThrow(/SVG/);
+    expect(opened).toHaveLength(0);
+  });
+
+  it('tells a drawing changed elsewhere, and asks which one to edit before opening it (DRAW-026)', async () => {
+    const d = emptyDrawing(200, 100);
+    d.shapes.push({ id: 'r', kind: 'rect', x: 10, y: 10, w: 20, h: 20 });
+    const svg = toSvg(d);
+    const changed = svg.replace('</svg>', '<circle cx="150" cy="50" r="10"/></svg>');
+    expect(await drawingStatus(svg)).toBe('drawing');
+    expect(await drawingStatus(changed)).toBe('changed');
+    expect(await drawingStatus('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBe('foreign');
+    // Unchanged: no question.
+    await editDrawing(document.body, svg);
+    expect(document.querySelector('dialog.ask-dialog')).toBeNull();
+    // Cancelled: the editor does not open, nothing comes back.
+    let out = editDrawing(document.body, changed);
+    await choose(null);
+    expect(await out).toBeNull();
+    expect(opened).toHaveLength(1);
+    // The SVG as it is.
+    out = editDrawing(document.body, changed);
+    await choose(0);
+    await out;
+    expect(opened[1]!.initial!.shapes.map((s) => s.kind)).toEqual(['rect', 'ellipse']);
+    // The drawing of PWO.
+    out = editDrawing(document.body, changed);
+    await choose(1);
+    await out;
+    expect(opened[2]!.initial).toEqual(d);
+  });
+
+  const ink = `<?xml version="1.0" encoding="UTF-8"?>
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <traceFormat><channel name="X" type="decimal"/><channel name="Y" type="decimal"/><channel name="F" type="decimal" min="0" max="1"/></traceFormat>
+  <trace>10 10 0.2, 40 20 0.8, 70 10 0.5</trace>
+</ink>`;
+
+  it('tells an SVG from InkML by its root, at once', () => {
+    expect(drawingFormat(ink)).toBe('inkml');
+    expect(drawingFormat('<ink xmlns="http://www.w3.org/2003/InkML"/>')).toBe('inkml');
+    expect(drawingFormat(toSvg(emptyDrawing()))).toBe('svg');
+    expect(drawingFormat('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBe('svg');
+    // An ink of another namespace, a broken text, nothing.
+    expect(drawingFormat('<ink xmlns="urn:other"/>')).toBeNull();
+    expect(drawingFormat('<svg')).toBeNull();
+    expect(drawingFormat('')).toBeNull();
+    expect(drawingFormat('not a picture')).toBeNull();
+  });
+
+  it('opens InkML as freehand strokes, and gives InkML back while the drawing holds only strokes', async () => {
+    expect(await drawingStatus(ink)).toBe('drawing');
+    const out = await editDrawing(document.body, ink);
+    const initial = opened[0]!.initial!;
+    expect(initial.shapes).toEqual([expect.objectContaining({ kind: 'free', points: [[10, 10], [40, 20], [70, 10]], pressure: [0.2, 0.8, 0.5] })]);
+    // At once with the freehand tool, unless the host says otherwise.
+    expect(opened[0]!.options).toEqual({ tool: 'free' });
+    expect(drawingFormat(out!)).toBe('inkml');
+    expect(out).toContain('<trace');
+    expect(document.querySelector('dialog.ask-dialog')).toBeNull();
+    await editDrawing(document.body, ink, { tool: 'select', full: true });
+    expect(opened[1]!.options).toEqual({ tool: 'select', full: true });
+  });
+
+  it('gives the standalone SVG back once the ink holds anything else than strokes', async () => {
+    answer = (initial) => {
+      initial!.shapes.push({ id: 'r', kind: 'rect', x: 5, y: 5, w: 20, h: 10 });
+      return initial!;
+    };
+    const out = await editDrawing(document.body, ink);
+    expect(drawingFormat(out!)).toBe('svg');
+    expect(isDrawing(out!)).toBe(true);
+    expect(out).toContain('<metadata id="pwo-ink">');
+  });
+
+  it('gives nothing back when the user cancels the ink', async () => {
+    answer = () => null;
+    expect(await editDrawing(document.body, ink)).toBeNull();
+  });
+});

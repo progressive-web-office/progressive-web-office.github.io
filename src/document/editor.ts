@@ -3238,13 +3238,15 @@ export class DocumentEditor implements EditorView {
     if (this.readOnly) return;
     const node = pos !== undefined ? this.view.state.doc.nodeAt(pos) : null;
     const res = node?.type === schema.nodes.image ? this.doc.resources.get(node.attrs.image as string) : undefined;
-    const [{ editDrawing }, { fromSvg, toSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg')]);
+    const [{ editDrawing }, { toSvg }, { drawingFromSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/open')]);
     let initial;
     try {
-      initial = res ? fromSvg(new TextDecoder().decode(res.data)) : undefined;
+      // DRAW-026: a drawing changed elsewhere asks which one to edit.
+      initial = res ? await drawingFromSvg(new TextDecoder().decode(res.data)) : undefined;
     } catch {
       initial = undefined;
     }
+    if (initial === null) return this.refocus();
     if (initial && !initial.alt && node?.attrs.alt) initial.alt = node.attrs.alt as string;
     const drawing = await editDrawing(this.element, initial);
     if (!drawing) return this.refocus();

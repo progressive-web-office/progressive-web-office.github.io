@@ -49,3 +49,147 @@ test('the manifest names files the build serves (EMBED-002)', async ({ request }
     expect((await request.get(`./${file}`)).ok(), file).toBe(true);
   }
 });
+
+test('a host application opens its SVG files in the drawing editor and gets the SVG back (EMBED-022)', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(String(e)));
+  await page.route('**/draw-host.html', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': HOST_CSP },
+      body: '<!doctype html><meta charset="utf-8"><title>Host</title><main id="out"></main><script type="module" src="./draw-host.js"></script>',
+    }),
+  );
+  // The host links the stylesheets of the manifest, then keeps the module at hand.
+  await page.route('**/draw-host.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `
+        const manifest = await (await fetch('./embed-manifest.json')).json();
+        for (const href of manifest.styles) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+        window.pwo = await import('./embed.js');
+        document.body.dataset.ready = 'yes';
+      `,
+    }),
+  );
+  await page.goto('./draw-host.html');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
+  const open = (svg: string | null, options: object): Promise<void> =>
+    page.evaluate(
+      ([svg, options]) => {
+        const pwo = (window as unknown as { pwo: { editDrawing(host: HTMLElement, svg: string | null, o: object): Promise<string | null> } }).pwo;
+        delete document.body.dataset.result;
+        void pwo.editDrawing(document.body, svg as string | null, options as object).then((out) => (document.body.dataset.result = out ?? 'null'));
+      },
+      [svg, options] as const,
+    );
+  const result = async (): Promise<string> => {
+    await expect(page.locator('body')).toHaveAttribute('data-result', /./);
+    return (await page.locator('body').getAttribute('data-result'))!;
+  };
+
+  // A new drawing, at once with the freehand tool, on the whole window.
+  await open(null, { tool: 'free', full: true, title: 'Sketch' });
+  const dialog = page.getByRole('dialog', { name: 'Sketch' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Freehand' })).toHaveAttribute('aria-pressed', 'true');
+  const viewport = page.viewportSize()!;
+  expect((await dialog.boundingBox())!.width).toBe(viewport.width);
+  // A pen stroke, fast: its moves come in one event.
+  await page.evaluate(() => {
+    const svg = document.querySelector('svg.draw-stage')!;
+    const r = svg.getBoundingClientRect();
+    const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent =>
+      new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, tiltX: Math.round(x / 10), tiltY: -5, ...init });
+    svg.dispatchEvent(at(40, 40, 0.2, 'pointerdown', { button: 0, buttons: 1 }));
+    const moves = [[60, 60, 0.4], [80, 40, 0.7], [100, 60, 1], [120, 40, 0.6], [140, 60, 0.3]].map(([x, y, p]) => at(x!, y!, p!, 'pointermove', { button: -1, buttons: 1 }));
+    svg.dispatchEvent(at(140, 60, 0.3, 'pointermove', { button: -1, buttons: 1, coalescedEvents: moves } as PointerEventInit));
+    svg.dispatchEvent(at(140, 60, 0, 'pointerup', { button: 0, buttons: 0 }));
+  });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const svg = await result();
+  expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  expect(await page.evaluate((s) => (window as unknown as { pwo: { isDrawing(s: string): boolean } }).pwo.isDrawing(s), svg)).toBe(true);
+  // The editable drawing, read from the metadata as any XML reader would.
+  const meta = await page.evaluate(
+    (s) => JSON.parse(new DOMParser().parseFromString(s, 'image/svg+xml').querySelector('metadata')!.textContent!) as { shapes: { kind: string; points: number[][]; pressure?: number[]; time?: number[]; tilt?: number[][] }[] },
+    svg,
+  );
+  expect(meta.shapes).toHaveLength(1);
+  expect(meta.shapes[0]!.points).toHaveLength(6);
+  expect(meta.shapes[0]!.pressure).toEqual([0.2, 0.4, 0.7, 1, 0.6, 0.3]);
+  // DRAW-025: the time and the tilt of each point, and the strokes in InkML.
+  expect(meta.shapes[0]!.time).toHaveLength(6);
+  expect(meta.shapes[0]!.tilt).toEqual([[4, -5], [6, -5], [8, -5], [10, -5], [12, -5], [14, -5]]);
+  expect(svg).toContain('<metadata id="pwo-ink"><ink xmlns="http://www.w3.org/2003/InkML">');
+  expect(svg).toContain('<channel name="OTx"');
+  expect(svg).toContain('stroke="none"');
+
+  // The same file opened again: the same stroke; cancelled: nothing back.
+  await open(svg, {});
+  const again = page.getByRole('dialog', { name: 'Drawing' });
+  await expect(again.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(1);
+  await expect(again.locator('.draw-content path[stroke="none"]')).toHaveCount(1);
+  await again.getByRole('button', { name: 'Cancel' }).click();
+  expect(await result()).toBe('null');
+
+  // An SVG made elsewhere: its shapes editable.
+  await open('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="50" cy="50" r="20" fill="#ff0000"/></svg>', {});
+  await expect(again.locator('.draw-objects button', { hasText: 'Ellipse' })).toHaveCount(1);
+  await again.getByRole('button', { name: 'Done' }).click();
+  expect(await page.evaluate((s) => (window as unknown as { pwo: { isDrawing(s: string): boolean } }).pwo.isDrawing(s), await result())).toBe(true);
+
+  // DRAW-026: changed by another program since: the page asks which one to edit.
+  const status = (svg: string): Promise<string> => page.evaluate((s) => (window as unknown as { pwo: { drawingStatus(s: string): Promise<string> } }).pwo.drawingStatus(s), svg);
+  expect(await status(svg)).toBe('drawing');
+  const changed = svg.replace('</svg>', '<rect x="150" y="10" width="30" height="20" fill="#00ff00"/></svg>');
+  expect(await status(changed)).toBe('changed');
+  const question = page.locator('dialog.ask-dialog[open]');
+  await open(changed, {});
+  await expect(question).toContainText('Another program changed this drawing');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  expect(await result()).toBe('null');
+  await expect(again).toBeHidden();
+  // The SVG as it is: the rectangle added elsewhere is there.
+  await open(changed, {});
+  await question.getByRole('radio', { name: /The SVG as it is now/ }).check();
+  await question.getByRole('button', { name: 'Open' }).click();
+  await expect(again.locator('.draw-objects button', { hasText: 'Rectangle' })).toHaveCount(1);
+  await again.getByRole('button', { name: 'Cancel' }).click();
+  expect(await result()).toBe('null');
+  // The drawing of PWO: as it was saved, the stroke editable.
+  await open(changed, {});
+  await question.getByRole('radio', { name: /The drawing of PWO/ }).check();
+  await question.getByRole('button', { name: 'Open' }).click();
+  await expect(again.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(1);
+  await expect(again.locator('.draw-objects button', { hasText: 'Rectangle' })).toHaveCount(0);
+  await again.getByRole('button', { name: 'Done' }).click();
+  expect(await status(await result())).toBe('drawing');
+
+  // InkML: opened as strokes with the freehand tool, given back as InkML while it is only strokes.
+  const format = (text: string): Promise<string | null> => page.evaluate((s) => (window as unknown as { pwo: { drawingFormat(s: string): string | null } }).pwo.drawingFormat(s), text);
+  const ink = '<ink xmlns="http://www.w3.org/2003/InkML"><traceFormat><channel name="X"/><channel name="Y"/><channel name="F"/></traceFormat><trace>20 20 0.3, 60 40 0.9, 100 20 0.5</trace></ink>';
+  expect(await format(ink)).toBe('inkml');
+  expect(await format(svg)).toBe('svg');
+  expect(await status(ink)).toBe('drawing');
+  await open(ink, {});
+  await expect(again.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(1);
+  await expect(again.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await again.getByRole('button', { name: 'Done' }).click();
+  const inkBack = await result();
+  expect(await format(inkBack)).toBe('inkml');
+  expect(inkBack).toContain('<trace');
+  // A rectangle added: the standalone SVG comes back.
+  await open(ink, { tool: 'rect' });
+  const stage = again.locator('svg.draw-stage');
+  const box = (await stage.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 50, box.y + 40, { steps: 3 });
+  await page.mouse.up();
+  await expect(again.locator('.draw-objects button', { hasText: 'Rectangle' })).toHaveCount(1);
+  await again.getByRole('button', { name: 'Done' }).click();
+  expect(await format(await result())).toBe('svg');
+  expect(problems).toEqual([]);
+});

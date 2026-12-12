@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync, strFromU8 } from 'fflate';
-import { openApp, saveAs } from './helpers';
+import { openApp, openFile, saveAs } from './helpers';
 
 /** The centre of a placed symbol, from its transform. */
 async function centre(page: Page, name: string): Promise<[number, number]> {
@@ -252,5 +252,235 @@ test('a component dragged from inside its body; wheel zoom, middle-button and tw
   expect(pct(await zoom.textContent())).toBeGreaterThan(pct(shown) * 2);
   // Nothing was drawn or moved by the fingers.
   expect(await centre(page, 'Block')).toEqual([before[0] + 100, before[1] + 50]);
+  expect(errors).toEqual([]);
+});
+
+/** A point of the drawing, and the pressure of the pen there. */
+type Reading = [number, number, number?];
+
+/**
+ * DRAW-023, DRAW-024: a stroke made of pointer events, as a pen, a finger or
+ * a mouse gives them; `coalesced`, the moves in one event, as a browser gives
+ * them for a fast gesture; `eraser`, with the eraser end of the pen.
+ */
+async function stroke(page: Page, pointerType: 'pen' | 'touch' | 'mouse', readings: Reading[], opts: { coalesced?: boolean; eraser?: boolean; id?: number } = {}): Promise<void> {
+  await page.evaluate(
+    ({ pointerType, readings, opts }) => {
+      const svg = document.querySelector('svg.draw-stage')!;
+      const r = svg.getBoundingClientRect();
+      const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+      const screen = readings.map(([x, y, p]) => ({ clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure: p ?? (pointerType === 'mouse' ? 0.5 : 0.5) }));
+      const buttons = opts.eraser ? 32 : 1;
+      const base = { pointerId: opts.id ?? (pointerType === 'pen' ? 7 : pointerType === 'touch' ? 3 : 1), pointerType, isPrimary: true, bubbles: true, cancelable: true, composed: true };
+      const ev = (type: string, at: (typeof screen)[number], init: PointerEventInit = {}): PointerEvent => new PointerEvent(type, { ...base, ...at, ...init });
+      const target = (at: (typeof screen)[number]): Element => document.elementFromPoint(at.clientX, at.clientY) ?? svg;
+      const first = screen[0]!;
+      const down = target(first);
+      down.dispatchEvent(ev('pointerdown', first, { button: opts.eraser ? 5 : 0, buttons }));
+      const rest = screen.slice(1);
+      if (opts.coalesced && rest.length) {
+        const last = rest[rest.length - 1]!;
+        down.dispatchEvent(ev('pointermove', last, { button: -1, buttons, coalescedEvents: rest.map((at) => ev('pointermove', at, { button: -1, buttons })) } as PointerEventInit));
+      } else for (const at of rest) down.dispatchEvent(ev('pointermove', at, { button: -1, buttons }));
+      const end = screen[screen.length - 1]!;
+      down.dispatchEvent(ev('pointerup', end, { button: opts.eraser ? 5 : 0, buttons: 0, pressure: 0 }));
+    },
+    { pointerType, readings, opts },
+  );
+}
+
+test('a pen draws as wide as it presses, all of a fast stroke kept; then a finger moves the view (DRAW-023)', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: 'New drawing or schematic' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await dialog.getByRole('button', { name: 'Freehand' }).click();
+  const strokes = dialog.locator('.draw-objects button', { hasText: 'Freehand' });
+
+  // No pen seen yet: a finger draws, as before, a stroke of the same width all along.
+  await stroke(page, 'touch', [[40, 40], [80, 60], [120, 40]]);
+  await expect(strokes).toHaveCount(1);
+  await expect(dialog.locator('.draw-content path[stroke-width]')).toHaveCount(1);
+
+  // A pen: a filled outline, every point of the fast gesture kept.
+  await stroke(page, 'pen', [[40, 120, 0.1], [60, 140, 0.3], [80, 120, 0.6], [100, 140, 0.9], [120, 120, 1], [140, 140, 0.5]], { coalesced: true });
+  await expect(strokes).toHaveCount(2);
+  const outline = dialog.locator('.draw-content path[stroke="none"]');
+  await expect(outline).toHaveCount(1);
+  await expect(outline).toHaveAttribute('fill', '#000000');
+  const d = (await outline.getAttribute('d'))!;
+  expect(d).toMatch(/Z$/);
+  // Four points between the ends, on each side of the stroke.
+  expect(d.match(/Q/g)!.length).toBeGreaterThanOrEqual(8);
+
+  // Once a pen has been seen, a finger (a palm) does not draw: it moves the view.
+  for (let i = 0; i < 4; i++) await dialog.getByRole('button', { name: 'Zoom in' }).click();
+  const scroller = dialog.locator('.draw-scroll');
+  await scroller.evaluate((el) => {
+    el.scrollLeft = 300;
+    el.scrollTop = 200;
+  });
+  const [left, top] = await scroller.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+  await stroke(page, 'touch', [[200, 200], [220, 210], [240, 220], [260, 230]]);
+  await expect(strokes).toHaveCount(2);
+  const [left2, top2] = await scroller.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+  expect(left2).toBeLessThan(left - 50);
+  expect(top2).toBeLessThan(top - 20);
+  // The pen still draws.
+  await stroke(page, 'pen', [[300, 200, 0.4], [340, 220, 0.6]]);
+  await expect(strokes).toHaveCount(3);
+  // A palm put down while the pen draws neither ends nor bends the stroke, nor moves the view.
+  const view = await scroller.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+  await page.evaluate(() => {
+    const svg = document.querySelector('svg.draw-stage')!;
+    const r = svg.getBoundingClientRect();
+    const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+    const fire = (type: string, pointerType: string, id: number, x: number, y: number, buttons: number): void => {
+      svg.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, isPrimary: true, bubbles: true, cancelable: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure: buttons ? 0.5 : 0, button: type === 'pointermove' ? -1 : 0, buttons }));
+    };
+    fire('pointerdown', 'pen', 8, 200, 260, 1);
+    fire('pointermove', 'pen', 8, 220, 270, 1);
+    fire('pointerdown', 'touch', 4, 400, 300, 1);
+    fire('pointermove', 'touch', 4, 420, 320, 1);
+    fire('pointermove', 'pen', 8, 240, 260, 1);
+    fire('pointerup', 'touch', 4, 420, 320, 0);
+    fire('pointermove', 'pen', 8, 260, 270, 1);
+    fire('pointerup', 'pen', 8, 260, 270, 0);
+  });
+  await expect(strokes).toHaveCount(4);
+  expect(await scroller.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual(view);
+  const last = await dialog.locator('.draw-objects button', { hasText: 'Freehand' }).last().getAttribute('data-id');
+  const box = (await dialog.locator(`.draw-content path[data-id="${last}"]`).evaluate((el) => {
+    const b = (el as SVGGraphicsElement).getBBox();
+    return [b.x, b.y, b.x + b.width, b.y + b.height];
+  }))!;
+  // From the pen's first point to its last, far from the palm.
+  expect(box[0]).toBeGreaterThan(190);
+  expect(box[2]).toBeLessThan(270);
+  expect(box[3]).toBeLessThan(290);
+  expect(errors).toEqual([]);
+});
+
+test('the eraser, the tool or the end of a pen, takes whole strokes and is undone (DRAW-024)', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: 'New drawing or schematic' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  const stage = dialog.locator('svg.draw-stage');
+  const objects = dialog.locator('.draw-objects button');
+  const strokes = dialog.locator('.draw-objects button', { hasText: 'Freehand' });
+  // The tools, not the objects of the list named the same.
+  const tool = (name: string) => dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name, exact: true });
+  await tool('Freehand').click();
+  await stroke(page, 'mouse', [[40, 60], [100, 70], [160, 60], [220, 70]]);
+  await stroke(page, 'mouse', [[40, 160], [100, 170], [160, 160], [220, 170]]);
+  await tool('Rectangle').click();
+  const a = await screen(page, [300, 40]);
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move(a[0] + 80, a[1] + 60, { steps: 3 });
+  await page.mouse.up();
+  await expect(strokes).toHaveCount(2);
+  await expect(objects).toHaveCount(3);
+
+  // The eraser tool, dragged across the first stroke and the rectangle: the stroke goes, the rectangle stays.
+  const eraser = tool('Eraser');
+  await eraser.click();
+  await expect(eraser).toHaveAttribute('aria-pressed', 'true');
+  const from = await screen(page, [100, 20]);
+  const to = await screen(page, [100, 110]);
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 5 });
+  await page.mouse.up();
+  const across = [await screen(page, [280, 70]), await screen(page, [400, 70])];
+  await page.mouse.move(...across[0]!);
+  await page.mouse.down();
+  await page.mouse.move(...across[1]!, { steps: 5 });
+  await page.mouse.up();
+  await expect(strokes).toHaveCount(1);
+  await expect(dialog.locator('.draw-objects button', { hasText: 'Rectangle' })).toHaveCount(1);
+  // Undone like any edit.
+  await stage.focus();
+  await stage.press('Control+z');
+  await expect(strokes).toHaveCount(2);
+
+  // The keyboard picks the eraser too.
+  await tool('Select and move').click();
+  await stage.focus();
+  await stage.press('e');
+  await expect(eraser).toHaveAttribute('aria-pressed', 'true');
+
+  // The eraser end of a pen erases whatever the tool, drawing nothing.
+  await tool('Freehand').click();
+  await stroke(page, 'pen', [[100, 140], [100, 150], [100, 190]], { eraser: true });
+  await expect(strokes).toHaveCount(1);
+  await expect(objects).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+/** The file saved by the Save button, as a download. */
+async function saved(page: Page): Promise<{ name: string; text: string }> {
+  const download = page.waitForEvent('download');
+  await page.locator('.header-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  const d = await download;
+  const chunks: Buffer[] = [];
+  for await (const c of await d.createReadStream()) chunks.push(c as Buffer);
+  return { name: d.suggestedFilename(), text: Buffer.concat(chunks).toString() };
+}
+
+test('an InkML file opens as freehand strokes, is saved as InkML, and the ink of a drawing is downloaded as InkML (DRAW-025)', async ({ page }) => {
+  const errors = await openApp(page);
+  const ink = `<?xml version="1.0" encoding="UTF-8"?>
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <traceFormat>
+    <channel name="X" type="decimal"/>
+    <channel name="Y" type="decimal"/>
+    <channel name="F" type="decimal" min="0" max="1"/>
+  </traceFormat>
+  <trace>40 40 0.2, 80 60 0.6, 120 40 1, 160 60 0.4</trace>
+  <trace>40 120 0.5, 120 140 0.9</trace>
+</ink>`;
+  await openFile(page, 'notes.inkml', ink, 'application/inkml+xml');
+  await expect(page.locator('.picture-view img')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit the drawing' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await expect(dialog.locator('.draw-objects button', { hasText: 'Freehand' })).toHaveCount(2);
+  // As wide as the pen pressed: filled outlines.
+  await expect(dialog.locator('.draw-content path[stroke="none"]')).toHaveCount(2);
+  await expect(dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Freehand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  // The ink of the drawing, downloaded as InkML.
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download the ink (InkML)' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('drawing.inkml');
+  const chunks: Buffer[] = [];
+  for await (const c of await file.createReadStream()) chunks.push(c as Buffer);
+  const text = Buffer.concat(chunks).toString();
+  expect(text).toContain('<ink xmlns="http://www.w3.org/2003/InkML">');
+  expect(text).toContain('<channel name="F"');
+  expect(text.match(/<trace[ >]/g)).toHaveLength(2);
+
+  // A stroke more: still ink, saved as InkML.
+  // (The drawing is as large as the ink: 180 × 160.)
+  await stroke(page, 'pen', [[60, 90, 0.3], [100, 100, 0.8], [140, 90, 0.5]]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const again = await saved(page);
+  expect(again.name).toBe('notes.inkml');
+  expect(again.text.match(/<trace[ >]/g)).toHaveLength(3);
+
+  // A shape added: the ink becomes an SVG drawing.
+  await page.getByRole('button', { name: 'Edit the drawing' }).click();
+  await dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
+  const a = await screen(page, [90, 5]);
+  const b = await screen(page, [150, 30]);
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move(...b, { steps: 3 });
+  await page.mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const svg = await saved(page);
+  expect(svg.name).toBe('notes.svg');
+  expect(svg.text).toContain('<metadata id="pwo-drawing">');
+  expect(svg.text).toContain('<metadata id="pwo-ink"><ink xmlns="http://www.w3.org/2003/InkML">');
   expect(errors).toEqual([]);
 });
