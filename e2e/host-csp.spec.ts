@@ -42,7 +42,7 @@ async function openUnderPolicy(page: Page, notes: Record<string, string>): Promi
       deleteNote: refused,
     };
     Object.assign(window, {
-      pwoHost: { label: 'My vault', notes: host },
+      pwoHost: { label: 'My vault', notes: { ...host, ...(window as unknown as { __models?: object }).__models } },
       __source: (path: string) => [...byId.values()].find((n) => n.path === path)?.source,
     });
   }, notes);
@@ -109,4 +109,21 @@ test('says why the model of the meaning cannot be downloaded in such a window (E
   const consent = page.locator('dialog.atlas-consent');
   await consent.getByRole('button', { name: /^Download/ }).click();
   await expect(consent.getByRole('status')).toContainText('could not be reached: the device is offline, or this window does not allow downloads. You can choose the model’s files instead.');
+});
+
+test('asks the host for the model of the meaning, and goes to no site (EMBED-014)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__asked = [];
+    w.__models = { models: { ensure: async (id: string) => ((w.__asked as string[]).push(id), null), read: async () => new Uint8Array() } };
+  });
+  const problems = await openUnderPolicy(page, { 'Home.md': 'See [[Other]].\n', 'Other.md': 'Back to [[Home]].\n' });
+  await openNote(page, 'Home.md');
+  await page.getByRole('button', { name: 'Graph of the notes' }).first().click();
+  await page.getByRole('dialog', { name: 'Graph of the notes' }).getByRole('button', { name: 'Turn on…' }).click();
+  const consent = page.locator('dialog.atlas-consent');
+  await consent.getByRole('button', { name: /^Download/ }).click();
+  await expect(consent.getByRole('status')).toContainText('The application did not give the model.');
+  expect(await page.evaluate('window.__asked')).toEqual(['granite-r2-q8_0-v1']);
+  expect(problems).toEqual([]);
 });

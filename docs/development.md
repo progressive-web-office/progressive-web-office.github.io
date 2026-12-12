@@ -332,6 +332,22 @@ aliases, without waiting for its own index. A call that is missing, answers
 changes PWO made through `notes.write` once that call has resolved. The tags,
 properties and tasks still come from PWO's own index.
 
+### The model of the meaning, from the host
+
+A host that downloads models for the meaning of the notes gives
+`notes.models` (EMBED-014, `StorageModels` in `src/fs/types.ts`):
+
+- `ensure(modelId)`: the host asks the user, downloads the model from a
+  source it pins itself, checks it, and answers its files
+  `[{ name, size, sha256 }]`, or `null` when refused or not available.
+  PWO asks for `granite-r2-q8_0-v1`, the id Semantic Atlas uses.
+- `read(sha256, start, end)`: the bytes `start` to `end` (excluded). PWO
+  reads 16 MiB at a time.
+
+The "Download" button of the meaning of the notes then asks the host, and
+PWO makes no request to the model's site. The component checks each file
+by its SHA-256 before it keeps it.
+
 The index of the notes and the atlas read a note again only when its
 `stamp` changed (EMBED-011). The stamp is opaque and compared for equality
 only, within a session; a note without one is read again at each refresh.

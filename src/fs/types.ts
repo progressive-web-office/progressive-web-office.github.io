@@ -39,7 +39,26 @@ export interface StorageNoteIndex {
   aliases?(): Promise<{ alias: string; path: string }[] | null>;
 }
 
+export interface StorageModelFile {
+  name: string;
+  size: number;
+  sha256: string;
+}
+
+/**
+ * EMBED-014: the models the storage's host application gets for the meaning
+ * of the notes: it asks the user, downloads and checks them.
+ */
+export interface StorageModels {
+  /** The files of the model, once the user agreed and they are there; null when refused or not available. */
+  ensure(modelId: string): Promise<StorageModelFile[] | null>;
+  /** The bytes `start` to `end` (excluded) of the file with this SHA-256. */
+  read(sha256: string, start: number, end: number): Promise<Uint8Array>;
+}
+
 export interface StorageProvider {
+  /** EMBED-014: the models its host application gets, if any. */
+  models?: StorageModels;
   /** EMBED-012: the storage's own index of the notes, if it keeps one. */
   noteIndex?: StorageNoteIndex;
   /** Stable identifier, e.g. `fsa:thesis`, `opfs`, `webdav:https://…`. */

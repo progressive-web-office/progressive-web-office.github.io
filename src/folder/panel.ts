@@ -355,6 +355,7 @@ export class FolderPanel {
       ({ FolderAtlas }) =>
         new FolderAtlas({
           key: this.provider.id,
+          ...(this.provider.models ? { models: this.provider.models } : {}),
           entries: async () => {
             const index = await this.vault.indexed();
             return index.notes().slice(0, 2000).flatMap((p) => index.entry(p) ?? []);

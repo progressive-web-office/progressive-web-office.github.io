@@ -1469,6 +1469,7 @@ export const en = {
   'atlas.downloading': 'Downloading the model: {done} of {total} MB…',
   'atlas.installFailed': 'The model could not be installed: {message}',
   'atlas.unreachable': '{site} could not be reached: the device is offline, or this window does not allow downloads. You can choose the model’s files instead.',
+  'atlas.hostNoModel': 'The application did not give the model.',
   'atlas.download': 'Download ({mb} MB)',
   'atlas.pickFiles': 'Choose the files…',
   'atlas.noFiles': 'No file chosen.',
