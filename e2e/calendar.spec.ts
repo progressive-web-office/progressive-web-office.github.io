@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 // CAL-001..CAL-005: the calendar of the events, kept as notes of the folder.
 
@@ -89,7 +89,6 @@ test('imports the events of a .ics file as notes and exports them (CAL-003)', as
   const errors = await openApp(page);
   await page.getByRole('button', { name: 'Calendar', exact: true }).click();
   const calendar = page.getByRole('application', { name: 'Calendar' });
-  page.once('dialog', (d) => void d.accept());
   const chooser = page.waitForEvent('filechooser');
   await calendar.getByRole('button', { name: 'Import a calendar (.ics)…' }).click();
   await (await chooser).setFiles({
@@ -97,6 +96,7 @@ test('imports the events of a .ics file as notes and exports them (CAL-003)', as
     mimeType: 'text/calendar',
     buffer: Buffer.from('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:h1\r\nDTSTART;VALUE=DATE:20261101\r\nDTEND;VALUE=DATE:20261102\r\nSUMMARY:All Saints\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:h2\r\nDTSTART;VALUE=DATE:20261011\r\nDTEND;VALUE=DATE:20261013\r\nSUMMARY:Long weekend\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'),
   });
+  await answer(page);
   await expect(calendar.locator('.calendar-cell[data-day="2026-10-12"] .calendar-event.all-day')).toContainText('Long weekend');
   await expect(calendar.locator('.calendar-cell[data-day="2026-10-13"] .calendar-event')).toHaveCount(0);
   await expect.poll(() => stored(page, 'Events/2026/11/01/2026-11-01 All Saints.md')).toContain('start: 2026-11-01\nend: 2026-11-02\nall day: true\n');

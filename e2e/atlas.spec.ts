@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakeFolder, openApp, openLocalFolder } from './helpers';
+import { fakeFolder, openApp, openLocalFolder, answer, dismiss } from './helpers';
 
 /** Two subjects, each in its folder, linked inside; one note filed in the wrong folder. */
 const NOTES: Record<string, string> = {
@@ -184,11 +184,13 @@ test('ATLAS-018, ATLAS-019 personal packages require consent and receive only de
   await manager.locator('input[type=file]').setInputFiles({name:'plugin.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
   const enabled = manager.getByLabel('Enabled');
   await expect(enabled).not.toBeChecked();
-  page.once('dialog', d=>d.dismiss());
   await enabled.click();
+  await dismiss(page);
   await expect(enabled).not.toBeChecked();
-  page.once('dialog', d=>d.accept()); await enabled.check();
-  page.once('dialog', d=>d.accept()); await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await enabled.check();
+  await answer(page);
+  await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await answer(page);
   const view = page.getByRole('dialog',{name:'Sample'});
   const frame = view.locator('iframe');
   await expect(frame).toHaveAttribute('sandbox','allow-scripts');
@@ -280,13 +282,13 @@ test('ATLAS-019 shares full Markdown only after folder consent and supports a sm
   const pkg = {api:1,id:'reader',name:'Reader',version:'1',author:'User',permissions:['graph','note-text'],
     html:'<output></output><script>document.querySelector("output").textContent=JSON.parse(document.querySelector("#pwo-graph").textContent).nodes[0].text</script>'};
   await manager.locator('input[type=file]').setInputFiles({name:'reader.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
-  page.once('dialog',async d=>{expect(d.message()).toMatch(/full note text/i);await d.accept();});
   await manager.getByLabel('Enabled').check();
-  page.once('dialog',d=>d.dismiss());
+  expect(await answer(page)).toMatch(/full note text/i);
   await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await dismiss(page);
   await expect(page.locator('iframe[title=Reader]')).toHaveCount(0);
-  page.once('dialog',d=>d.accept());
   await manager.getByRole('button',{name:'Open',exact:true}).click();
+  await answer(page);
   await expect(page.frameLocator('iframe[title=Reader]').locator('output')).toHaveText('# A private note\n\nFull body');
 });
 

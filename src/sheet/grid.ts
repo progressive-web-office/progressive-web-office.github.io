@@ -6,6 +6,7 @@ import { beforeMutation, sheetTools, type AgentTool } from '../ai/tools';
 import type { PrintSettings } from '../print/settings';
 import { t } from '../i18n';
 import { button, h } from '../app/dom';
+import { askConfirm, askText, tell } from '../app/dialogs';
 import type { EditorView, ViewContext } from '../app/views';
 import { cellKey, colName, parseKey, refName } from './address';
 import { Calculator, formatGeneral } from './engine';
@@ -477,12 +478,12 @@ export class SheetEditor implements EditorView {
       const tab = button(s.name, () => this.switchSheet(i), { className: 'sheet-tab', title: t('sheet.renameTitle') });
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(i === this.si));
-      tab.addEventListener('dblclick', () => this.renameSheetPrompt(i));
+      tab.addEventListener('dblclick', () => void this.renameSheetPrompt(i));
       return tab;
     });
-    const remove = this.wb.sheets.length > 1 ? button(t('sheet.deleteSheet'), () => this.deleteSheetConfirm(), { text: '🗑', className: 'sheet-del', title: t('sheet.deleteSheetTitle') }) : null;
+    const remove = this.wb.sheets.length > 1 ? button(t('sheet.deleteSheet'), () => void this.deleteSheetConfirm(), { text: '🗑', className: 'sheet-del', title: t('sheet.deleteSheetTitle') }) : null;
     // A sheet renamed without a double click (keyboard, command palette).
-    const rename = button(t('sheet.renameSheet'), () => this.renameSheetPrompt(this.si), { text: '✎', className: 'sheet-rename', title: t('sheet.renameSheet') });
+    const rename = button(t('sheet.renameSheet'), () => void this.renameSheetPrompt(this.si), { text: '✎', className: 'sheet-rename', title: t('sheet.renameSheet') });
     this.tabs.replaceChildren(...tabs, button(t('sheet.addSheet'), () => this.addSheet(), { text: '+', className: 'sheet-add' }), rename, ...(remove ? [remove] : []));
   }
 
@@ -670,10 +671,10 @@ export class SheetEditor implements EditorView {
   }
 
   /** SHEET-026: "Column width…": in pixels, or fitted to the content. */
-  private askColumnWidth(): void {
+  private async askColumnWidth(): Promise<void> {
     const r = this.range();
     const cols = Array.from({ length: r.c2 - r.c1 + 1 }, (_, i) => r.c1 + i);
-    const answer = window.prompt(t('sheet.colWidthPrompt'), String(this.width(cols[0]!)))?.trim();
+    const answer = (await askText(t('sheet.colWidthPrompt'), String(this.width(cols[0]!))))?.trim();
     if (!answer) return;
     if (/^(auto|fit|ajust|自动)/i.test(answer)) return this.setColumnWidths(cols, 'fit');
     const px = Math.round(Number(answer.replace(',', '.')));
@@ -838,13 +839,31 @@ export class SheetEditor implements EditorView {
     const v = validationAt(sheet, ...ref);
     if (v) {
       this.calc.invalidate();
-      if (!isValid(v, this.calc.value(this.si, ref), this.valueAt) && !this.acceptInvalid(v)) {
-        if (before) sheet.cells.set(cellKey(...ref), before);
-        else sheet.cells.delete(cellKey(...ref));
-        this.undoStack.pop();
-        this.calc.invalidate();
-        this.renderSelection();
-        return;
+      if (!isValid(v, this.calc.value(this.si, ref), this.valueAt)) {
+        const said = this.invalidText(v);
+        // An information keeps the value; a stop refuses it; a warning asks
+        // (in the page, EMBED-013), the cell as it was until the value is kept.
+        // The grid has the keyboard again once answered.
+        const refocus = (): void => this.viewport.focus();
+        if (v.errorStyle === 'information') void tell(said).then(refocus);
+        else {
+          if (before) sheet.cells.set(cellKey(...ref), before);
+          else sheet.cells.delete(cellKey(...ref));
+          this.undoStack.pop();
+          this.calc.invalidate();
+          this.renderSelection();
+          if (v.errorStyle !== 'warning') return void tell(said).then(refocus);
+          void askConfirm(`${said}\n\n${t('validation.keep')}`).then((keep) => {
+            if (keep) {
+              this.snapshot();
+              setInput(sheet, ref, text);
+              this.calc.invalidate();
+              this.changed();
+            }
+            refocus();
+          });
+          return;
+        }
       }
     }
     this.changed();
@@ -853,13 +872,10 @@ export class SheetEditor implements EditorView {
   /** The computed value of a cell of the current sheet. */
   private readonly valueAt = (row: number, col: number): ReturnType<Calculator['value']> => this.calc.value(this.si, [row, col]);
 
-  /** SHEET-028: tell about a value the validation does not accept; whether it is kept. */
-  private acceptInvalid(v: Validation): boolean {
+  /** SHEET-028: what is told about a value the validation does not accept. */
+  private invalidText(v: Validation): string {
     const message = v.error?.message ?? t('validation.invalid', { rule: describeRule(v.rule, listItems(v.rule, this.valueAt)) });
-    const text = v.error?.title ? `${v.error.title}\n\n${message}` : message;
-    if (v.errorStyle === 'warning') return window.confirm(`${text}\n\n${t('validation.keep')}`);
-    window.alert(text);
-    return v.errorStyle === 'information';
+    return v.error?.title ? `${v.error.title}\n\n${message}` : message;
   }
 
   /** SHEET-028: the "Data validation…" dialog for the selection. */
@@ -1151,12 +1167,12 @@ export class SheetEditor implements EditorView {
 
   private toolbar(): HTMLElement {
     const act = (label: string, text: string, fn: () => void) => button(label, fn, { text, title: label });
-    this.formatSelect.addEventListener('change', () => {
+    this.formatSelect.addEventListener('change', async () => {
       if (this.formatSelect.value === UNIT_FORMAT) return void this.chooseUnit();
       if (this.formatSelect.value !== CUSTOM_FORMAT) return this.applyFormat(this.formatSelect.value);
       // SHEET-014: any number format code (0.000, # ##0 "kg", dd/mm/yyyy hh:mm…).
       const cell = getCell(this.wb.sheets[this.si]!, [this.focusCell.row, this.focusCell.col]);
-      const code = window.prompt(t('sheet.fmt.customPrompt'), cell?.numFmt ?? '0.000');
+      const code = await askText(t('sheet.fmt.customPrompt'), cell?.numFmt ?? '0.000');
       if (code?.trim()) this.applyFormat(code.trim());
       this.renderSelection();
     });
@@ -1172,7 +1188,7 @@ export class SheetEditor implements EditorView {
         this.structural(() => deleteCells(this.wb, this.si, 'rows', r.r1, r.r2 - r.r1 + 1));
       }),
       act(t('sheet.insertCol'), `+${t('sheet.colShort')}`, () => this.structural(() => insertCells(this.wb, this.si, 'cols', this.range().c1, 1))),
-      act(t('sheet.colWidth'), '↔', () => this.askColumnWidth()),
+      act(t('sheet.colWidth'), '↔', () => void this.askColumnWidth()),
       act(t('sheet.deleteCols'), `−${t('sheet.colShort')}`, () => {
         const r = this.range();
         this.structural(() => deleteCells(this.wb, this.si, 'cols', r.c1, r.c2 - r.c1 + 1));
@@ -1251,20 +1267,20 @@ export class SheetEditor implements EditorView {
   }
 
   /** UNIT-004: the cells chosen in a unit: quantities converted, numbers given it, formulas shown in it. */
-  private chooseUnit(): void {
+  private async chooseUnit(): Promise<void> {
     this.commitEdit();
     const sheet = this.wb.sheets[this.si]!;
     const cell = getCell(sheet, [this.focusCell.row, this.focusCell.col]);
     const current = unitOfFormat(this.calc.format(this.si, [this.focusCell.row, this.focusCell.col])) ?? '';
-    const unit = window.prompt(t('sheet.fmt.unitPrompt'), current || (cell ? '' : 'mm'))?.trim();
+    const unit = (await askText(t('sheet.fmt.unitPrompt'), current || (cell ? '' : 'mm')))?.trim();
     if (!unit) return this.renderSelection();
     if (!parseUnit(unit)) {
-      window.alert(t('sheet.fmt.unitUnknown', { unit }));
+      void tell(t('sheet.fmt.unitUnknown', { unit }));
       return this.renderSelection();
     }
     this.snapshot();
     const result = setCellsUnit(sheet, this.range(), unit);
-    if (result.refused) window.alert(t('sheet.fmt.unitRefused', { n: result.refused, unit }));
+    if (result.refused) void tell(t('sheet.fmt.unitRefused', { n: result.refused, unit }));
     this.changed();
   }
 
@@ -1339,8 +1355,8 @@ export class SheetEditor implements EditorView {
     this.switchSheet(i);
   }
 
-  private renameSheetPrompt(i: number): void {
-    const name = window.prompt(t('sheet.namePrompt'), this.wb.sheets[i]!.name);
+  private async renameSheetPrompt(i: number): Promise<void> {
+    const name = await askText(t('sheet.namePrompt'), this.wb.sheets[i]!.name);
     if (name === null) return;
     try {
       this.snapshot();
@@ -1348,12 +1364,12 @@ export class SheetEditor implements EditorView {
       this.changed(true);
     } catch (err) {
       this.undoStack.pop();
-      window.alert((err as Error).message);
+      void tell((err as Error).message);
     }
   }
 
-  private deleteSheetConfirm(): void {
-    if (!window.confirm(t('sheet.deleteConfirm', { name: this.wb.sheets[this.si]!.name }))) return;
+  private async deleteSheetConfirm(): Promise<void> {
+    if (!(await askConfirm(t('sheet.deleteConfirm', { name: this.wb.sheets[this.si]!.name })))) return;
     this.snapshot();
     deleteSheet(this.wb, this.si);
     this.si = Math.max(0, this.si - 1);

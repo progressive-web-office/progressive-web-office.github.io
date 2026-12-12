@@ -6,6 +6,7 @@
  */
 import './canvas.css';
 import { button, h } from '../app/dom';
+import { askConfirm } from '../app/dialogs';
 import { attachZoomPan, zoomAt } from '../app/zoom-pan';
 import type { EditorView, ProjectSource, ViewContext } from '../app/views';
 import { t, type MessageKey } from '../i18n';
@@ -288,7 +289,7 @@ export class CanvasView implements EditorView {
     else if (node.type === 'file') el.append(...this.fileContent(node));
     else if (node.type === 'link') {
       const url = typeof node.url === 'string' ? node.url : '';
-      el.append(h('div', { class: 'canvas-link-url' }, url), button(t('canvas.openLink', { url }), () => this.openUrl(url), { text: '↗', className: 'icon canvas-open' }));
+      el.append(h('div', { class: 'canvas-link-url' }, url), button(t('canvas.openLink', { url }), () => void this.openUrl(url), { text: '↗', className: 'icon canvas-open' }));
     } else if (node.type === 'group') {
       el.append(h('div', { class: 'canvas-group-label' }, typeof node.label === 'string' ? node.label : ''));
       void this.groupBackground(el, node);
@@ -854,9 +855,9 @@ export class CanvasView implements EditorView {
     });
   }
 
-  openUrl(url: string): void {
+  async openUrl(url: string): Promise<void> {
     if (!/^(https?|mailto):/i.test(url)) return void this.ctx.notify?.(t('canvas.badLink', { url }));
-    if (window.confirm(t('canvas.openLinkConfirm', { url }))) window.open(url, '_blank', 'noopener,noreferrer');
+    if (await askConfirm(t('canvas.openLinkConfirm', { url }))) window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   private click(e: MouseEvent): void {
@@ -865,7 +866,7 @@ export class CanvasView implements EditorView {
     if (!a) return;
     e.preventDefault();
     const href = a.getAttribute('href') ?? '';
-    if (/^(https?|mailto):/i.test(href)) this.openUrl(href);
+    if (/^(https?|mailto):/i.test(href)) void this.openUrl(href);
     else this.ctx.openLink?.(href);
   }
 
@@ -1068,7 +1069,7 @@ export class CanvasView implements EditorView {
     }
     if (node.type === 'text') this.editText(node);
     else if (node.type === 'file') this.openFile(node);
-    else if (node.type === 'link' && typeof node.url === 'string') this.openUrl(node.url);
+    else if (node.type === 'link' && typeof node.url === 'string') void this.openUrl(node.url);
     else if (node.type === 'group') {
       const label = nodeEl!.querySelector<HTMLElement>('.canvas-group-label');
       if (label) this.editLabel(label, node.label ?? '', (v) => this.setGroupLabel(node.id, v));

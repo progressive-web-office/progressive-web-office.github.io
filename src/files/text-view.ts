@@ -44,6 +44,7 @@ const reviewLines = ViewPlugin.fromClass(
 );
 import './files.css';
 import { highlighter } from '../code/highlight';
+import { askText } from '../app/dialogs';
 
 export { highlighter };
 
@@ -330,11 +331,13 @@ export class TextView implements PwoView {
   /** A review comment above the line of the cursor, in the language's comment syntax (FILE-024). */
   private async addReview(): Promise<void> {
     if (this.readOnlyMode) return;
-    const state = this.view.state;
-    const line = state.doc.lineAt(state.selection.main.head);
-    const text = window.prompt(t('textfile.reviewPrompt', { line: line.number }), '')?.trim();
+    const asked = this.view.state;
+    const text = (await askText(t('textfile.reviewPrompt', { line: asked.doc.lineAt(asked.selection.main.head).number }), ''))?.trim();
     if (!text) return this.view.focus();
     const author = (await askAuthor(t('comment.yourName'))) || t('comment.anonymous');
+    // The text as it is once answered (a collaborator may have changed it meanwhile).
+    const state = this.view.state;
+    const line = state.doc.lineAt(state.selection.main.head);
     const tokens = (state.languageDataAt<CommentTokens>('commentTokens', line.from)[0] ?? {}) as CommentTokens;
     const indent = /^\s*/.exec(line.text)![0];
     const insert = `${reviewLine(tokens, author, text, indent)}\n`;

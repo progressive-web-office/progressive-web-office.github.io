@@ -1,4 +1,5 @@
 import { button, h } from '../../app/dom';
+import { askConfirm } from '../../app/dialogs';
 import { t } from '../../i18n';
 import {
   atlasEnabled,
@@ -52,9 +53,14 @@ export function manageGraphPlugins(launch: (p: InstalledPlugin) => void, changed
       status.textContent = t('plugins.storeError');
     }
   }
-  function toggle(label: string, checked: boolean, update: (value: boolean) => void) {
+  /** A switch; `ask` may refuse the change, then the switch is shown as it was. */
+  function toggle(label: string, checked: boolean, update: (value: boolean) => void, ask?: (value: boolean) => Promise<boolean>) {
     const box = h('input', { type: 'checkbox', checked });
-    box.onchange = () => run(() => update(box.checked));
+    box.onchange = async () => {
+      const value = box.checked;
+      if (ask && !(await ask(value))) return render();
+      run(() => update(value));
+    };
     return h('label', {}, box, ' ', label);
   }
   function render() {
@@ -70,17 +76,15 @@ export function manageGraphPlugins(launch: (p: InstalledPlugin) => void, changed
         { class: 'graph-plugin-entry' },
         h('h3', {}, p.name),
         h('p', {}, p.version, ' · ', t('plugins.author', { name: p.author })),
-        toggle(t('plugins.enabled'), p.enabled, (on) => {
-          if (!on || window.confirm(disclosure(p) + '\n\n' + t('plugins.enableAsk'))) setPluginEnabled(p.id, on);
-        }),
-        button(t('common.remove'), () => {
-          if (window.confirm(t('plugins.removeAsk', { name: p.name }))) run(() => removePlugin(p.id));
+        toggle(t('plugins.enabled'), p.enabled, (on) => setPluginEnabled(p.id, on), async (on) => !on || (await askConfirm(disclosure(p) + '\n\n' + t('plugins.enableAsk')))),
+        button(t('common.remove'), async () => {
+          if (await askConfirm(t('plugins.removeAsk', { name: p.name }))) run(() => removePlugin(p.id));
         })
       );
       if (p.enabled)
         row.append(
-          button(t('common.open'), () => {
-            if (!window.confirm(disclosure(p) + '\n\n' + t('plugins.openAsk'))) return;
+          button(t('common.open'), async () => {
+            if (!(await askConfirm(disclosure(p) + '\n\n' + t('plugins.openAsk')))) return;
             el.close();
             launch(p);
           })

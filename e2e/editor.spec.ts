@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, openFile, saveAs } from './helpers';
+import { openApp, openFile, saveAs, answer } from './helpers';
 
 async function newDocument(page: Page) {
   await openApp(page);
@@ -655,13 +655,9 @@ test('compares with another version: the differences become tracked changes (DOC
   await (await chooser).setFiles({ name: 'monday.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: older.data });
   const ask = page.getByRole('dialog', { name: 'Compare two versions' });
   await ask.getByLabel('monday.odt is the older version').check();
-  let summary = '';
-  page.once('dialog', (d) => {
-    summary = d.message();
-    void d.accept();
-  });
   await ask.getByRole('button', { name: 'Open' }).click();
-  await expect.poll(() => summary).toContain('Compared: 5 words inserted and 2 deleted, in 2 paragraphs.');
+  const summary = await answer(page);
+  expect(summary).toContain('Compared: 5 words inserted and 2 deleted, in 2 paragraphs.');
   await expect(editor.locator('del')).toHaveText(['Monday', 'old']);
   await expect(editor.locator('ins')).toHaveText(['Tuesday', 'new', 'and a pen']);
   // Rejecting every change brings the older text back.
@@ -753,10 +749,10 @@ test('makes a named style from a paragraph, applies it and keeps it in ODT and D
   await page.keyboard.type('Une autre remarque');
   await page.keyboard.press('ArrowUp');
 
-  page.once('dialog', (d) => void d.accept('Remarque'));
   await page.getByRole('button', { name: 'Styles…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Paragraph styles' });
   await dialog.getByRole('button', { name: 'New style from this paragraph' }).click();
+  await answer(page, 'Remarque');
   await expect(dialog.getByRole('option', { name: 'Remarque' })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByLabel('Bold')).toBeChecked();
   await dialog.getByLabel('Space before (pt)').fill('12');

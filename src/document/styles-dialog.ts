@@ -3,6 +3,7 @@ import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import { cleanNamedStyles, namedStylesCss, styleId, type NamedStyle } from './styles';
 import type { Align } from './model';
+import { askConfirm, askText } from '../app/dialogs';
 
 export interface StylesChoice {
   styles: NamedStyle[];
@@ -111,8 +112,8 @@ export function chooseStyles(host: HTMLElement, initial: NamedStyle[], fromParag
           'div',
           { class: 'dialog-actions start' },
           button(t('styles.applyHere'), () => finish({ styles, apply: s.id }), { icon: '¶' }),
-          button(t('styles.delete'), () => {
-            if (!window.confirm(t('styles.deleteConfirm', { name: s.name }))) return;
+          button(t('styles.delete'), async () => {
+            if (!(await askConfirm(t('styles.deleteConfirm', { name: s.name })))) return;
             styles = styles.filter((x) => x.id !== s.id);
             selected = styles[0]?.id;
             render();
@@ -120,8 +121,8 @@ export function chooseStyles(host: HTMLElement, initial: NamedStyle[], fromParag
         ),
       );
     };
-    const create = button(t('styles.newFromParagraph'), () => {
-      const name = window.prompt(t('styles.newName'))?.trim();
+    const create = button(t('styles.newFromParagraph'), async () => {
+      const name = (await askText(t('styles.newName')))?.trim();
       if (!name) return;
       const id = styleId(name, styles.map((s) => s.id));
       styles.push(cleanNamedStyles([{ ...fromParagraph, id, name }])?.[0] ?? { id, name });

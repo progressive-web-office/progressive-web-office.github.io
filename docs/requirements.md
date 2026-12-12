@@ -988,6 +988,7 @@ files.
 | EMBED-002 | S | 0.2.0 | The build shall publish `embed-manifest.json`, naming by stable keys the stylesheets of these components and the worker and WebAssembly files they load, with PWO's version and commit and the version of the embedding API. |
 | EMBED-003 | S | 0.2.0 | The embedding API shall follow Semantic Versioning: removing or changing an export shall raise its major version; a test shall check that every documented export is present. |
 | EMBED-009 | S | 0.2.0 | When a host application sets the largest number of results of the palette, the system shall show no more than that number, with nothing typed as while typing. |
+| EMBED-013 | S | 0.2.0 | The system shall ask its questions in the page and shall not use the browser's dialogs (`prompt`, `confirm`, `alert`), which the window of a host application may refuse. |
 
 ## 10. Out of scope (Won't, this time)
 

@@ -26,7 +26,8 @@ export interface FolderPanelHooks {
   close(): void;
   changed(change: ExplorerChange): void | Promise<void>;
   error(message: string): void;
-  prompt(message: string, value: string): Promise<string | null>;
+  /** Asked in the page (EMBED-013); `fileName` selects a file name without its extension. */
+  prompt(message: string, value: string, opts?: { fileName?: boolean }): Promise<string | null>;
   confirm(message: string): Promise<boolean>;
   /** Buttons added next to the folder's name (e.g. download an archive, FILE-021). */
   actions?: HTMLElement[];
@@ -152,6 +153,8 @@ export class FolderPanel {
         collapseAll: t('folder.collapseAll'),
         showCurrent: t('folder.showCurrent'),
         error: (message) => t('folder.error', { message }),
+        ok: t('common.ok'),
+        cancel: t('common.cancel'),
       },
       // Every file is listed: documents, text and source files, pictures, archives; others can be downloaded (FILE-021).
       filter: (e: Entry) => !e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== '__MACOSX',
@@ -422,7 +425,7 @@ export class FolderPanel {
     if (!('create' in pick)) return;
     // FOLDER-005: a note not written yet, created on request, at the root of the folder.
     const name = pick.create.replace(/#.*$/, '').trim();
-    if (!name || !window.confirm(t('vault.create', { name }))) return;
+    if (!name || !(await this.hooks.confirm(t('vault.create', { name })))) return;
     const path = `${name.replace(/^\/+/, '')}.md`;
     await this.provider.write(path, new Blob([`# ${name.split('/').pop()}\n`]));
     await this.refresh();

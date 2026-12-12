@@ -18,6 +18,7 @@ import { documentTools, type AgentTool } from '../ai/tools';
 import type { PrintSettings } from '../print/settings';
 import { getLocale, t, type MessageKey } from '../i18n';
 import { button, h } from '../app/dom';
+import { askText, tell } from '../app/dialogs';
 import { onContextMenu, openContextMenu, tableSizePicker, type MenuAction, type MenuEntry } from '../app/context-menu';
 import { sizeInput, type SizeInput } from '../app/size-input';
 import type { EditorView, SaveVariant, SyncableDocument, ViewContext } from '../app/views';
@@ -319,7 +320,7 @@ export class DocumentEditor implements EditorView {
         },
         comment: () => this.addComment(),
         find: () => this.findBar.open(false),
-        notify: (message) => (this.ctx.notify ? this.ctx.notify(message) : window.alert(message)),
+        notify: (message) => (this.ctx.notify ? this.ctx.notify(message) : void tell(message)),
         statusChanged: () => this.ctx.statusChanged(),
         // DOC-046: the review pages have the paper and the margins of the document.
         page: () => {
@@ -361,7 +362,7 @@ export class DocumentEditor implements EditorView {
             linkBubblePlugin({
               enabled: () => this.editing && !this.readOnly && !this.reviewing,
               open: (href) => this.followLink(href),
-              edit: () => this.insertLink(),
+              edit: () => void this.insertLink(),
               copy: (text) => void navigator.clipboard?.writeText(text).then(() => this.ctx.notify?.(t('link.copied'))),
               labels: { bubble: t('link.bubble'), open: t('link.open'), edit: t('link.edit'), copy: t('link.copy'), remove: t('link.remove'), note: t('link.note') },
             }),
@@ -394,7 +395,7 @@ export class DocumentEditor implements EditorView {
             springsPlugin(),
             // ATLAS-033: a passage shown from the atlas, highlighted until the user acts.
             revealPlugin(),
-            ...basePlugins({ footnote: () => void this.editNote(), find: (replace) => this.findBar.open(replace), link: () => this.insertLink(), math: () => void this.editMath(), diagram: () => void this.editDiagram() }),
+            ...basePlugins({ footnote: () => void this.editNote(), find: (replace) => this.findBar.open(replace), link: () => void this.insertLink(), math: () => void this.editMath(), diagram: () => void this.editDiagram() }),
           ],
         }),
         nodeViews: nodeViews({
@@ -639,7 +640,10 @@ export class DocumentEditor implements EditorView {
     const { columnsDialog } = await import('./columns-dialog');
     const layout = await columnsDialog(this.element, at ? columnsOf(at.node) : undefined);
     if (layout === null) return this.refocus();
-    if (!this.command(setColumns(layout))) (this.ctx.notify ?? window.alert)(t('cols.cannot'));
+    if (!this.command(setColumns(layout))) {
+      if (this.ctx.notify) this.ctx.notify(t('cols.cannot'));
+      else await tell(t('cols.cannot'));
+    }
     this.refocus();
   }
 
@@ -1246,7 +1250,7 @@ export class DocumentEditor implements EditorView {
         entries.push(
           { title: t('ctx.link') },
           { label: t('ctx.openLink'), icon: '↗', run: () => href && !href.startsWith('#') && (this.ctx.openLink?.(href) || (isSafeUrl(href) && window.open(href, '_blank', 'noopener'))) },
-          { label: t('ctx.editLink'), icon: '🔗', run: () => this.insertLink() },
+          { label: t('ctx.editLink'), icon: '🔗', run: () => void this.insertLink() },
           { label: t('ctx.removeLink'), icon: '⛓', run: cmd(removeLink) },
         );
       }
@@ -1277,7 +1281,7 @@ export class DocumentEditor implements EditorView {
         { label: t('draw.insert'), icon: '✏️', run: () => void this.editDrawing() },
         { label: t('paint.new'), icon: '🖌', run: () => void this.paint() },
         { label: t('doc.insertEquation'), icon: '∑', run: () => void this.editMath() },
-        ...(link ? [] : [{ label: t('doc.insertLink'), icon: '🔗', run: () => this.insertLink() }]),
+        ...(link ? [] : [{ label: t('doc.insertLink'), icon: '🔗', run: () => void this.insertLink() }]),
         { label: t('note.button'), icon: '¹', run: () => void this.editNote() },
         { label: t('comment.add'), icon: '💬', shortcut: 'Ctrl+Alt+M', run: () => this.addComment() },
         { title: t('field.menu') },
@@ -1320,7 +1324,7 @@ export class DocumentEditor implements EditorView {
 
   private onCellAction(action: string, pos: number, node: PmNode): void {
     if (this.readOnly) return;
-    if ((action === 'run' || action === 'run-all') && !isRunLang(node.attrs.lang as string)) return void (node.attrs.lang === 'julia' && window.alert(t('kslate.runHint')));
+    if ((action === 'run' || action === 'run-all') && !isRunLang(node.attrs.lang as string)) return void (node.attrs.lang === 'julia' && tell(t('kslate.runHint')));
     if (action === 'run') void this.runCells([pos]);
     else if (action === 'run-all') void this.runCells(this.cellPositions());
     else if (action === 'stop') this.runner?.stop();
@@ -2005,7 +2009,7 @@ export class DocumentEditor implements EditorView {
         clearInterval(this.timerTick);
         this.timerEnd = 0;
         this.ctx.statusChanged();
-        window.alert(t('goal.timerDone'));
+        void tell(t('goal.timerDone'));
         return;
       }
       this.ctx.statusChanged();
@@ -2077,7 +2081,7 @@ export class DocumentEditor implements EditorView {
     const doc = { ...this.doc, blocks: this.currentBlocks() };
     const quiz = await import('../teach/quiz');
     const questions = quiz.quizQuestions(doc);
-    if (!questions.length) return void window.alert(t('quiz.none'));
+    if (!questions.length) return tell(t('quiz.none'));
     const formats = [t('quiz.moodle'), t('quiz.gift'), t('quiz.amc')];
     const choice = await this.ctx.choose(t('quiz.title'), t('quiz.found', { n: questions.length, short: questions.filter((q) => q.kind === 'short').length }), formats, formats[0]!);
     if (!choice) return this.refocus();
@@ -2094,9 +2098,9 @@ export class DocumentEditor implements EditorView {
     const doc = { ...this.doc, blocks: this.currentBlocks() };
     const [{ definitions, draw, random, substitute, checkDefinitions }, { chooseVariants }] = await Promise.all([import('../teach/variants'), import('../teach/variants-dialog')]);
     const defs = definitions(doc);
-    if (!defs.length) return window.alert(t('variants.none'));
+    if (!defs.length) return tell(t('variants.none'));
     const problems = checkDefinitions(defs);
-    if (problems.length) return window.alert(t('variants.error', { message: problems.join('\n') }));
+    if (problems.length) return tell(t('variants.error', { message: problems.join('\n') }));
     const choice = await chooseVariants(this.element, defs, this.hasSolutions());
     if (!choice) return this.refocus();
     const [{ writeZip }, { saveFile }] = await Promise.all([import('../core/zip'), import('../storage/file-io')]);
@@ -2122,7 +2126,7 @@ export class DocumentEditor implements EditorView {
     const doc = { ...this.doc, blocks: this.currentBlocks() };
     const merge = await import('./merge');
     const fields = merge.mergeFields(doc);
-    if (!fields.length) return window.alert(t('merge.none'));
+    if (!fields.length) return tell(t('merge.none'));
     // The data: a table of the open folder, or a file of the device.
     const inFolder = this.ctx.folderDataFiles?.() ?? [];
     const device = t('merge.fromDevice');
@@ -2169,7 +2173,7 @@ export class DocumentEditor implements EditorView {
         }
       }
     } catch (err) {
-      window.alert(t('merge.error', { message: (err as Error).message }));
+      await tell(t('merge.error', { message: (err as Error).message }));
     }
     this.refocus();
   }
@@ -2214,7 +2218,7 @@ export class DocumentEditor implements EditorView {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { detectFormat } = await import('../core/format');
     const format = detectFormat(file.name, bytes);
-    if (!format || !['docx', 'odt', 'md', 'mdz', 'tex', 'texzip', 'jl', 'marimo'].includes(format)) return void window.alert(t('compare.notDocument', { name: file.name }));
+    if (!format || !['docx', 'odt', 'md', 'mdz', 'tex', 'texzip', 'jl', 'marimo'].includes(format)) return tell(t('compare.notDocument', { name: file.name }));
     const thisName = this.ctx.fileName?.() ?? t('compare.thisDocument');
     const newer = t('compare.otherNewer', { name: file.name });
     const older = t('compare.otherOlder', { name: file.name });
@@ -2232,7 +2236,8 @@ export class DocumentEditor implements EditorView {
       this.replaceBlocks(result.doc.blocks, false, true);
       this.changesPanel.refresh();
       this.ctx.changed();
-      window.alert(
+      // Told once the work is done, not while the document is busy.
+      void tell(
         [t('compare.done', { inserted: result.inserted, deleted: result.deleted, paragraphs: result.paragraphs }), result.otherBlocks ? t('compare.otherBlocks', { n: result.otherBlocks }) : '', t('compare.howTo')].filter(Boolean).join('\n\n'),
       );
     };
@@ -2341,7 +2346,7 @@ export class DocumentEditor implements EditorView {
   /** Comment the selection or the word at the cursor (REV-001). */
   private addComment(): void {
     if (this.readOnly) return;
-    if (!this.comments.add()) window.alert(t('comment.selectText'));
+    if (!this.comments.add()) void tell(t('comment.selectText'));
   }
 
   /** FILE-017: no edits while read-only (toolbars hidden, document not editable). */
@@ -2493,7 +2498,7 @@ export class DocumentEditor implements EditorView {
     const docs = await this.ctx.folderDocuments?.();
     let src: string | null;
     if (docs?.length) src = await this.ctx.choose(t('master.include'), t('master.includeMessage'), docs, docs[0]!);
-    else src = window.prompt(t('master.includePrompt'), 'chapter1.md');
+    else src = await askText(t('master.includePrompt'), 'chapter1.md', { fileName: true });
     if (!src?.trim()) return this.refocus();
     this.command(insertBlockAfter(schema.nodes.include!.create({ src: src.trim() })));
     this.refocus();
@@ -2914,7 +2919,7 @@ export class DocumentEditor implements EditorView {
         act(t('styles.manage'), '🅰', () => void this.editStyles()),
       ]),
       toolGroup(t('group.insert'), '＋', [
-        act(t('doc.insertLink'), '🔗', () => this.insertLink(), t('doc.insertLinkTitle')),
+        act(t('doc.insertLink'), '🔗', () => void this.insertLink(), t('doc.insertLinkTitle')),
         act(t('common.insertImage'), '🖼', () => void this.pickImage()),
         act(t('pdf.sign'), '✍', () => void this.sign(), t('mark.signTitle')),
         act(t('draw.insert'), '✏️', () => void this.editDrawing(), t('draw.insertTitle')),
@@ -3068,18 +3073,15 @@ export class DocumentEditor implements EditorView {
     if (!this.ctx.openLink?.(href) && isSafeUrl(href)) window.open(href, '_blank', 'noopener');
   }
 
-  private insertLink(): void {
+  private async insertLink(): Promise<void> {
     const current = linkAt(this.view.state)?.attrs.href as string | undefined;
-    const url = window.prompt(t('doc.linkPrompt'), current ?? 'https://');
+    const url = await askText(t('doc.linkPrompt'), current ?? 'https://');
     if (url === null) return;
     if (!url || url === 'https://') {
       if (current) this.command(toggleMark(schema.marks.link!, { href: current }));
       return;
     }
-    if (!isSafeUrl(url)) {
-      window.alert(t('doc.linkRefused'));
-      return;
-    }
+    if (!isSafeUrl(url)) return tell(t('doc.linkRefused'));
     this.command(setLink(url));
   }
 

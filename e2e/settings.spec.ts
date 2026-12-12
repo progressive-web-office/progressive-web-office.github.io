@@ -77,10 +77,10 @@ test('the name of the settings signs comments and shows the user in a collaborat
   await page.keyboard.type('Check this');
   // No question: the name is known.
   let asked = false;
-  page.on('dialog', (d) => {
+  await page.addLocatorHandler(page.locator('dialog.ask-dialog[open], dialog.name-dialog[open]').last(), async (d) => {
     asked = true;
-    void d.dismiss();
-  });
+    await d.press('Escape');
+  }, { noWaitAfter: true });
   await page.keyboard.press('Control+Alt+m');
   const panel = page.getByRole('complementary', { name: 'Comments' });
   await panel.getByRole('textbox', { name: 'New comment' }).fill('Why?');

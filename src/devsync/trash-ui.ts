@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import type { StorageProvider } from '../fs';
 import { deleteFromTrash, listTrash, restoreFromTrash, type TrashItem } from './engine';
 import { TOMBSTONE_DAYS } from './state';
+import { askConfirm } from '../app/dialogs';
 
 const size = (n: number | undefined): string => (n === undefined ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -43,7 +44,7 @@ export function showTrash(host: HTMLElement, files: StorageProvider, changed: ()
             await render();
           }, { icon: '↩' });
           const remove = button(t('devsync.trashDelete'), async () => {
-            if (!window.confirm(t('devsync.trashDeleteConfirm', { name: item.original }))) return;
+            if (!(await askConfirm(t('devsync.trashDeleteConfirm', { name: item.original })))) return;
             try {
               await deleteFromTrash(files, item.path);
               setStatus(status, t('devsync.trashDeleted', { name: item.original }));

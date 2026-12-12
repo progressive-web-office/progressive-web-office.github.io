@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 async function saveDownload(page: Page): Promise<{ name: string; data: Buffer }> {
   const download = page.waitForEvent('download');
@@ -159,8 +159,8 @@ test('paints on layers, vector shapes stay shapes, crops, rotates, and saves an 
   await expect(dialog.getByLabel('Width', { exact: true })).toHaveValue('600');
   await expect(dialog.getByLabel('Height', { exact: true })).toHaveValue('300');
   // The vector layer becomes pixels: asked first.
-  page.once('dialog', (d) => void d.accept());
   await dialog.getByRole('button', { name: 'Rotate a quarter turn right' }).click();
+  await answer(page);
   await expect(dialog.getByLabel('Width', { exact: true })).toHaveValue('300');
   await expect(dialog.getByLabel('Height', { exact: true })).toHaveValue('600');
   // Undone.

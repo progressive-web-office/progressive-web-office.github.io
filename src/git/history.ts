@@ -7,6 +7,7 @@
 import { busyText, button, h, setStatus } from '../app/dom';
 import { t } from '../i18n';
 import type { GitClient, GitCommit } from './types';
+import { askConfirm } from '../app/dialogs';
 
 export type HistoryChoice = { action: 'open' | 'restore'; commit: GitCommit; bytes: Uint8Array } | null;
 
@@ -68,8 +69,8 @@ export function historyDialog(host: HTMLElement, src: HistorySource): Promise<Hi
                 button(t('history.compareNow'), () => void compare({ label: label(c), bytes: () => read(c) }, { label: t('history.now'), bytes: () => src.current() })),
                 button(t('history.open'), () => void read(c).then((bytes) => finish({ action: 'open', commit: c, bytes }), fail)),
                 i > 0
-                  ? button(t('history.restore'), () => {
-                      if (!window.confirm(t('history.restoreConfirm', { name, when: when(c.date) }))) return;
+                  ? button(t('history.restore'), async () => {
+                      if (!(await askConfirm(t('history.restoreConfirm', { name, when: when(c.date) })))) return;
                       void read(c).then((bytes) => finish({ action: 'restore', commit: c, bytes }), fail);
                     })
                   : h('span', { class: 'hint' }, t('history.latest')),

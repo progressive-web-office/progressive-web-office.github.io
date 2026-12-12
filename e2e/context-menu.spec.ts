@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile, saveAs } from './helpers';
+import { openApp, openFile, saveAs, answer } from './helpers';
 
 // UI-021: what can be done where the pointer is, by a right click, a long press or the ⋮ button.
 
@@ -145,8 +145,8 @@ test('a number format not in the list is shown and can be changed (SHEET-014)', 
   await openFile(page, 'm.csv', 'x\n1.5\n');
   const format = page.getByLabel('Number format');
   await page.locator('td[data-r="1"][data-c="0"]').click();
-  page.once('dialog', (d) => void d.accept('0.000'));
   await format.selectOption({ label: 'Other format…' });
+  await answer(page, '0.000');
   await expect(page.locator('td[data-r="1"][data-c="0"]')).toHaveText('1.500');
   await expect(format.locator('option:checked')).toHaveText('0.000');
   expect(errors).toEqual([]);

@@ -8,6 +8,7 @@ import type { GitClient, GitEntry, GitProvider, GitRepo } from './types';
 import { apiUrlFor, hostOfApi, parseRepoAddress, providerName, tokenPage, type RepoAddress } from './url';
 import { isDiffable, orderForGit, preferDiffable, withExtension } from './diffable';
 import { chooseRepositories, signInSection } from './sign-in-ui';
+import { askConfirm } from '../app/dialogs';
 
 export interface RepoLocation {
   account: GitAccount;
@@ -422,8 +423,8 @@ export function browseRepository(host: HTMLElement, mode: 'open' | 'save' | 'fol
       void openFolder(folder);
     });
 
-    const forget = button(t('git.forget'), () => {
-      if (!account || !window.confirm(t('git.forgetConfirm'))) return;
+    const forget = button(t('git.forget'), async () => {
+      if (!account || !(await askConfirm(t('git.forgetConfirm')))) return;
       forgetAccount(account.id);
       account = undefined;
       renderAccounts();

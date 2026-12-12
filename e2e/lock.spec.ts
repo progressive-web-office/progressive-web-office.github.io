@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 // LOCK-001..LOCK-004: the application locked by a passkey, what the browser keeps encrypted.
 
@@ -47,9 +47,9 @@ test('locks the application with a passkey, encrypts what it keeps, and opens it
   });
 
   // Set: a recovery key shown once, kept before going on.
-  page.on('dialog', (d) => void d.accept());
   let settings = await openSecurity(page);
   await settings.getByRole('button', { name: 'Lock with a passkey…' }).click();
+  await answer(page);
   const recovery = page.getByRole('dialog', { name: 'Your recovery key' });
   const key = (await recovery.getByLabel('Recovery key', { exact: true }).textContent())!;
   expect(key).toMatch(/^([A-Z2-9]{4}-){7}[A-Z2-9]{4}$/);
@@ -92,6 +92,7 @@ test('locks the application with a passkey, encrypts what it keeps, and opens it
   // Removed: everything readable again without any key.
   settings = await openSecurity(page);
   await settings.getByRole('button', { name: 'Remove the lock…' }).click();
+  await answer(page);
   await expect(settings.getByRole('button', { name: 'Lock with a passkey…' })).toBeVisible({ timeout: 20_000 });
   expect(await raw(page, 'Documents/Diary.md')).toContain('A secret. More.');
   expect(await page.evaluate(() => localStorage.getItem('pwo.webdav.accounts'))).toContain('app-password');

@@ -12,6 +12,7 @@ import { t } from '../i18n';
 import type { EditorView, ViewContext } from '../app/views';
 import type { CodeRunner, DbReply } from '../code/runner';
 import { ident, readSchema, SCHEMA_QUERIES, toConceptual, type TableInfo } from './schema';
+import { askConfirm } from '../app/dialogs';
 
 type Tab = 'data' | 'structure' | 'sql';
 const PAGE = 100;
@@ -327,7 +328,7 @@ export class SqliteView implements EditorView {
   }
 
   private async deleteRow(table: TableInfo, rowid: unknown): Promise<void> {
-    if (!window.confirm(t('sqlite.deleteConfirm'))) return;
+    if (!(await askConfirm(t('sqlite.deleteConfirm')))) return;
     const r = await this.exec(`DELETE FROM ${ident(table.name)} WHERE rowid = ?`, [rowid]);
     if (r.error) return this.ctx.notify?.(r.error);
     this.ctx.changed();

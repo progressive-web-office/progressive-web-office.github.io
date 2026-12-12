@@ -11,6 +11,7 @@
  */
 import { attachZoomPan, zoomAt } from '../app/zoom-pan';
 import { button, h } from '../app/dom';
+import { askConfirm, askText } from '../app/dialogs';
 import { immersive } from '../app/immersive';
 import { askSignature, fitSize, HIGHLIGHT, signButton, signatureImage } from '../app/mark';
 import { t } from '../i18n';
@@ -282,7 +283,7 @@ export async function paintPicture(
               if ((e.target as HTMLElement).closest('.paint-eye')) return;
               selectLayer(i);
             });
-            row.addEventListener('dblclick', () => renameLayer());
+            row.addEventListener('dblclick', () => void renameLayer());
             return row;
           })
           .reverse(),
@@ -368,8 +369,8 @@ export async function paintPicture(
       l.shapes = undefined;
       touch(l);
     }
-    const renameLayer = (): void => {
-      const name = window.prompt(t('paint.renameLayer'), A().name)?.trim();
+    const renameLayer = async (): Promise<void> => {
+      const name = (await askText(t('paint.renameLayer'), A().name))?.trim();
       if (!name || name === A().name) return;
       snapshot();
       A().name = name;
@@ -388,8 +389,8 @@ export async function paintPicture(
         rasterize();
         relayout(false);
       }, { text: '◇→▦', title: t('paint.rasterizeTitle') }),
-      rotate: button(t('paint.rotateLayer'), () => rotateLayerBy(), { text: '⟳', title: t('paint.rotateLayer') }),
-      rename: button(t('paint.renameLayer'), renameLayer, { text: '✎', title: t('paint.renameLayer') }),
+      rotate: button(t('paint.rotateLayer'), () => void rotateLayerBy(), { text: '⟳', title: t('paint.rotateLayer') }),
+      rename: button(t('paint.renameLayer'), () => void renameLayer(), { text: '✎', title: t('paint.renameLayer') }),
       remove: button(t('paint.deleteLayer'), deleteLayer, { text: '🗑', title: t('paint.deleteLayer') }),
     };
     const layerButtonsState = (): [HTMLButtonElement, boolean][] => [
@@ -427,7 +428,7 @@ export async function paintPicture(
       relayout();
     };
     const hasVector = (): boolean => layers.some((l) => l.shapes);
-    const vectorsOk = (): boolean => !hasVector() || window.confirm(t('paint.vectorBecomesPixels'));
+    const vectorsOk = async (): Promise<boolean> => !hasVector() || (await askConfirm(t('paint.vectorBecomesPixels')));
     const crop = (): void => {
       commitFloat();
       const r = selection;
@@ -436,11 +437,11 @@ export async function paintPicture(
       transform(r.w, r.h, (c, from) => c.drawImage(from, -r.x, -r.y), (s) => moved(s, -r.x, -r.y));
     };
     /** The whole picture turned; any angle makes the canvas larger, its new corners transparent. */
-    const rotate = (degrees: number): void => {
+    const rotate = async (degrees: number): Promise<void> => {
       commitFloat();
       const quarter = ((degrees % 360) + 360) % 90 === 0;
-      if (!quarter && !vectorsOk()) return;
-      if (quarter && hasVector() && !vectorsOk()) return;
+      if (!quarter && !(await vectorsOk())) return;
+      if (quarter && hasVector() && !(await vectorsOk())) return;
       const rad = (degrees * Math.PI) / 180;
       const cos = Math.abs(Math.cos(rad));
       const sin = Math.abs(Math.sin(rad));
@@ -454,11 +455,11 @@ export async function paintPicture(
         c.drawImage(from, -ow / 2, -oh / 2);
       });
     };
-    const rotateBy = (): void => {
-      const value = window.prompt(t('paint.rotatePrompt'), '15');
+    const rotateBy = async (): Promise<void> => {
+      const value = await askText(t('paint.rotatePrompt'), '15');
       const degrees = Number(value?.replace(',', '.'));
       if (value === null || value === undefined || !Number.isFinite(degrees) || !degrees) return;
-      rotate(degrees);
+      await rotate(degrees);
     };
     const flip = (horizontal: boolean): void => {
       commitFloat();
@@ -481,9 +482,9 @@ export async function paintPicture(
       );
     };
     /** The active layer turned around its centre, the canvas kept. */
-    const rotateLayerBy = (): void => {
+    const rotateLayerBy = async (): Promise<void> => {
       if (A().shapes) return;
-      const value = window.prompt(t('paint.rotatePrompt'), '90');
+      const value = await askText(t('paint.rotatePrompt'), '90');
       const degrees = Number(value?.replace(',', '.'));
       if (value === null || value === undefined || !Number.isFinite(degrees) || !degrees) return;
       commitFloat();
@@ -603,9 +604,9 @@ export async function paintPicture(
     }
 
     /** DRAW-016: a grid drawn on the active layer, every so many pixels. */
-    const drawGrid = (): void => {
+    const drawGrid = async (): Promise<void> => {
       if (A().shapes) return say(t('paint.vectorNoPixels'));
-      const value = window.prompt(t('paint.gridPrompt'), '20');
+      const value = await askText(t('paint.gridPrompt'), '20');
       // Not a whole number of pixels: 5 mm at 96 dpi is 18.9.
       const step = Number(value?.replace(',', '.'));
       if (!value || !(step >= 2)) return;
@@ -848,22 +849,24 @@ export async function paintPicture(
         return;
       }
       if (tool === 'text') {
-        const text = window.prompt(t('draw.textPrompt'))?.trim();
-        if (!text) return;
-        commitFloat();
-        snapshot();
-        const px = Math.max(10, lineWidth() * 4);
-        if (l.shapes) {
-          l.shapes.push({ kind: 'text', x: p[0], y: p[1], text, size: px, color: color(), opacity: alpha() });
-          return renderVector(l);
-        }
-        l.ctx.globalAlpha = alpha();
-        l.ctx.fillStyle = color();
-        l.ctx.font = `${px}px sans-serif`;
-        l.ctx.textBaseline = 'top';
-        text.split('\n').forEach((line, i) => l.ctx.fillText(line, p[0], p[1] + i * px * 1.2));
-        l.ctx.globalAlpha = 1;
-        touch(l);
+        void askText(t('draw.textPrompt')).then((answer) => {
+          const text = answer?.trim();
+          if (!text) return;
+          commitFloat();
+          snapshot();
+          const px = Math.max(10, lineWidth() * 4);
+          if (l.shapes) {
+            l.shapes.push({ kind: 'text', x: p[0], y: p[1], text, size: px, color: color(), opacity: alpha() });
+            return renderVector(l);
+          }
+          l.ctx.globalAlpha = alpha();
+          l.ctx.fillStyle = color();
+          l.ctx.font = `${px}px sans-serif`;
+          l.ctx.textBaseline = 'top';
+          text.split('\n').forEach((line, i) => l.ctx.fillText(line, p[0], p[1] + i * px * 1.2));
+          l.ctx.globalAlpha = 1;
+          touch(l);
+        });
         return;
       }
       if (tool === 'select' && l.shapes) {
@@ -1023,7 +1026,7 @@ export async function paintPicture(
     };
     overlay.addEventListener('pointerup', release);
     overlay.addEventListener('pointercancel', release);
-    overlay.addEventListener('dblclick', (e) => {
+    overlay.addEventListener('dblclick', async (e) => {
       // DRAW-014: the text of a text shape changed.
       const l = A();
       if (!l.shapes) return;
@@ -1031,7 +1034,7 @@ export async function paintPicture(
       const i = shapeAt(l.shapes, p[0], p[1], measure);
       const s = l.shapes[i];
       if (s?.kind !== 'text') return;
-      const text = window.prompt(t('draw.textPrompt'), s.text)?.trim();
+      const text = (await askText(t('draw.textPrompt'), s.text))?.trim();
       if (!text || text === s.text) return;
       snapshot();
       l.shapes[i] = { ...s, text };
@@ -1178,7 +1181,7 @@ export async function paintPicture(
         return finish({ bytes: writeOra({ width, height, layers: oraLayers }, merged, thumb), mediaType: ORA_TYPE, width, height });
       }
       const type = mediaType === ORA_TYPE ? 'image/png' : mediaType;
-      if (layered() && !window.confirm(t('paint.flattenConfirm'))) return;
+      if (layered() && !(await askConfirm(t('paint.flattenConfirm')))) return;
       const bytes = await toBlob(flatten(), type);
       if (!bytes.length) return finish(null);
       finish({ bytes, mediaType: type, width, height });
@@ -1218,13 +1221,13 @@ export async function paintPicture(
       group(
         t('paint.picture'),
         button(t('paint.crop'), crop, { text: '✂', title: t('paint.cropTitle') }),
-        button(t('paint.rotateLeft'), () => rotate(-90), { text: '⟲', title: t('paint.rotateLeft') }),
-        button(t('paint.rotateRight'), () => rotate(90), { text: '⟳', title: t('paint.rotateRight') }),
-        button(t('paint.rotateAngle'), rotateBy, { text: '∠', title: t('paint.rotateAngle') }),
+        button(t('paint.rotateLeft'), () => void rotate(-90), { text: '⟲', title: t('paint.rotateLeft') }),
+        button(t('paint.rotateRight'), () => void rotate(90), { text: '⟳', title: t('paint.rotateRight') }),
+        button(t('paint.rotateAngle'), () => void rotateBy(), { text: '∠', title: t('paint.rotateAngle') }),
         button(t('paint.flipH'), () => flip(true), { text: '⇋', title: t('paint.flipH') }),
         button(t('paint.flipV'), () => flip(false), { text: '⇅', title: t('paint.flipV') }),
         button(t('paint.backgroundSet'), () => void setBackground(), { text: '🖼', title: t('paint.backgroundSetTitle') }),
-        button(t('paint.grid'), drawGrid, { text: '▦', title: t('paint.gridTitle') }),
+        button(t('paint.grid'), () => void drawGrid(), { text: '▦', title: t('paint.gridTitle') }),
       ),
       group(t('draw.zoomIn'), button(t('draw.zoomOut'), () => setZoom(zoom / 1.25), { text: '−', title: t('draw.zoomOut') }), zoomLabel, button(t('draw.zoomIn'), () => setZoom(zoom * 1.25), { text: '+', title: t('draw.zoomIn') })),
       group(t('paint.layers'), layersToggle),
@@ -1250,9 +1253,9 @@ export async function paintPicture(
       body: h('div', { class: 'paint-main' }, scroller, layersPanel, status),
       scroller,
     });
-    dialog.addEventListener('cancel', (e) => {
+    dialog.addEventListener('cancel', async (e) => {
       e.preventDefault();
-      if (!changed || window.confirm(t('paint.discard'))) finish(null);
+      if (!changed || (await askConfirm(t('paint.discard')))) finish(null);
     });
     host.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal();

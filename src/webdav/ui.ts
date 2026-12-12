@@ -4,6 +4,7 @@ import { ACCEPTED_EXTENSIONS } from '../core/format';
 import { t } from '../i18n';
 import { davRootUrl, WebDavClient, WebDavError, type DavEntry } from './client';
 import { readSecret, writeSecret } from '../lock/session';
+import { askConfirm } from '../app/dialogs';
 
 export interface DavAccount {
   id: string;
@@ -197,8 +198,8 @@ export function browseCloud(host: HTMLElement, mode: 'open' | 'save', suggestedN
           setStatus(davErrorMessage(err), true);
         }
       };
-      const forget = button(t('git.forget'), () => {
-        if (!window.confirm(t('dav.forgetConfirm'))) return;
+      const forget = button(t('git.forget'), async () => {
+        if (!(await askConfirm(t('dav.forgetConfirm')))) return;
         forgetDavAccount(account.id);
         const rest = loadDavAccounts();
         if (rest.length) showBrowser(rest[0]!);

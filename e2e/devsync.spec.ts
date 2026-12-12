@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 // DEVSYNC-001..DEVSYNC-006: one's own devices, peer to peer.
 
@@ -39,12 +39,12 @@ test('warns before synchronising devices, then pairs this one and shows invitati
   const key = async (): Promise<string> => page.evaluate(() => JSON.parse(localStorage.getItem('pwo.devsync') ?? '{}').pairing?.secret);
   const first = await key();
   // A new key unpairs the other devices.
-  page.once('dialog', (d) => void d.accept());
   await dialog.getByRole('button', { name: /New key/ }).click();
+  await answer(page);
   await expect.poll(key).not.toBe(first);
   // Stopping keeps the documents, and forgets the pairing.
-  page.once('dialog', (d) => void d.accept());
   await dialog.getByRole('button', { name: 'Stop synchronising this device' }).click();
+  await answer(page);
   await expect(dialog.getByRole('button', { name: 'Create a pairing' })).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('pwo.devsync') ?? '{}'));
   expect(state.name).toBe('Test laptop');
@@ -199,8 +199,8 @@ test('the trash of the synchronised documents: a file restored, another deleted 
   await expect(trash.locator('li.file')).toHaveCount(2);
   await trash.locator('li.file', { hasText: 'notes/old plan.md' }).getByRole('button', { name: 'Restore' }).click();
   await expect(trash.getByText('Restored as notes/old plan.md.')).toBeVisible();
-  page.once('dialog', (d) => void d.accept());
   await trash.locator('li.file', { hasText: 'notes/draft.md' }).getByRole('button', { name: 'Delete for good' }).click();
+  await answer(page);
   await expect(trash.getByText('The trash is empty.')).toBeVisible();
   const files = await page.evaluate(async () => {
     const out: string[] = [];
@@ -240,15 +240,11 @@ test('revoking one device only: a new key for the devices online, after they acc
   await expect(host.getByText('🟢 Phone')).toBeVisible();
 
   // On the phone, the question is accepted (the user revokes from the laptop).
-  let asked = '';
-  phone.on('dialog', (d) => {
-    asked ||= d.message();
-    void d.accept();
-  });
-  laptop.once('dialog', (d) => void d.accept());
+  const asked = answer(phone, undefined, { timeout: 15_000 });
   await host.getByRole('button', { name: 'Revoke Old tablet only' }).click();
+  await answer(laptop);
   await expect(host.getByText(/Old tablet is revoked; this device uses a new key\. New key given to: Phone\./)).toBeVisible({ timeout: 15_000 });
-  expect(asked).toContain('“Laptop” is revoking the device “Old tablet”');
+  expect(await asked).toContain('“Laptop” is revoking the device “Old tablet”');
   await expect(other.getByText(/now uses the new key of your devices/)).toBeVisible();
 
   const state = (page: typeof laptop) => page.evaluate(() => JSON.parse(localStorage.getItem('pwo.devsync') ?? '{}'));

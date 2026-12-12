@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile } from './helpers';
+import { openApp, openFile, answer } from './helpers';
 
 // IMG-001: a picture of a document edited in place.
 
@@ -94,8 +94,8 @@ test('draws arrows, highlights and text on a picture (IMG-004)', async ({ page }
   await dialog.getByLabel('➚ Arrow').check();
   await drag(150, 150, 280, 100);
   await dialog.getByLabel('T Text').check();
-  page.once('dialog', (d) => void d.accept('Here'));
   await drag(160, 40, 161, 41);
+  await answer(page, 'Here');
   await dialog.getByRole('button', { name: 'Apply' }).click();
   const pixel = (x: number, y: number) =>
     img.evaluate((el: HTMLImageElement, [px, py]) => {

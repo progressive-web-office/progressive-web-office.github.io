@@ -32,6 +32,7 @@ import type { GitAccount } from '../git/accounts';
 import type { GitRepo } from '../git/types';
 import { versionLabel } from './build-info';
 import { busyText, button, h } from './dom';
+import { askConfirm, askText } from './dialogs';
 import { applyTheme, loadTheme, nextTheme, saveTheme } from './theme';
 import { newView, openView, type EditorView, type ViewContext } from './views';
 
@@ -217,7 +218,7 @@ export class App {
       const bytes = await readFileBytes(file);
       if (isArchive(bytes)) return void (await this.openArchive(file.name, bytes));
       if (file.size > MAX_FILE_SIZE) return this.showError(t('error.tooLarge', { name: file.name, limit: MAX_FILE_SIZE / 1024 / 1024 }));
-      if (!this.confirmDiscard()) return;
+      if (!(await this.confirmDiscard())) return;
       // MD-018: a note's pictures on the web are embedded; those next to it need its folder.
       const note = /\.(md|markdown)$/i.test(file.name) ? new TextDecoder().decode(bytes) : undefined;
       const images = note !== undefined ? await this.noteImages(file.name, note) : undefined;
@@ -361,7 +362,7 @@ export class App {
 
   /** Open a file from Nextcloud / WebDAV (DAV-002). */
   async openFromCloud(startAt?: { accountId?: string; folder?: string }): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const { browseCloud } = await import('../webdav/ui');
     const file = await browseCloud(this.root, 'open', '', startAt);
     if (!file) return;
@@ -446,7 +447,7 @@ export class App {
 
   /** Open a Grist document as a workbook, one sheet per table (GRIST-002). */
   async openFromGrist(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const { pickGristDocument, gristClient, gristErrorMessage } = await import('../grist/ui');
     const choice = await pickGristDocument(this.root);
     if (!choice) return;
@@ -482,7 +483,7 @@ export class App {
       return;
     }
     const removed = changes.reduce((n, c) => n + c.remove.length, 0);
-    if (removed && !window.confirm(t('grist.removeConfirm', { n: removed }))) return;
+    if (removed && !(await askConfirm(t('grist.removeConfirm', { n: removed })))) return;
     await this.withBusy(async () => {
       try {
         const client = gristClient(source.account);
@@ -500,7 +501,7 @@ export class App {
 
   /** Open a file from a GitHub/GitLab repository (GIT-002). */
   async openFromRepository(startAt?: string): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const { browseRepository } = await import('../git/ui');
     const file = await browseRepository(this.root, 'open', '', [], startAt);
     if (!file) return;
@@ -638,7 +639,7 @@ export class App {
     if (choice === history) return this.showRepoHistory(client, repo.id, branch, source.path);
     try {
       if (choice === newBranch) {
-        const name = window.prompt(t('git.newBranchPrompt', { from: branch }), `pwo/${new Date().toISOString().slice(0, 10)}`)?.trim();
+        const name = (await askText(t('git.newBranchPrompt', { from: branch }), `pwo/${new Date().toISOString().slice(0, 10)}`))?.trim();
         if (!name) return;
         await this.withBusy(() => client.createBranch(repo.id, branch, name));
         const version = await this.repoVersion({ ...source, branch: name });
@@ -647,7 +648,7 @@ export class App {
         this.renderHeader();
         this.showNotice(t('git.onBranch', { branch: name }));
       } else {
-        const title = window.prompt(t('git.pullTitle'), t('git.pullDefaultTitle', { branch }))?.trim();
+        const title = (await askText(t('git.pullTitle'), t('git.pullDefaultTitle', { branch })))?.trim();
         if (!title) return;
         if (this.dirty) this.showNotice(t('git.pullUnsaved'));
         const pr = await this.withBusy(() => client.createPullRequest(repo.id, branch, repo.defaultBranch, title, ''));
@@ -677,7 +678,7 @@ export class App {
   onFileRenamed?: (oldName: string, newName: string) => Promise<void> | void;
 
   async newDocument(kind: Exclude<DocumentKind, 'pdf' | 'file'>): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     await this.withBusy(async () => {
       try {
         const format = defaultFormat(kind);
@@ -691,7 +692,7 @@ export class App {
 
   /** DRAW-001, DRAW-008: a new drawing (.svg) or painting (.png), drawn first, then open as a picture to save. */
   async newPicture(kind: 'drawing' | 'painting'): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     let bytes: Uint8Array | undefined;
     let layeredName = false;
     if (kind === 'drawing') {
@@ -732,7 +733,7 @@ export class App {
   async saveAsTemplate(): Promise<void> {
     const doc = this.current;
     if (!doc?.view.save) return;
-    const name = window.prompt(t('tpl.namePrompt'), doc.name.replace(/\.[^.]+$/, ''))?.trim();
+    const name = (await askText(t('tpl.namePrompt'), doc.name.replace(/\.[^.]+$/, '')))?.trim();
     if (!name) return;
     try {
       // FOLDER-020: a writable open folder can keep it in its templates folder, shared with the folder.
@@ -786,7 +787,7 @@ export class App {
       remove: (s: import('../templates/sources').TemplateSource) => sourcesModule.removeSource(s.id),
     };
     const template = await chooseTemplate(this.root, mine, (id) => storage.deleteTemplate(id), provider ? { label: provider.label, items: inFolder } : undefined, sources);
-    if (!template || !this.confirmDiscard()) return;
+    if (!template || !(await this.confirmDiscard())) return;
     if ('source' in template) {
       // A copy of the template of the repository or the cloud folder: a new document, saved where the user wants.
       await this.withBusy(async () => {
@@ -864,11 +865,11 @@ export class App {
     }
     if (i < places.length + accounts.length) {
       const a = accounts[i - places.length]!;
-      const folder = window.prompt(t('tpl.sourceFolderPrompt'), '')?.trim().replace(/^\/+|\/+$/g, '') ?? null;
+      const folder = (await askText(t('tpl.sourceFolderPrompt'), ''))?.trim().replace(/^\/+|\/+$/g, '') ?? null;
       if (folder === null) return null;
       return addSource({ kind: 'dav', label: `${davLabel(a)}${folder ? `/${folder}` : ''}`, accountId: a.id, ...(folder ? { folder } : {}) });
     }
-    const url = window.prompt(t('tpl.sourceAddressPrompt'), 'https://github.com/owner/templates')?.trim();
+    const url = (await askText(t('tpl.sourceAddressPrompt'), 'https://github.com/owner/templates'))?.trim();
     if (!url) return null;
     const { parseRepoAddress } = await import('../git/url');
     const at = parseRepoAddress(url);
@@ -1102,8 +1103,8 @@ export class App {
     }
   }
 
-  close(): void {
-    if (!this.confirmDiscard()) return;
+  async close(): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
     this.folder?.setCurrent(undefined);
     this.leaveCollaboration();
     this.current?.view.destroy();
@@ -1411,8 +1412,8 @@ export class App {
             ),
           ),
         ),
-        button(t('places.forgetAll'), () => {
-          if (!window.confirm(t('places.forgetAllConfirm'))) return;
+        button(t('places.forgetAll'), async () => {
+          if (!(await askConfirm(t('places.forgetAllConfirm')))) return;
           forgetPlaces();
           render();
         }, { className: 'link' }),
@@ -1490,7 +1491,7 @@ export class App {
     const name = base(own ? doc.name : replaceExtension(doc.name, fileExtension(doc.format)));
     try {
       const exists = await folder.list('').then((entries) => entries.some((e) => e.name === name), () => false);
-      if (exists && !window.confirm(t('devsync.replaceSynced', { name }))) return;
+      if (exists && !(await askConfirm(t('devsync.replaceSynced', { name })))) return;
       const bytes = await this.withBusy(async () => doc.view.save!(doc.format));
       await folder.write(name, new Blob([bytes as BlobPart]));
       const dirty = this.current;
@@ -1609,7 +1610,7 @@ export class App {
    * browser's storage), in place of the document.
    */
   async openCalendarApp(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     if (!this.folder) await this.openBrowserStorage();
     const folder = this.folder;
     if (!folder) return;
@@ -1645,7 +1646,7 @@ export class App {
 
   /** VAULT-001: a new vault of passwords, its master password asked twice. */
   async newVault(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const { askMasterPassword } = await import('../vault/new');
     const choice = await askMasterPassword(this.root);
     if (!choice) return;
@@ -1660,7 +1661,7 @@ export class App {
 
   /** DB-001: a new, empty SQLite database, to save where the user wants. */
   async newDatabase(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const name = t('sqlite.untitled');
     const view = await openView('sqlite', new Uint8Array(), this.viewContext(), name);
     this.setDocument({ name, format: 'sqlite', kind: formatKind('sqlite'), view });
@@ -1670,11 +1671,11 @@ export class App {
 
   /** DB-002: a new data model (an example to start from), in the folder open (else the browser's storage). */
   async newDataModel(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     if (!this.folder) await this.openBrowserStorage();
     const folder = this.folder;
     if (!folder) return;
-    const name = window.prompt(t('dm.newName'), t('dm.format'))?.trim().replace(/[\\/:*?"<>|]/g, '-');
+    const name = (await askText(t('dm.newName'), t('dm.format')))?.trim().replace(/[\\/:*?"<>|]/g, '-');
     if (!name) return;
     const [{ EXAMPLE_MODEL }, { readText }] = await Promise.all([import('../datamodel/model'), import('../fs')]);
     let path = `${name}.mcd`;
@@ -1686,11 +1687,11 @@ export class App {
 
   /** NOTE-003: a new view of the notes of the folder open (else of the browser's storage), opened at once. */
   async newNotesView(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     if (!this.folder) await this.openBrowserStorage();
     const folder = this.folder;
     if (!folder) return;
-    const name = window.prompt(t('views.newViewName'), t('views.format'))?.trim().replace(/[\\/:*?"<>|]/g, '-');
+    const name = (await askText(t('views.newViewName'), t('views.format')))?.trim().replace(/[\\/:*?"<>|]/g, '-');
     if (!name) return;
     const [{ writeViewSpec, DEFAULT_VIEW }, { readText }] = await Promise.all([import('../folder/note-views'), import('../fs')]);
     let path = `${name}.view.yaml`;
@@ -1702,7 +1703,7 @@ export class App {
 
   /** CONTACT-002: the contacts of the folder open (else of the browser's storage), in place of the document. */
   async openContactsApp(): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     if (!this.folder) await this.openBrowserStorage();
     const folder = this.folder;
     if (!folder) return;
@@ -1986,7 +1987,7 @@ export class App {
     if (doc) {
       actions.append(
         button(t('file.print'), () => void this.print(), { title: t('file.printTitle') }),
-        button(t('file.close'), () => this.close(), { title: t('file.closeTitle') }),
+        button(t('file.close'), () => void this.close(), { title: t('file.closeTitle') }),
       );
     }
     // UI-014: on a phone, the actions other than Save go into a "⋯" menu.
@@ -2010,7 +2011,7 @@ export class App {
 
   /** Open a document kept on a server, read-only. */
   async openRemote(link: import('../share/remote').RemoteLink): Promise<void> {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     await this.withBusy(async () => {
       const { fetchRemote, RemoteError } = await import('../share/remote');
       try {
@@ -2215,7 +2216,7 @@ export class App {
     const when = new Date(choice.commit.date).toLocaleString();
     const name = basename(path);
     if (choice.action === 'restore') {
-      if (!this.confirmDiscard()) return;
+      if (!(await this.confirmDiscard())) return;
       await this.withBusy(async () => {
         try {
           const message = `docs: restore ${name} as of ${choice.commit.id.slice(0, 7)}`;
@@ -2236,7 +2237,7 @@ export class App {
       return;
     }
     // Opened: in place of the content, to read it or save it as the newest version.
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const { source, folderPath } = doc;
     await this.withBusy(async () => {
       if (!(await this.openBytes(name, choice.bytes))) return;
@@ -2282,10 +2283,10 @@ export class App {
     const options = [...(openPath ? [history] : []), newBranch, other, ...(branch !== repo.defaultBranch ? [propose] : [])];
     const choice = await this.choose(t('git.branchMenu'), t('git.branchMenuMessage', { repo: repo.name, branch }), options, branch !== repo.defaultBranch ? propose : newBranch, t('common.continue'));
     if (choice === history && openPath) return this.showRepoHistory(client, repo.id, branch, openPath, folder);
-    if (!choice || !this.confirmDiscard()) return;
+    if (!choice || !(await this.confirmDiscard())) return;
     try {
       if (choice === newBranch) {
-        const name = window.prompt(t('git.newBranchPrompt', { from: branch }), `pwo/${new Date().toISOString().slice(0, 10)}`)?.trim();
+        const name = (await askText(t('git.newBranchPrompt', { from: branch }), `pwo/${new Date().toISOString().slice(0, 10)}`))?.trim();
         if (!name) return;
         await this.withBusy(() => client.createBranch(repo.id, branch, name));
         await this.setFolder(new GitRepoProvider(client, repo, name));
@@ -2296,7 +2297,7 @@ export class App {
         const to = await this.choose(t('git.switchBranch'), t('folder.pickBranch', { repo: repo.name }), branches, branches.includes(repo.defaultBranch) ? repo.defaultBranch : branches[0]!);
         if (to) await this.setFolder(new GitRepoProvider(client, repo, to));
       } else {
-        const title = window.prompt(t('git.pullTitle'), t('git.pullDefaultTitle', { branch }))?.trim();
+        const title = (await askText(t('git.pullTitle'), t('git.pullDefaultTitle', { branch })))?.trim();
         if (!title) return;
         const pr = await this.withBusy(() => client.createPullRequest(repo.id, branch, repo.defaultBranch, title, ''));
         this.showNotice(t('git.pullOpened', { n: pr.number, url: pr.url }));
@@ -2308,7 +2309,7 @@ export class App {
   }
 
   private async setFolder(folder: import('../fs').StorageProvider): Promise<boolean> {
-    if (!this.confirmArchiveClose()) return false;
+    if (!(await this.confirmArchiveClose())) return false;
     const [{ FolderPanel }, { FolderIndex }, { rememberFolder }, { DirectoryHandleProvider }, { ArchiveProvider }, { GitRepoProvider }] = await Promise.all([import('../folder/panel'), import('../folder/search'), import('../storage/recent'), import('../fs'), import('../archive/provider'), import('../git/provider')]);
     this.folder?.dispose();
     this.folder?.element.remove();
@@ -2326,7 +2327,7 @@ export class App {
     });
     this.folder = new FolderPanel(folder, index, {
       open: (path, query) => void this.openFromFolder(path, query),
-      close: () => this.closeFolder(),
+      close: () => void this.closeFolder(),
       changed: (change) => this.folderChanged(change),
       // FOLDER-017: notes rewritten by the panel (a tag renamed): the open one follows when it has no unsaved changes.
       notesChanged: async (paths) => {
@@ -2347,8 +2348,8 @@ export class App {
         return true;
       },
       error: (message) => this.showError(message),
-      prompt: async (message, value) => window.prompt(message, value),
-      confirm: async (message) => window.confirm(message),
+      prompt: (message, value, opts) => askText(message, value, opts),
+      confirm: (message) => askConfirm(message),
       // ATLAS-004: a link is added to the file of a note only when it has no unsaved changes.
       unsaved: (path) => this.current?.folderPath === path && this.dirty,
       // ATLAS-024: dropped files become a folder (FILE-027): its documents in an atlas.
@@ -2424,9 +2425,9 @@ export class App {
     return p?.id?.startsWith('zip:') && p.modified ? (p as import('../archive/provider').ArchiveProvider) : undefined;
   }
 
-  private confirmArchiveClose(): boolean {
+  private async confirmArchiveClose(): Promise<boolean> {
     const archive = this.archiveChanged();
-    return !archive || window.confirm(t('zip.discard', { name: archive.label }));
+    return !archive || (await askConfirm(t('zip.discard', { name: archive.label })));
   }
 
   private async downloadArchive(archive: import('../archive/provider').ArchiveProvider): Promise<void> {
@@ -2442,8 +2443,8 @@ export class App {
     });
   }
 
-  private closeFolder(): void {
-    if (!this.confirmArchiveClose()) return;
+  private async closeFolder(): Promise<void> {
+    if (!(await this.confirmArchiveClose())) return;
     this.folder?.dispose();
     this.folder?.element.remove();
     this.folder = null;
@@ -2620,13 +2621,13 @@ export class App {
       // FILE-021: an archive inside the folder opens in its turn; other files can be downloaded.
       if (isArchive(bytes)) return void (await this.openArchive(basename(path), bytes));
       if (!detectFormat(basename(path), bytes)) {
-        if (window.confirm(t('folder.cannotShow', { name: basename(path) }))) {
+        if (await askConfirm(t('folder.cannotShow', { name: basename(path) }))) {
           const ext = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : 'bin';
           await saveFile(bytes, basename(path), 'text', { mimeType: 'application/octet-stream', extension: ext });
         }
         return;
       }
-      if (!this.confirmDiscard()) return;
+      if (!(await this.confirmDiscard())) return;
       const images = /\.(md|markdown)$/i.test(path) ? await this.noteImages(path, new TextDecoder().decode(bytes), (p) => readBytes(folder.provider, p)) : undefined;
       if (!(await this.openBytes(basename(path), bytes, undefined, images && ((src) => images.get(src)), true))) return;
       if (this.current && !this.current.fromTemplate) this.current.folderPath = path;
@@ -2740,7 +2741,7 @@ export class App {
     } as unknown as import('../git/types').GitClient;
     const choice = await historyDialog(this.root, { client, repo: '', branch: (await repo.branch()) ?? '', path, current: async () => doc.view.save!(doc.format) });
     if (!choice || this.current !== doc) return;
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const name = basename(path);
     const when = new Date(choice.commit.date).toLocaleString();
     await this.withBusy(async () => {
@@ -2787,7 +2788,7 @@ export class App {
     const from = this.current?.folderPath ?? '';
     let path = target ? await folder.vault.resolve(target, from) : from;
     if (!path) {
-      if (!window.confirm(t('vault.create', { name: target }))) return;
+      if (!(await askConfirm(t('vault.create', { name: target })))) return;
       const { join, dirname } = await import('../fs');
       path = join(target.includes('/') ? '' : dirname(from), `${target}.md`);
       await folder.provider.write(path, new Blob([`# ${target.split('/').pop()}\n`]));
@@ -3106,7 +3107,7 @@ export class App {
       const [{ pickGristDocument, gristClient, gristErrorMessage }, { sendAnswersToGrist }] = await Promise.all([import('../grist/ui'), import('../forms/grist')]);
       const choice = await pickGristDocument(this.root);
       if (!choice) return;
-      const name = window.prompt(t('form.gristTable'), 'Form_answers')?.trim();
+      const name = (await askText(t('form.gristTable'), 'Form_answers'))?.trim();
       if (!name) return;
       try {
         const sent = await this.withBusy(() => sendAnswersToGrist(gristClient(choice.account), choice.doc.id, table, name));
@@ -3150,7 +3151,7 @@ export class App {
       const where = t('devsync.title');
       const keywords = 'sync synchronise devices appareils synchroniser téléphone phone qr scan invitation 同步 设备 扫描';
       // UI-024: back to the start screen, the document closed (asked first when it has changes).
-      const home = this.current ? [{ label: t('home.title'), where: t('home.where'), keywords: 'home start welcome close accueil démarrage début fermer 主页 首页 开始', run: () => this.close() }] : [];
+      const home = this.current ? [{ label: t('home.title'), where: t('home.where'), keywords: 'home start welcome close accueil démarrage début fermer 主页 首页 开始', run: () => void this.close() }] : [];
       const devices = inExam() ? [] : [
         { label: t('devsync.cmdNow'), where, keywords, run: () => void this.syncDevicesNow() },
         { label: t('devsync.cmdInvite'), where, keywords, run: () => void this.openDeviceSync({ invite: true }) },
@@ -3227,7 +3228,7 @@ export class App {
         continue;
       }
       // Open: the version replaces the content; the document stays where it is.
-      if (!this.confirmDiscard()) continue;
+      if (!(await this.confirmDiscard())) continue;
       const { source, dav, folderPath, grist } = doc;
       await this.withBusy(async () => {
         if (!(await this.openBytes(v.name, bytes))) return;
@@ -3275,8 +3276,9 @@ export class App {
     if (file) await this.openFile(file);
   }
 
-  private confirmDiscard(): boolean {
-    return !this.dirty || window.confirm(t('file.discardConfirm'));
+  /** EMBED-013: asked in the page; true when there is nothing to lose or the user accepts to lose it. */
+  private async confirmDiscard(): Promise<boolean> {
+    return !this.dirty || (await askConfirm(t('file.discardConfirm')));
   }
 
   /** Format of new documents: open standards by default (FILE-016). */

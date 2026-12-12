@@ -1,5 +1,5 @@
 import { expect, test, type Route } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 const API = 'https://api.github.com';
 const b64 = (s: string) => Buffer.from(s).toString('base64');
@@ -154,14 +154,14 @@ test('opens a repository as a folder, each change being a commit (FOLDER-007)', 
   // Renaming in the explorer is a commit too.
   await panel.getByRole('button', { name: 'docs' }).click();
   await panel.getByRole('button', { name: 'plan.md' }).click({ button: 'right' });
-  page.once('dialog', (d) => void d.accept('roadmap.md'));
   await page.getByRole('menu').getByRole('menuitem', { name: 'Rename (F2)' }).click();
+  await answer(page, 'roadmap.md');
   await expect.poll(() => [...files.keys()].sort()).toEqual(['README.md', 'docs/roadmap.md']);
   await expect.poll(() => commits.at(-1)).toBe('docs: rename docs/plan.md to docs/roadmap.md');
 
   // GIT-015: a new text document made right in the repository, opened at once.
-  page.once('dialog', (d) => void d.accept('Report.odt'));
   await panel.getByRole('button', { name: 'New document (.odt)' }).click();
+  await answer(page, 'Report.odt');
   await expect.poll(() => [...files.keys()].find((f) => f.endsWith('Report.odt'))).toBeTruthy();
   await expect.poll(() => commits.at(-1)).toMatch(/Report\.odt/);
   await expect(page.locator('.doc-page')).toBeVisible();
@@ -211,8 +211,8 @@ test('starts a branch of a repository opened as a folder and proposes its change
   const menu = page.getByRole('dialog', { name: 'Branches and pull requests' });
   await expect(menu.getByLabel(/Propose the changes/)).toHaveCount(0);
   await menu.getByLabel('Work on a new branch…').check();
-  page.once('dialog', (d) => void d.accept('draft'));
   await menu.getByRole('button', { name: 'Continue' }).click();
+  await answer(page, 'draft');
   await expect(panel.getByRole('heading', { name: '📁 me/notes (draft)' })).toBeVisible();
   expect(branches.get('draft')).toBe('c0');
 
@@ -220,8 +220,8 @@ test('starts a branch of a repository opened as a folder and proposes its change
   await panel.getByRole('button', { name: 'Branches and pull requests' }).click();
   await menu.getByLabel('Propose the changes to main (pull request)…').check();
   const popup = page.waitForEvent('popup');
-  page.once('dialog', (d) => void d.accept('Plan of the thesis'));
   await menu.getByRole('button', { name: 'Continue' }).click();
+  await answer(page, 'Plan of the thesis');
   await expect(page.getByRole('alert')).toContainText('Request #7 opened');
   expect(pulls).toEqual([{ head: 'draft', base: 'main', title: 'Plan of the thesis', body: '' }]);
   const opened = await popup;
@@ -393,18 +393,18 @@ test('starts a branch and proposes its changes from a document of a repository (
 
   const source = page.locator('.doc-source');
   await expect(source).toHaveText('🌐 me/notes · main');
-  page.once('dialog', (d) => void d.accept('draft'));
   await source.click();
   await page.getByRole('dialog', { name: 'Branches and pull requests' }).getByRole('button', { name: 'Continue' }).click();
+  await answer(page, 'draft');
   await expect(source).toHaveText('🌐 me/notes · draft');
   expect(posts[0]).toMatchObject({ path: '/repos/me/notes/git/refs', body: { ref: 'refs/heads/draft', sha: 'c0' } });
 
   const popup = page.waitForEvent('popup');
-  page.once('dialog', (d) => void d.accept('My changes'));
   await source.click();
   const menu = page.getByRole('dialog', { name: 'Branches and pull requests' });
   await expect(menu.getByLabel('Propose the changes to main (pull request)…')).toBeChecked();
   await menu.getByRole('button', { name: 'Continue' }).click();
+  await answer(page, 'My changes');
   await popup;
   expect(posts[1]).toMatchObject({ path: '/repos/me/notes/pulls', body: { head: 'draft', base: 'main', title: 'My changes' } });
   await expect(page.getByRole('alert')).toContainText('Request #7 opened');
@@ -551,11 +551,10 @@ test('shows the history of a document, what each commit changed, and restores an
   await expect(diff.locator('ins', { hasText: 'Really' })).toBeVisible();
   await diff.getByRole('button', { name: 'Close' }).click();
   // The oldest version restored: a new commit puts it back (the restore, then the unsaved changes, confirmed).
-  const accept = (d: import('@playwright/test').Dialog) => void d.accept();
-  page.on('dialog', accept);
   await history.locator('.history-list li').nth(2).getByRole('button', { name: 'Restore…' }).click();
+  await answer(page);
+  await answer(page);
   await expect(page.getByRole('alert')).toContainText('report.md restored as it was on');
-  page.off('dialog', accept);
   expect(puts).toHaveLength(1);
   expect(Buffer.from(puts[0]!.content!, 'base64').toString()).toBe('# Report\n');
   expect(puts[0]).toMatchObject({ message: 'docs: restore report.md as of c1', branch: 'main', sha: 'b3' });

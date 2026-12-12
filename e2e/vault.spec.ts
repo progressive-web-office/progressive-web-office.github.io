@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, openFile } from './helpers';
+import { openApp, openFile, answer } from './helpers';
 import { newVault, openVault, saveVault, newEntry, setFields, entriesOf, fieldOf } from '../src/vault/kdbx';
 
 // VAULT-001..VAULT-004: a vault of passwords in the KDBX format, opened, changed, saved.
@@ -28,7 +28,6 @@ test('opens a KDBX vault, shows codes and passwords when asked, changes it and s
     return route.fulfill({ body: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:0\n', headers: { 'Access-Control-Allow-Origin': '*' } });
   });
   const errors = await openApp(page);
-  page.on('dialog', (d) => void d.accept(d.type() === 'prompt' ? 'Bank' : undefined));
   await openFile(page, 'family.kdbx', Buffer.from(bytes));
 
   const view = page.getByRole('region', { name: 'family.kdbx' });
@@ -50,6 +49,7 @@ test('opens a KDBX vault, shows codes and passwords when asked, changes it and s
   await expect(details.locator('.vault-code')).toHaveText(/^\d{3} \d{3} · \d+s$/);
   // Checked against breaches after consent, by a prefix of its hash only.
   await details.getByRole('button', { name: 'Check against known breaches' }).click();
+  await answer(page);
   await expect(details).toContainText('Not found in known breaches.');
   expect(asked).toMatch(/\/range\/[0-9A-F]{5}$/);
 
@@ -59,6 +59,7 @@ test('opens a KDBX vault, shows codes and passwords when asked, changes it and s
   expect(generated).toHaveLength(20);
   await details.getByRole('button', { name: 'Keep the changes' }).click();
   await view.getByRole('button', { name: 'New entry' }).click();
+  await answer(page, 'Bank');
   await expect(view.getByRole('form', { name: 'Bank' })).toBeVisible();
   await page.screenshot({ path: 'test-results/vault.png' });
 

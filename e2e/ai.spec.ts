@@ -1,5 +1,5 @@
 import { expect, test, type Route } from '@playwright/test';
-import { openApp, openFile } from './helpers';
+import { openApp, openFile, answer } from './helpers';
 
 type Block = { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown };
 
@@ -140,8 +140,8 @@ test('exposes document tools to in-browser agents through WebMCP (AI-006)', asyn
   expect((await pending).content[0]!.text).toBe('1 replacement(s).');
   await expect(page.locator('.doc-page p')).toHaveText('Hello agents.');
 
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Close' }).click();
+  await answer(page);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tools: Map<string, unknown> }).__tools.size)).toBe(0);
   expect(errors).toEqual([]);
 });

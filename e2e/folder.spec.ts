@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeFolder, openLocalFolder } from './helpers';
+import { fakeFolder, openLocalFolder, answer } from './helpers';
 
 test('works on a folder: tree, search, links, saving in place and master documents (FOLDER-001..003, DOC-028)', async ({ page }) => {
   await fakeFolder(page, {
@@ -61,19 +61,19 @@ test('creates, renames and deletes documents in the folder (FOLDER-004)', async 
   const panel = page.getByRole('complementary', { name: 'Folder' });
   const files = () => page.evaluate(() => [...(window as unknown as { __folder: Map<string, string> }).__folder.keys()].sort());
   await panel.getByRole('button', { name: 'notes', exact: true }).click();
-  page.once('dialog', (d) => void d.accept('Plan.md'));
   await panel.getByRole('button', { name: 'New document', exact: true }).click();
+  await answer(page, 'Plan.md');
   await expect(page.locator('.doc-page h1')).toHaveText('Untitled');
   await expect.poll(files).toEqual(['notes/Plan.md', 'notes/a.md']);
   // Renaming the open document follows it.
-  page.once('dialog', (d) => void d.accept('Outline.md'));
   await panel.getByRole('button', { name: 'Rename (F2)' }).click();
+  await answer(page, 'Outline.md');
   await expect.poll(files).toEqual(['notes/Outline.md', 'notes/a.md']);
   await expect(page.locator('.doc-name')).toHaveText('Outline.md');
   await expect(panel.locator('[aria-current=page]')).toHaveText('Outline.md');
   await panel.locator('.fs-explorer').getByRole('button', { name: 'a.md', exact: true }).click();
-  page.once('dialog', (d) => void d.accept());
   await panel.getByRole('button', { name: 'Delete (Del)' }).click();
+  await answer(page);
   await expect.poll(files).toEqual(['notes/Outline.md']);
 });
 
@@ -101,8 +101,8 @@ test('imports files, moves with the keyboard, sorts, filters names and undoes a 
   // Select two files, delete them, then undo.
   await panel.getByRole('button', { name: 'a.md', exact: true }).click();
   await panel.getByRole('button', { name: 'b.md' }).click({ modifiers: ['ControlOrMeta'] });
-  page.once('dialog', (d) => void d.accept());
   await panel.getByRole('button', { name: 'Delete (Del)' }).click();
+  await answer(page);
   await expect.poll(files).toEqual(['notes/a 2.md', 'z.md']);
   await panel.getByRole('button', { name: 'Undo (Ctrl+Z)' }).click();
   await expect.poll(files).toEqual(['notes/a 2.md', 'notes/a.md', 'notes/b.md', 'z.md']);
@@ -119,8 +119,8 @@ test('keeps documents in the browser storage (FOLDER-006)', async ({ page }) => 
   await dialog.getByRole('button', { name: 'Open' }).click();
   const panel = page.getByRole('complementary', { name: 'Folder' });
   await expect(panel.getByRole('heading', { name: '📁 Browser storage' })).toBeVisible();
-  page.once('dialog', (d) => void d.accept('Draft.md'));
   await panel.getByRole('button', { name: 'New document', exact: true }).click();
+  await answer(page, 'Draft.md');
   await expect(page.locator('.doc-page h1')).toHaveText('Untitled');
   // Still there after a reload.
   await page.reload();
@@ -146,13 +146,13 @@ test('follows links between Markdown notes, shows backlinks and keeps links on r
   await expect(backlinks.getByRole('heading', { name: /Linked from \(1\)/ })).toBeVisible();
   await expect(page.locator('.doc-page-bottom .folder-backlink-list').getByRole('button', { name: 'index.md' })).toBeVisible();
   // Renaming the note updates the link in index.md.
-  page.once('dialog', (d) => void d.accept('Regulation.md'));
   await panel.getByRole('button', { name: 'Rename (F2)' }).click();
+  await answer(page, 'Regulation.md');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __folder: Map<string, string> }).__folder.get('index.md'))).toContain('[[Regulation]]');
   // A link to a missing note creates it.
   await panel.getByRole('button', { name: 'index.md' }).first().click();
-  page.once('dialog', (d) => void d.accept());
   await editor.getByRole('link', { name: 'Missing note' }).click({ modifiers: ['Control'] });
+  await answer(page);
   await expect(page.locator('.doc-page h1')).toHaveText('Missing note');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __folder: Map<string, string> }).__folder.has('Missing note.md'))).toBe(true);
 });
@@ -281,8 +281,8 @@ test('lists the tags of the notes, renames one everywhere and draws the graph of
   await expect(panel.getByLabel('Search the folder')).toHaveValue('#todo');
   await expect(panel.locator('.folder-results .folder-file')).toHaveText(['a.md', 'b.md']);
   // Renaming a tag rewrites every note using it.
-  page.once('dialog', (d) => void d.accept('next'));
   await panel.getByRole('button', { name: 'Rename the tag todo' }).click();
+  await answer(page, 'next');
   await expect(panel.locator('.folder-tag .link')).toHaveText(['#next', '#physics']);
   const files = () => page.evaluate(() => Object.fromEntries((window as unknown as { __folder: Map<string, string> }).__folder));
   await expect.poll(async () => (await files())['b.md']).toBe('# B\n\nBack to [[a]]. #next\n');
@@ -310,8 +310,8 @@ test('offers the templates of the folder and keeps new ones there (FOLDER-020)',
   await editor.click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' today');
-  page.once('dialog', (d) => void d.accept('Daily'));
   await page.getByLabel('Save as format').selectOption({ label: 'Save as template…' });
+  await answer(page, 'Daily');
   const where = page.getByRole('dialog', { name: 'Save as template…' });
   await where.getByLabel('In the folder Templates').check();
   await where.getByRole('button', { name: 'Save', exact: true }).click();
@@ -381,8 +381,8 @@ test('creates notes with an identifier and follows links by identifier (FOLDER-0
   await expect(page.locator('.doc-page h1')).toHaveText('Entropy');
   // A new note named and marked with the date and time.
   await panel.getByRole('button', { name: 'z', exact: true }).click();
-  page.once('dialog', (d) => void d.accept('202410031530 Heat.md'));
   await panel.getByRole('button', { name: 'New note with an identifier' }).click();
+  await answer(page, '202410031530 Heat.md');
   await expect(page.locator('.doc-page h1')).toHaveText('Heat');
   const files = () => page.evaluate(() => Object.fromEntries((window as unknown as { __folder: Map<string, string> }).__folder));
   expect((await files())['z/202410031530 Heat.md']).toBe('---\nid: 202410031530\n---\n# Heat\n');
@@ -487,8 +487,8 @@ test('the map of the notes: links to notes not written yet, the keyboard, the no
   // A note not written yet is created on request (FOLDER-005).
   await panel.getByRole('button', { name: 'Graph of the notes' }).click();
   await expect(status).toHaveText('Notes: 5 · links: 3 · links to notes not written yet: 1', { timeout: 30_000 });
-  page.once('dialog', (d) => void d.accept());
   await table.getByRole('rowheader', { name: 'Ideas (not written yet)' }).getByRole('button').click();
+  await answer(page);
   await expect(graph).toBeHidden();
   await expect(page.locator('.doc-page h1')).toHaveText('Ideas');
   const files = () => page.evaluate(() => Object.fromEntries((window as unknown as { __folder: Map<string, string> }).__folder));

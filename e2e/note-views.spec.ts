@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakeFolder, openLocalFolder } from './helpers';
+import { fakeFolder, openLocalFolder, answer } from './helpers';
 
 // NOTE-003: a view of the notes — table, cards, board — whose changes go into the notes.
 
@@ -51,8 +51,8 @@ test('shows the notes as a table, cards and a board, and changes them in place (
   await expect.poll(() => stored(page, 'Projects/Engine.md')).toContain('status: done\n');
 
   // A note made in a column: in the folder of the view, with what it asks for.
-  page.once('dialog', (d) => void d.accept('Mill'));
   await board.getByRole('region', { name: 'todo' }).getByRole('button', { name: 'New note in todo' }).click();
+  await answer(page, 'Mill');
   await expect.poll(() => stored(page, 'Projects/Mill.md')).toBe('---\ntype: Project\nstatus: todo\n---\n\n# Mill\n');
   await expect(board.getByRole('region', { name: 'todo' }).getByRole('article', { name: 'Mill' })).toBeVisible();
   await page.screenshot({ path: 'test-results/note-views-board.png' });

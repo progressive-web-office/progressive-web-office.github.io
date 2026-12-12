@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile } from './helpers';
+import { openApp, openFile, answer, dismiss } from './helpers';
 
 const popup = (page: import('@playwright/test').Page) => page.locator('.cm-tooltip-autocomplete');
 
@@ -23,8 +23,9 @@ test('completes Python and JavaScript in source files (CODE-011)', async ({ page
   await expect(code.locator('.cm-line').last()).toHaveText('print(total)');
 
   await page.locator('.header-actions').getByRole('button', { name: 'Close' }).click();
-  page.once('dialog', (d) => void d.accept());
+  await dismiss(page); // the document stays open until the next one replaces it
   await openFile(page, 'calc.js', 'const r = 2;\n', 'text/javascript');
+  await answer(page);
   const js = page.getByRole('textbox', { name: 'Content of calc.js' });
   await expect(js.locator('.tok-keyword').first()).toHaveText('const');
   await js.click();
@@ -106,8 +107,8 @@ test('knows the types of TypeScript and JavaScript: completions, errors, types u
   await expect(page.locator('.cm-tooltip-hover .cm-ts-info')).toContainText('interface Circle');
 
   // A JavaScript cell is completed by the same service.
-  page.once('dialog', (d) => void d.accept());
   await page.locator('.header-actions').getByRole('button', { name: 'Close' }).click();
+  await answer(page);
   await page.getByRole('button', { name: 'New document' }).click();
   await page.getByRole('textbox', { name: 'Document' }).click();
   await page.getByRole('button', { name: 'Insert code cell' }).click();

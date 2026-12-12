@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from '@pdfme/pdf-lib';
-import { fakeFolder, openApp, openFile, openLocalFolder } from './helpers';
+import { fakeFolder, openApp, openFile, openLocalFolder, answerAll } from './helpers';
 import { emptyPresentation, textShape } from '../src/slides/model';
 import { writePresentation } from '../src/slides/io';
 
@@ -218,10 +218,7 @@ test('the atlas of a real PDF opened in the app (ATLAS-024, ATLAS-027)', async (
   test.setTimeout(600_000);
   const errors = await openApp(page);
   let alert = '';
-  page.on('dialog', (d) => {
-    alert = d.message();
-    void d.accept();
-  });
+  await answerAll(page, undefined, { seen: (message) => (alert = message) });
   const name = file!.split('/').pop()!;
   // By its path: Playwright passes no more than 50 MB in memory.
   const chooser = page.waitForEvent('filechooser');

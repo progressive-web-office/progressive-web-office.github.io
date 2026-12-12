@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { addPasskey, lockNow, removeLock, removePasskey, setIdleMinutes, setLock, unlockWithPasskey, unlockWithPassphrase, unlockWithRecovery } from './manager';
 import { NoPrfError, passkeysAvailable } from './passkey';
 import { loadLock } from './session';
+import { askConfirm } from '../app/dialogs';
 
 const IDLE_CHOICES = [0, 5, 15, 30, 60, 240];
 
@@ -137,7 +138,7 @@ export function lockSettings(): HTMLElement[] {
     if (!record) {
       const phrase = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': t('lock.passphrase'), placeholder: t('lock.passphraseHint') });
       const set = async (choice: { passkey?: string; passphrase?: string }): Promise<void> => {
-        if (!window.confirm(t('lock.confirmSet'))) return;
+        if (!(await askConfirm(t('lock.confirmSet')))) return;
         const recovery = await setLock({ ...choice, idleMinutes: Number(idle.value) }, (n) => busy(t('lock.sealing', { n })));
         await showRecovery(document.body, recovery);
       };
@@ -181,8 +182,8 @@ export function lockSettings(): HTMLElement[] {
         : '',
       passkeysAvailable() ? button(t('lock.addPasskey'), () => void run(() => addPasskey(t('lock.passkeyName')), t('lock.asking')), { icon: '＋' }) : '',
       h('div', { class: 'settings-field' }, h('label', { for: 'lock-idle' }, t('lock.idle')), idle),
-      h('div', { class: 'dialog-actions lock-actions' }, button(t('lock.lockNow'), () => lockNow(), { icon: '🔒' }), button(t('lock.remove'), () => {
-        if (window.confirm(t('lock.confirmRemove'))) void run(() => removeLock(() => busy(t('lock.opening'))), t('lock.opening'));
+      h('div', { class: 'dialog-actions lock-actions' }, button(t('lock.lockNow'), () => lockNow(), { icon: '🔒' }), button(t('lock.remove'), async () => {
+        if (await askConfirm(t('lock.confirmRemove'))) void run(() => removeLock(() => busy(t('lock.opening'))), t('lock.opening'));
       }, { className: 'danger' })),
       status,
     );

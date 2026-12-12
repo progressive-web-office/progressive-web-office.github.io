@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
-import { openApp, openFile, useRuntimePackages } from './helpers';
+import { openApp, openFile, useRuntimePackages, answer } from './helpers';
 import { EXAMPLE_MODEL, parseModel, toLogical, toSql } from '../src/datamodel/model';
 
 // DB-001, DB-005: a SQLite database opened as a document, changed, saved; its data model read back.
@@ -21,7 +21,6 @@ test('opens a SQLite database, changes its rows and tables, and saves it (DB-001
   db.run(toSql(toLogical(parseModel(EXAMPLE_MODEL).model), 'sqlite'));
   db.run(`INSERT INTO Customer (name, email) VALUES ('Ada', 'ada@example.org'), ('Grace', NULL); INSERT INTO "Order" (date, customer_id) VALUES ('2026-10-05', 1);`);
   const errors = await openApp(page);
-  page.on('dialog', (d) => void d.accept());
   await page.addLocatorHandler(page.getByRole('dialog').filter({ hasText: 'cdn.jsdelivr.net' }), async (d) => d.getByRole('button', { name: 'Allow' }).click());
   await openFile(page, 'shop.sqlite', Buffer.from(db.export()));
 
@@ -41,6 +40,7 @@ test('opens a SQLite database, changes its rows and tables, and saves it (DB-001
   await view.getByRole('button', { name: 'New row' }).click();
   await expect(grid.locator('tbody tr')).toHaveCount(3);
   await grid.locator('tbody tr').nth(2).getByRole('button', { name: 'Delete the row' }).click();
+  await answer(page);
   await expect(grid.locator('tbody tr')).toHaveCount(2);
   // A reference that does not hold is refused (the foreign keys are checked).
   await view.getByRole('tab', { name: 'SQL' }).click();
