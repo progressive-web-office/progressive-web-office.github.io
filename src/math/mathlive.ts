@@ -26,3 +26,23 @@ export async function latexToMarkup(latex: string, display: boolean): Promise<st
   const m = await loadMathLive();
   return m.convertLatexToMarkup(latex, { defaultMode: display ? 'math' : 'inline-math' });
 }
+
+/**
+ * Escape gives up a dialog even while its math field has the keyboard:
+ * MathLive takes Escape to switch to LaTeX mode and stops it, so the dialog
+ * never hears it. Outside LaTeX mode, Escape (alone) cancels the dialog; in
+ * LaTeX mode, MathLive keeps it to leave that mode.
+ */
+export function cancelOnEscape(dialog: HTMLDialogElement, field: HTMLElement): void {
+  dialog.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!e.composedPath().includes(field) || (field as HTMLElement & { mode?: string }).mode === 'latex') return;
+      e.preventDefault();
+      e.stopPropagation();
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    },
+    true,
+  );
+}

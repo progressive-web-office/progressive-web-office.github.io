@@ -505,6 +505,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Escape closes the equation and math cell dialogs even while the math
+  field has the keyboard: MathLive kept Escape to switch to LaTeX mode, so
+  the dialog stayed open. In LaTeX mode, Escape still leaves that mode
+  first (MATH-001, CAS-001).
 - A property whose name is not in ASCII (`créé`, `été`, `日期`) is read as a
   property of its own. Before, it was taken as the end of the property above
   it (`tags: [ardoisix, démo]` followed by `créé: …` showed one raw `tags`).

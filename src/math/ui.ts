@@ -1,7 +1,7 @@
 /** Equation rendering in the editor and the equation dialog (MATH-001, MATH-002). */
 import { t } from '../i18n';
 import { button, h } from '../app/dom';
-import { latexToMarkup, loadMathLive } from './mathlive';
+import { cancelOnEscape, latexToMarkup, loadMathLive } from './mathlive';
 
 const FORBIDDEN = new Set(['script', 'iframe', 'object', 'embed', 'foreignobject', 'link', 'meta', 'style', 'form', 'input', 'button']);
 
@@ -91,6 +91,7 @@ export async function editEquation(host: HTMLElement, initial: EquationValue = {
       e.preventDefault();
       finish(false);
     });
+    cancelOnEscape(dialog, field);
     host.append(dialog);
     if (keyboard) keyboard.container = dialog;
     if (typeof dialog.showModal === 'function') dialog.showModal();
