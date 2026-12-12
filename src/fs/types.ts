@@ -56,7 +56,46 @@ export interface StorageModels {
   read(sha256: string, start: number, end: number): Promise<Uint8Array>;
 }
 
+/** EMBED-016: the answer of the host to the deletion of an inserted file; it asked the user first. */
+export type StorageFileDeleted = { kind: 'deleted'; path: string } | { kind: 'cancelled' | 'missing' | 'refused' | 'failed' };
+
+/** EMBED-018: the answer of the host to the writing of an inserted file; `path` is the one stored. */
+export type StorageFileWritten = { kind: 'saved'; path: string } | { kind: 'conflict' | 'exists' | 'invalid' | 'tooLarge' | 'refused' | 'failed' };
+
+/**
+ * EMBED-016 to EMBED-018: the files inserted in the notes (pictures, sounds,
+ * videos, PDF), kept by the storage's host application. Paths are from the
+ * root of the vault. Any call may reject.
+ */
+export interface StorageFiles {
+  /** The paths of the inserted files. */
+  list(): Promise<string[]>;
+  /** The bytes of a file; null when it is not there. */
+  read(path: string): Promise<Uint8Array | null>;
+  /** The notes whose pictures, embeds or links resolve to this file; null when the host cannot tell. */
+  uses(path: string): Promise<{ path: string; contexts: string[] }[] | null>;
+  /**
+   * Delete a file: the host asks the user in its own dialog (naming the notes
+   * using it, saying whether it goes to the trash), so nothing is asked before.
+   */
+  delete(path: string): Promise<StorageFileDeleted>;
+  /**
+   * Write a file. With `baseSha256` (hexadecimal), the file is replaced only if
+   * its bytes still have that SHA-256 (else `conflict`); without, a new file is
+   * made (`exists` when the path is taken).
+   */
+  write(path: string, bytes: Uint8Array, baseSha256?: string): Promise<StorageFileWritten>;
+}
+
 export interface StorageProvider {
+  /** EMBED-016 to EMBED-018: the files inserted in the notes, kept by its host application, if any. */
+  insertedFiles?: StorageFiles;
+  /**
+   * EMBED-017: the storage asks the user itself before removing this path (a
+   * host application's own dialog): nothing is asked before `remove`, which
+   * rejects with `Cancelled` when the user says no.
+   */
+  asksBeforeRemoving?(path: string): boolean;
   /** EMBED-014: the models its host application gets, if any. */
   models?: StorageModels;
   /** EMBED-012: the storage's own index of the notes, if it keeps one. */
@@ -86,7 +125,8 @@ export interface StorageProvider {
   remove(path: string, opts?: { recursive?: boolean }): Promise<void>;
 }
 
-export type FsErrorCode = 'NotFound' | 'Exists' | 'ReadOnly' | 'Permission' | 'Conflict' | 'NotEmpty' | 'Invalid';
+/** `Cancelled`: the user said no to the storage's own question (EMBED-017). */
+export type FsErrorCode = 'NotFound' | 'Exists' | 'ReadOnly' | 'Permission' | 'Conflict' | 'NotEmpty' | 'Invalid' | 'Cancelled';
 
 export class FsError extends Error {
   constructor(

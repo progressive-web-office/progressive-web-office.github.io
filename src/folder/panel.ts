@@ -502,6 +502,11 @@ export class FolderPanel {
     return this.paths;
   }
 
+  /** EMBED-018: paths of all the files of the folder, as last listed (pictures included). */
+  allFiles(): string[] {
+    return this.entries.filter((e) => e.kind === 'file').map((e) => e.path);
+  }
+
   setCurrent(path: string | undefined): void {
     this.current = path;
     this.passages?.setDocument(path);

@@ -3805,6 +3805,20 @@ export const en = {
   'host.failedTitle': 'Not saved',
   'host.failedMessage': 'The vault could not save “{name}”. Your version is still here, not saved.',
   'host.retry': 'Try again',
+  'picture.remove': 'Remove from the note',
+  'picture.deleteFile': 'Delete the file…',
+  'linked.question': '“{name}” is a file of the folder. Where should the edited picture go?',
+  'linked.replace': 'Replace the file',
+  'linked.replaceOne': 'Replace the file (used by 1 note)',
+  'linked.replaceMany': 'Replace the file (used by {n} notes)',
+  'linked.copy': 'Save a copy next to the note',
+  'linked.conflict': '“{name}” changed in the vault since it was read: it was not replaced.',
+  'linked.invalid': 'The vault does not keep “{name}”: it keeps pictures, sounds, videos and PDF files only.',
+  'linked.tooLarge': '“{name}” is larger than the vault allows (64 MiB).',
+  'linked.refused': 'The vault refused to write “{name}”.',
+  'linked.failed': '“{name}” could not be written.',
+  'linked.deleteRefused': 'The vault refused to delete “{name}”.',
+  'linked.deleteFailed': '“{name}” could not be deleted.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -200,6 +200,8 @@ button.doc-name:hover { border-color: var(--border); background: var(--sel); }
 .ask-message { white-space: pre-line; overflow-wrap: anywhere; }
 .ask-field { display: grid; gap: 6px; margin: 0 0 16px; }
 .ask-field input { width: 100%; box-sizing: border-box; }
+.ask-choices { display: grid; gap: 6px; margin: 12px 0 16px; }
+.ask-choice { display: flex; gap: 8px; align-items: center; }
 button.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 
 /* Document editor */

@@ -25,7 +25,8 @@ import type { EditorView, SaveVariant, SyncableDocument, ViewContext } from '../
 import { blocksToDom, domToBlocks, isSafeUrl, markdownInline, sanitizeHtml, type ImageInfo } from './html';
 import { writeDocumentAsync, type TextFormat } from './io';
 import { isRunLang } from './code-langs';
-import { CELL_LANGS as FENCE_LANGS, decodeDataUri, readMarkdown } from './markdown-reader';
+import { CELL_LANGS as FENCE_LANGS, decodeDataUri, isRelativeImage, readMarkdown } from './markdown-reader';
+import { EMBED } from './wiki-links';
 import { bytesToBase64, writeMarkdown } from './markdown-writer';
 import { SourcePane, sourceLangOf, type SourceLang } from './source-mode';
 import { Rulers } from './rulers';
@@ -1218,6 +1219,10 @@ export class DocumentEditor implements EditorView {
             ]
           : []),
         { label: t('picture.describe'), icon: '🏷', run: () => void this.describeImage(imgPos, imgNode) },
+        // IMG-010: out of the note, its file left alone.
+        { label: t('picture.remove'), icon: '✂', run: () => this.removePicture(imgPos, imgNode) },
+        // EMBED-016: its file deleted, when the storage asks the user itself.
+        ...(linkedSrc(imgNode) !== undefined && this.ctx.linkedFiles?.()?.delete ? [{ label: t('picture.deleteFile'), icon: '🗑', run: () => void this.deletePictureFile(imgPos, imgNode) }] : []),
         'separator',
       );
     }
@@ -3135,13 +3140,82 @@ export class DocumentEditor implements EditorView {
     // IMG-009: the metadata of the original, offered back.
     const bytes = edited && (await (await import('../images/metadata-dialog')).afterReencoding(this.element, res.data, edited.bytes));
     if (!edited || !bytes) return this.refocus();
+    // EMBED-018: a picture linked to a file: the file replaced, or a copy, as the user chooses.
+    const link = await this.keepLinkedPicture(node, bytes, edited.mediaType, res.data);
+    if (!link) return this.refocus();
     const current = this.view.state.doc.nodeAt(pos);
     if (current?.type !== schema.nodes.image) return;
-    const key = addResource(this.doc, bytes, edited.mediaType, res.name);
+    const key = addResource(this.doc, bytes, edited.mediaType, link.name ?? res.name);
     // The shown width is kept (no wider than the picture), the height follows the new proportions.
     const width = Math.min((current.attrs.width as number | null) ?? edited.width, edited.width);
-    this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, image: key, width, height: Math.round((width * edited.height) / edited.width) }));
+    this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...link.attrs, image: key, width, height: Math.round((width * edited.height) / edited.width) }));
     this.refocus();
+  }
+
+  /**
+   * EMBED-018: where the edited bytes of a picture go. A picture linked to a
+   * file of the folder: the user replaces the file or saves a copy next to
+   * the note (its link then follows); without the folder, the picture is kept
+   * in the note itself. Null when cancelled or not written (told).
+   */
+  private async keepLinkedPicture(node: PmNode, bytes: Uint8Array, mediaType: string, original: Uint8Array): Promise<{ attrs: Record<string, unknown>; name?: string } | null> {
+    const src = linkedSrc(node);
+    if (src === undefined) return { attrs: {} };
+    const files = this.ctx.linkedFiles?.();
+    let saved: string | null | undefined;
+    try {
+      saved = files ? await files.saveEdited(src, { bytes, mediaType }, original) : undefined;
+    } catch (err) {
+      this.ctx.notify?.((err as Error).message);
+      return null;
+    }
+    if (saved === null) return null;
+    // No file to write: the edited picture is kept in the note, not lost behind the old link.
+    if (saved === undefined) return { attrs: { src: null, ...(node.attrs.title === EMBED ? { title: null } : {}) } };
+    let name = saved.split('/').pop() ?? saved;
+    try {
+      name = decodeURI(name);
+    } catch {
+      /* as written */
+    }
+    return { attrs: { src: saved }, name };
+  }
+
+  /** IMG-010: a picture out of the note; its file, if any, stays. */
+  private removePicture(pos: number, node: PmNode): void {
+    const at = this.findPicture(pos, node);
+    if (at === undefined) return;
+    this.view.dispatch(this.view.state.tr.delete(at, at + this.view.state.doc.nodeAt(at)!.nodeSize));
+    this.refocus();
+  }
+
+  /** EMBED-016: the file of a picture deleted by the storage, which asks the user; once deleted, the picture leaves the note. */
+  private async deletePictureFile(pos: number, node: PmNode): Promise<void> {
+    const src = linkedSrc(node);
+    const remove = this.ctx.linkedFiles?.()?.delete;
+    if (src === undefined || !remove) return;
+    let answer: 'deleted' | 'cancelled';
+    try {
+      answer = await remove(src);
+    } catch (err) {
+      this.ctx.notify?.((err as Error).message);
+      return;
+    }
+    if (answer === 'deleted') this.removePicture(pos, node);
+  }
+
+  /** Where the picture `node` (found at `pos`) is now: there, else the first picture with its link and its bytes. */
+  private findPicture(pos: number, node: PmNode): number | undefined {
+    const doc = this.view.state.doc;
+    const same = (n: PmNode | null | undefined): boolean => n?.type === schema.nodes.image && n.attrs.image === node.attrs.image && n.attrs.src === node.attrs.src;
+    if (pos < doc.content.size && same(doc.nodeAt(pos))) return pos;
+    let found: number | undefined;
+    doc.descendants((n, p) => {
+      if (found !== undefined) return false;
+      if (same(n)) found = p;
+      return true;
+    });
+    return found;
   }
 
   /** IMG-007, IMG-008: the metadata of a picture of the document, changed without re-encoding it; undone like any change. */
@@ -3192,12 +3266,15 @@ export class DocumentEditor implements EditorView {
     // IMG-009: the metadata of the original, offered back.
     const bytes = painted && res ? await (await import('../images/metadata-dialog')).afterReencoding(this.element, res.data, painted.bytes) : painted?.bytes;
     if (!painted || !bytes) return this.refocus();
-    const key = addResource(this.doc, bytes, painted.mediaType, res?.name ?? 'picture.png');
+    // EMBED-018: a picture linked to a file: the file replaced, or a copy, as the user chooses.
+    const link = node && res ? await this.keepLinkedPicture(node, bytes, painted.mediaType, res.data) : { attrs: {} };
+    if (!link) return this.refocus();
+    const key = addResource(this.doc, bytes, painted.mediaType, link.name ?? res?.name ?? 'picture.png');
     const current = pos !== undefined ? this.view.state.doc.nodeAt(pos) : null;
     if (pos !== undefined && current?.type === schema.nodes.image) {
       // The shown width is kept (no wider than the picture), the height follows.
       const width = Math.min((current.attrs.width as number | null) ?? painted.width, painted.width);
-      this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, image: key, width, height: Math.round((width * painted.height) / painted.width) }));
+      this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...link.attrs, image: key, width, height: Math.round((width * painted.height) / painted.width) }));
     } else this.command(insertInline(schema.nodes.image!.create({ image: key, width: painted.width, height: painted.height })));
     this.refocus();
   }
@@ -3257,6 +3334,13 @@ export class DocumentEditor implements EditorView {
     })();
     return true;
   }
+}
+
+/** EMBED-016, EMBED-018: the link of a picture to a file next to the note (`![](photo.png)`, `![[photo.png]]`), if it has one. */
+function linkedSrc(node: PmNode): string | undefined {
+  const src = node.attrs.src as string | null;
+  if (!src || !node.attrs.image) return undefined;
+  return node.attrs.title === EMBED || isRelativeImage(src) ? src : undefined;
 }
 
 /** DOC-036: a table file of the device (CSV, TSV, workbook). */

@@ -1239,6 +1239,47 @@ export class App {
       headerChanged: () => this.renderHeader(),
       notify: (message) => this.showNotice(message),
       fileName: () => this.current?.name,
+      // EMBED-016, EMBED-018: the files of the folder the pictures of the open note link to.
+      linkedFiles: () => {
+        const folder = this.folder;
+        const note = this.current?.folderPath;
+        if (!folder || note === undefined || !/\.(md|markdown)$/i.test(note) || !folder.provider.capabilities.write) return undefined;
+        const files = async (): Promise<string[]> => {
+          if (!folder.allFiles().length) await folder.refresh();
+          return folder.allFiles();
+        };
+        return {
+          ...(folder.provider.insertedFiles && folder.provider.asksBeforeRemoving
+            ? {
+                delete: async (src: string) => {
+                  const { deleteLinkedFile } = await import('../folder/linked-files');
+                  const answer = await deleteLinkedFile(folder.provider, await files(), note, src);
+                  if (answer === 'deleted') await folder.refresh();
+                  return answer;
+                },
+              }
+            : {}),
+          saveEdited: async (src, edited, original) => {
+            const [{ saveEditedPicture }, { askChoice }] = await Promise.all([import('../folder/linked-files'), import('./dialogs')]);
+            const saved = await saveEditedPicture({
+              provider: folder.provider,
+              vault: folder.vault,
+              files: await files(),
+              note,
+              src,
+              edited,
+              original,
+              choose: async (name, uses) => {
+                const replace = uses ? (uses === 1 ? t('linked.replaceOne') : t('linked.replaceMany', { n: uses })) : t('linked.replace');
+                const picked = await askChoice(t('linked.question', { name }), [replace, t('linked.copy')]);
+                return picked === null ? null : picked === 0 ? 'replace' : 'copy';
+              },
+            });
+            if (saved) await folder.refresh();
+            return saved;
+          },
+        };
+      },
     };
   }
 

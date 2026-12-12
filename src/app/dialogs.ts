@@ -9,7 +9,7 @@
  */
 
 import { t } from '../i18n';
-import { askConfirmIn, askTextIn, tellIn } from '../fs/ui/ask';
+import { askChoiceIn, askConfirmIn, askTextIn, tellIn } from '../fs/ui/ask';
 
 export interface AskTextOptions {
   /** The value is a file name: select it without its extension. */
@@ -29,6 +29,14 @@ export function askText(label: string, value = '', opts: AskTextOptions = {}): P
 /** Ask a yes/no question, as `confirm` did: true when the user accepts. */
 export function askConfirm(message: string, okLabel = t('common.ok')): Promise<boolean> {
   return askConfirmIn({ ok: okLabel, cancel: t('common.cancel') }, message);
+}
+
+/**
+ * Ask to pick one of `options`, the first checked: the index of the one
+ * picked, or null when the user gives up.
+ */
+export function askChoice(message: string, options: string[], opts: { okLabel?: string } = {}): Promise<number | null> {
+  return askChoiceIn({ ok: opts.okLabel ?? t('common.ok'), cancel: t('common.cancel') }, message, options);
 }
 
 /** Tell something, as `alert` did; resolves once the user has closed it. */

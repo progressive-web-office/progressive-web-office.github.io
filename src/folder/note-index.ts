@@ -6,7 +6,7 @@
  * folder of thousands of notes stays light, and its links are found by name
  * at once instead of searching every note for each link.
  */
-import { nearestPath, readText, resolve as resolvePath, type StorageProvider } from '../fs';
+import { basename, findPath, nearestPath, readText, resolve as resolvePath, type StorageProvider } from '../fs';
 import { frontMatterAliases, frontMatterId, noteId, noteName, parseWikiLinks } from '../document/wiki-links';
 import { noteTags } from './tags';
 import { parseFrontMatter } from '../document/frontmatter';
@@ -27,6 +27,8 @@ export interface NoteEntry {
   aliases: string[];
   tags: string[];
   links: NoteLink[];
+  /** EMBED-018: the files (not notes) its pictures, embeds and links name, as written and decoded, relative to it. */
+  files?: string[];
   /** NOTE-002: the properties of its front matter, a list giving one value per item. */
   props: [key: string, pos: number, value: string | number | null][];
   /** NOTE-002: its tasks (`- [ ] …`), with their line. */
@@ -41,6 +43,32 @@ export interface NoteEntry {
 /** Markdown links `[text](relative/path.md)` of a text, with their place. */
 const MD_LINK = /\]\(([^)\s]+\.(?:md|markdown))(?:#[^)]*)?\)/gi;
 
+/** EMBED-018: the targets of Markdown links and pictures, `[…](target)` and `![…](<target> "title")`. */
+const MD_TARGET = /\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g;
+/** EMBED-018: the pictures written in HTML. */
+const HTML_IMG = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const NOTE_FILE = /\.(md|markdown)$/i;
+
+/** The files a note names (EMBED-018), in the order of the text: not notes, not addresses, without what follows `#` or `?`, decoded. */
+function namedFiles(text: string, wiki: { target: string; index: number }[]): string[] {
+  const found: [number, string][] = [];
+  const add = (at: number, ref: string | undefined, isWiki: boolean): void => {
+    if (!ref || ref.startsWith('#') || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(ref)) return;
+    let path = isWiki ? ref : ref.replace(/[?#].*$/, '');
+    try {
+      path = decodeURI(path);
+    } catch {
+      /* as written */
+    }
+    path = path.trim();
+    if (path && /\.[^./]+$/.test(path) && !NOTE_FILE.test(path)) found.push([at, path]);
+  };
+  for (const l of wiki) add(l.index, l.target, true);
+  for (const m of text.matchAll(MD_TARGET)) add(m.index!, m[1] ?? m[2], false);
+  for (const m of text.matchAll(HTML_IMG)) add(m.index!, m[1] ?? m[2] ?? m[3], false);
+  return [...new Set(found.sort((a, b) => a[0] - b[0]).map(([, path]) => path))];
+}
+
 /** A few words around `index`, on one line. */
 function around(text: string, index: number, length: number): string {
   const start = Math.max(0, text.lastIndexOf('\n', index) + 1, index - 80);
@@ -52,7 +80,8 @@ function around(text: string, index: number, length: number): string {
 /** What the index keeps of a note's text. */
 export function noteEntry(path: string, text: string): NoteEntry {
   const links: NoteLink[] = [];
-  for (const l of parseWikiLinks(text)) if (l.target) links.push({ target: l.target, context: around(text, l.index, l.length) });
+  const wiki = parseWikiLinks(text);
+  for (const l of wiki) if (l.target) links.push({ target: l.target, context: around(text, l.index, l.length) });
   for (const m of text.matchAll(MD_LINK)) {
     let href = m[1]!;
     try {
@@ -64,7 +93,7 @@ export function noteEntry(path: string, text: string): NoteEntry {
   }
   // FOLDER-024: the identifier of the front matter works as an alias.
   const id = frontMatterId(text);
-  return { path, aliases: [...frontMatterAliases(text), ...(id ? [id] : [])], tags: noteTags(text), links, props: noteProps(text), tasks: noteTasks(text) };
+  return { path, aliases: [...frontMatterAliases(text), ...(id ? [id] : [])], tags: noteTags(text), links, files: namedFiles(text, wiki), props: noteProps(text), tasks: noteTasks(text) };
 }
 
 /** NOTE-002: the values of the front matter, as the tables of the notes hold them. */
@@ -280,6 +309,21 @@ export class NoteIndex {
   /** Links between the notes, each once (FOLDER-018). */
   links(): { from: string; to: string }[] {
     return [...this.build().out].flatMap(([from, tos]) => [...tos].map((to) => ({ from, to })));
+  }
+
+  /**
+   * EMBED-018: the notes whose pictures, embeds or links name the file at
+   * `path`, among `files` (the files of the folder), resolved as they are
+   * shown (FOLDER-033).
+   */
+  notesUsing(path: string, files: readonly string[]): string[] {
+    const name = basename(path).toLowerCase();
+    const out: string[] = [];
+    for (const e of this.entries.values()) {
+      const named = (e.files ?? []).filter((ref) => (ref.split('/').pop() ?? '').toLowerCase() === name);
+      if (named.some((ref) => findPath(ref, e.path, files) === path)) out.push(e.path);
+    }
+    return out;
   }
 
   /** The notes linking to `path`, with the words around the link (FOLDER-005). */

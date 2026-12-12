@@ -270,3 +270,41 @@ describe('FOLDER-032 file explorer: the folder itself', () => {
     expect(row('')).not.toBeNull();
   });
 });
+
+describe('EMBED-017 file explorer: a deletion the storage asks about itself', () => {
+  it('asks nothing before, keeps no copy to undo, and is silent when the user says no to the storage', async () => {
+    const asked: string[] = [];
+    const errors: string[] = [];
+    const { provider, x, row } = await explorer({ 'a.md': 'A', 'photo.png': 'P', 'keep.png': 'K' }, {
+      confirm: async (m) => (asked.push(m), true),
+      onError: (m) => errors.push(m),
+    });
+    const { FsError } = await import('../src/fs');
+    let answer: 'yes' | 'no' = 'no';
+    const remove = provider.remove.bind(provider);
+    Object.assign(provider, {
+      asksBeforeRemoving: (path: string) => path.endsWith('.png'),
+      remove: async (path: string, opts?: { recursive?: boolean }) => {
+        if (path.endsWith('.png') && answer === 'no') throw new FsError('Cancelled', path);
+        return remove(path, opts);
+      },
+    });
+    row('photo.png').click();
+    await x.removeSelected();
+    expect(asked).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(await listFiles(provider)).toEqual(['a.md', 'keep.png', 'photo.png']);
+    answer = 'yes';
+    row('photo.png').click();
+    await x.removeSelected();
+    expect(asked).toEqual([]);
+    expect(await listFiles(provider)).toEqual(['a.md', 'keep.png']);
+    expect(x.element.querySelector<HTMLElement>('.fs-undo')!.hidden).toBe(true);
+    // A note among them: asked as before.
+    row('a.md').click();
+    row('keep.png').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    await x.removeSelected();
+    expect(asked).toHaveLength(1);
+    expect(await listFiles(provider)).toEqual([]);
+  });
+});
