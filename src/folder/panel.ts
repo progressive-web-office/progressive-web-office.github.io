@@ -153,7 +153,7 @@ export class FolderPanel {
         menu: t('folder.menu'),
         collapseAll: t('folder.collapseAll'),
         showCurrent: t('folder.showCurrent'),
-        error: (message) => t('folder.error', { message }),
+        error: (message) => t('folder.changeFailed', { message }),
         ok: t('common.ok'),
         cancel: t('common.cancel'),
       },

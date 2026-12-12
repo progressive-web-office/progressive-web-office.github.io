@@ -1347,6 +1347,7 @@ export const en = {
   'folder.noRepositories': 'This account has no repositories.',
   'folder.denied': 'Access to the folder “{name}” was not granted.',
   'folder.error': 'The folder could not be opened: {message}',
+  'folder.changeFailed': 'The folder could not be changed: {message}',
   'folder.panel': 'Folder',
   'folder.toggleTitle': 'Show or hide the folder “{name}”',
   'folder.files': 'Documents of the folder',
