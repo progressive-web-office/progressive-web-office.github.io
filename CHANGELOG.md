@@ -19,6 +19,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   too when its host gives it no dialogs (`ok` and `cancel` labels in its
   strings, embedding API 1.2.0). A test fails on any use of the browser's
   dialogs.
+- PWO's page works under the strict security policy of a host application's
+  window, as a test checks (EMBED-008). Where that policy forbids running
+  code, a code cell says so instead of waiting for ever; where it forbids
+  downloads, the model of the meaning of the notes says so too, and offers
+  to choose its files.
 - A host application follows and drives PWO (EMBED-007, EMBED-010): `pwoHost.ready`
   receives a shell that tells the open note, the notes and their
   identifiers, opens and reveals a note, lists the vault again after a

@@ -1,5 +1,6 @@
 /** R in its own sandbox, with webR (CODE-018): see r-frame-html.ts. */
 import type { RunResult, RunStatus } from './runner';
+import { sandboxReady, type SandboxStart } from './sandbox-ready';
 
 export class RRuntime {
   private frame: HTMLIFrameElement | undefined;
@@ -9,7 +10,7 @@ export class RRuntime {
   private readonly onMessage = (e: MessageEvent): void => {
     if (!this.frame || e.source !== this.frame.contentWindow) return;
     const m = e.data as { type: string; id?: number; status?: string; text?: string; error?: boolean; images?: ArrayBuffer[] };
-    if (m.type === 'ready') return this.readyResolve?.();
+    if (m.type === 'ready') return this.starting?.started();
     const p = m.id !== undefined ? this.pending.get(m.id) : undefined;
     if (!p) return;
     if (m.type === 'status') p.onStatus?.(m.status === 'loading' ? 'packages:R (webR)' : 'running');
@@ -18,7 +19,7 @@ export class RRuntime {
       p.resolve({ text: m.text ?? '', ...(m.error ? { error: true } : {}), images: (m.images ?? []).map((b) => new Uint8Array(b)) });
     }
   };
-  private readyResolve: (() => void) | undefined;
+  private starting: SandboxStart | undefined;
 
   constructor(private readonly host: HTMLElement) {
     addEventListener('message', this.onMessage);
@@ -31,18 +32,23 @@ export class RRuntime {
       frame.setAttribute('aria-hidden', 'true');
       frame.tabIndex = -1;
       frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
-      const ready = new Promise<void>((r) => (this.readyResolve = r));
+      const starting = (this.starting = sandboxReady(frame));
       // A page of its own (public/r-sandbox.html): its policy is not the application's.
       frame.src = new URL('r-sandbox.html', document.baseURI).href;
       this.frame = frame;
       this.host.append(frame);
-      await ready;
+      await starting.ready;
     })();
     return this.ready;
   }
 
   async run(code: string, onStatus?: (s: RunStatus) => void, project?: import('./project').RunProject): Promise<RunResult> {
-    await this.start();
+    try {
+      await this.start();
+    } catch (err) {
+      this.stop((err as Error).message);
+      return { text: `${(err as Error).message}\n`, error: true, images: [] };
+    }
     return new Promise((resolve) => {
       const id = ++this.nextId;
       this.pending.set(id, { resolve, ...(onStatus ? { onStatus } : {}) });
@@ -51,6 +57,8 @@ export class RRuntime {
   }
 
   stop(reason: string): void {
+    this.starting?.stop(reason);
+    this.starting = undefined;
     this.frame?.remove();
     this.frame = undefined;
     this.ready = undefined;
