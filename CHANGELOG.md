@@ -551,6 +551,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- The virtual math keyboard asked for with ⌨ shows at once instead of sliding
+  in at the next animation frame. In some web views, such as a macOS
+  application's, it was never seen (MATH-001).
 - Enter inserts or updates the equation, or the math cell, from the math
   field (outside LaTeX mode, where MathLive keeps Enter to accept the LaTeX)
   or from the LaTeX source; Shift+Enter and Alt+Enter are left to MathLive

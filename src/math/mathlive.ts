@@ -11,10 +11,24 @@ export function loadMathLive(): Promise<MathLive> {
       el.fontsDirectory = null;
       el.soundsDirectory = null;
       await Promise.all([import('mathlive/fonts.css'), import('mathlive/static.css')]);
+      showAtOnce();
     }
     return m;
   });
   return loading;
+}
+
+/**
+ * MATH-001: the virtual keyboard shown at once. MathLive slides it in, making
+ * it visible only at the next animation frame; in some web views (a macOS
+ * application's) it was never seen. Without the slide, it is visible as soon
+ * as it is asked for.
+ */
+function showAtOnce(): void {
+  const keyboard = (globalThis as { mathVirtualKeyboard?: { show(options?: { animate?: boolean }): void } }).mathVirtualKeyboard;
+  if (!keyboard || typeof keyboard.show !== 'function') return;
+  const show = keyboard.show.bind(keyboard);
+  keyboard.show = (options) => show({ ...options, animate: false });
 }
 
 export async function latexToMathml(latex: string): Promise<string> {
