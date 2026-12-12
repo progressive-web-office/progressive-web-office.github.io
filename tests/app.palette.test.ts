@@ -172,3 +172,23 @@ describe('EMBED-009 a host sets how many results the palette shows', () => {
     expect(await shownWith({ flat: 50 }, 'note')).toEqual([50, 80]);
   });
 });
+
+describe('DRAW-031 the commands of the drawing editor', () => {
+  it('reads every key notation of the drawing editor', () => {
+    for (const k of ['V', 'Shift+P', 'Ctrl+]', 'Ctrl+[', '/', '+', '−', '0', 'Space']) expect(splitShortcut(`Command (${k})`)).toEqual({ label: 'Command', keys: [k] });
+    expect(splitShortcut('Hand: drag to move the view (H, Space)')).toEqual({ label: 'Hand: drag to move the view', keys: ['H', 'Space'] });
+  });
+
+  it('lists the rows of tools a sketch keeps behind "More tools" (DRAW-027), not what they hide themselves', async () => {
+    const { collectCommands } = await import('../src/app/palette');
+    const { button, h } = await import('../src/app/dom');
+    const hiddenProps = h('span', { hidden: true }, button('Reference', () => undefined));
+    const row = h('div', { role: 'toolbar', 'aria-label': 'Drawing tools', class: 'draw-folded', hidden: true }, button('Rotate clockwise', () => undefined, { text: '⟳', title: 'Rotate clockwise (R)' }), hiddenProps);
+    const other = h('div', { role: 'toolbar', 'aria-label': 'Other', hidden: true }, button('Elsewhere', () => undefined));
+    document.body.append(row, other);
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) Object.defineProperty(el, 'offsetParent', { configurable: true, get: () => (el.closest('[hidden]') ? null : document.body) });
+    expect(collectCommands(document.body).map((c) => [c.label, c.keys])).toEqual([['Rotate clockwise', ['R']]]);
+    row.remove();
+    other.remove();
+  });
+});

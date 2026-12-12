@@ -61,8 +61,12 @@ export function collectCommands(root: HTMLElement): PaletteCommand[] {
     // In a window, unless the commands are those of that window (an editor taking the whole window, DRAW-022).
     const shut = el.closest('dialog, .palette, .context-menu');
     if (shut && shut !== root) return false;
-    // The tools folded out of sight (DRAW-022) stay at hand here.
-    if (el.closest('.draw-chrome.folded')) return !el.closest('[hidden]');
+    // The tools folded out of sight (DRAW-022), and the rows a sketch keeps behind "More tools" (DRAW-027, DRAW-031),
+    // stay at hand here; not what those rows hide themselves (the properties of a symbol when none is selected).
+    const hiddenAt = el.closest<HTMLElement>('[hidden]');
+    const folded = !!hiddenAt?.classList.contains('draw-folded') && !hiddenAt.parentElement?.closest('[hidden]');
+    if (el.closest('.draw-chrome.folded')) return !hiddenAt || folded;
+    if (folded) return true;
     const menu = el.closest<HTMLElement>('.tool-group-panel');
     if (menu) return !menu.parentElement?.closest('[hidden]') && visible(menu.parentElement!.querySelector<HTMLElement>('.tool-group-toggle') ?? menu.parentElement!);
     if (el.closest('[hidden]')) return false;

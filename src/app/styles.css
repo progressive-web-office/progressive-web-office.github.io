@@ -506,6 +506,8 @@ textarea.pdf-field { resize: none; }
 .draw-group, .draw-props-group { display: inline-flex; gap: 4px; align-items: center; padding-right: 6px; border-right: 1px solid var(--border); }
 .draw-props-group[hidden] { display: none; }
 .draw-toolbar button[aria-pressed="true"] { background: var(--accent, #2563eb); color: #fff; }
+/* DRAW-030: the lasso, the hand and the fit to the view drawn as in the sketch bar, the size of the other icons. */
+.draw-toolbar button svg { width: 1.15em; height: 1.15em; vertical-align: -0.2em; pointer-events: none; }
 /* DRAW-027: the sketch bar — icon buttons large enough for a finger, wrapping on a narrow window; the rows of tools behind "More tools". */
 .draw-toolbar[hidden], .draw-props[hidden], .draw-footer[hidden] { display: none; }
 .draw-sketch { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }

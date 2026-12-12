@@ -10,6 +10,20 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **A key for every tool and command of the drawing editor** (DRAW-030,
+  DRAW-031): V select, L lasso, H hand (or Space held, the tool back when
+  it is let go), P freehand, Shift+P highlighter, E eraser, B rectangle,
+  O ellipse, Shift+L line, A arrow, T text, W wire; R and Shift+R turn a
+  symbol clockwise and counter-clockwise, M and Shift+M mirror it left to
+  right and top to bottom (both new buttons too); Ctrl+] and Ctrl+[ bring
+  to front and send to back; G shows the grid, Shift+G snaps to it; + and
+  − zoom, 0 fits the drawing to the view; / searches the symbols. The keys
+  follow the character typed, so they work on any keyboard layout, and a
+  key typed in a text or a field stays text. The lasso, the hand and the
+  fit to the view are in the full toolbar too; grid and snap are buttons
+  that stay pressed. Every tooltip names its key, and the command palette
+  lists every command of the editor with it, those a sketch keeps behind
+  *More tools* included.
 - **A sketch bar in the drawing editor** (DRAW-027, DRAW-028, DRAW-029,
   EMBED-026): a sketch, or ink, opens with one bar of icon buttons, large
   enough for a finger and wrapping on a narrow window, in place of the

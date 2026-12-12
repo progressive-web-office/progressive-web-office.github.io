@@ -75,11 +75,13 @@ from under them:
 | Tool | Use |
 |---|---|
 | ⬚ Select and move | Click a shape (Shift+click adds to the selection), drag to move it; drag on an empty spot to select everything in a rectangle |
+| Lasso | Draw a loop around shapes to select them (see [the sketch bar](#the-sketch-bar)) |
+| Hand | Drag to move the view; nothing is drawn. Hold <kbd>Space</kbd> to have it for a moment, with any tool |
 | ▭ Rectangle, ◯ Ellipse | Drag from one corner to the other; Shift draws a square or a circle |
 | ╱ Line, ➝ Arrow | Drag from one end to the other; an end dropped on a connection point stays attached to it |
 | ✎ Freehand | Draw with the mouse, the finger or a pen; the stroke is smoothed. With a pen, the stroke is as wide as the pen presses, point by point (see [Drawing with a pen](#drawing-with-a-pen)) |
 | 🖍 Highlight | A wide, translucent yellow stroke over what matters, which stays readable; <kbd>Shift</kbd> draws it straight. Select it to change its colour |
-| ⌫ Eraser | Drag over freehand or highlighter strokes to erase them whole (<kbd>E</kbd>); the eraser end of a pen does the same with any tool. Other shapes are erased by selecting them and pressing <kbd>Delete</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what one gesture erased |
+| ⌫ Eraser | Drag over freehand or highlighter strokes to erase them whole; the eraser end of a pen does the same with any tool. Other shapes are erased by selecting them and pressing <kbd>Delete</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what one gesture erased |
 | T Text | Click where the text goes and type it in place: <kbd>Enter</kbd> for a new line, <kbd>Escape</kbd> when done; a double click on a text edits it again. See [Formatting text](#formatting-text) |
 | ⌐ Wire | Drag from a pin to another pin: the wire is drawn in right angles |
 | ✍ Sign | Draw or import a signature (the pad of the [PDF viewer](./pdf#signing), the remembered signature offered): it is put in the middle as a picture, moved and resized with its proportions kept (<kbd>Shift</kbd> stretches it) |
@@ -104,8 +106,9 @@ as such — has one bar of large icon buttons, made for a finger or a pen, in
 place of the toolbar and the properties. On a narrow screen it wraps onto
 more rows. In order:
 
-- **Pen**, **Eraser**, **Lasso** (<kbd>L</kbd>) and **Hand**
-  (<kbd>H</kbd>); the chosen tool is outlined;
+- **Pen** (<kbd>P</kbd>), **Eraser** (<kbd>E</kbd>), **Lasso** (<kbd>L</kbd>)
+  and **Hand** (<kbd>H</kbd>, or <kbd>Space</kbd> held); the chosen tool is
+  outlined; the [other keys](#keyboard) work here too;
 - eight **colours** (white, light grey, yellow, red, green, blue, purple,
   black) and **+** for any colour, from the system's picker; the current
   colour is ringed;
@@ -118,7 +121,8 @@ more rows. In order:
   view, at the same zoom);
 - **Clear** removes everything, at once; **Undo** brings it back;
 - **More tools** shows the full toolbar and properties (shapes, text,
-  symbols, export), and hides them again;
+  symbols, export), and hides them again; the command palette lists their
+  commands even while they are hidden;
 - **✕** finishes, keeping the drawing, as **Done** does. <kbd>Escape</kbd>
   still asks before discarding the changes.
 
@@ -163,13 +167,19 @@ The pointer turns into a cross with arrows over what can be moved.
 | Move the view | drag with the **middle button** (the wheel pressed) | **two fingers** moved together |
 | | − and + in the toolbar | − and + in the toolbar |
 
+The **fit to the view** button (beside + in the toolbar, <kbd>0</kbd>) zooms so
+that the whole drawing is in sight, in the middle of the view; it does not
+change the drawing, unlike **Fit to the content** below it, which crops the
+drawing around its shapes.
+
 One finger keeps drawing; a second finger put down cancels what the first
 began, then zooms and pans. The same works in the painting editor. In the
 drawing editor, once a pen has been used, one finger moves the view instead
 of drawing (see [Drawing with a pen](#drawing-with-a-pen)).
 
-Everything snaps to the **grid** (10 px). Untick **Snap** to place freely, or
-hold **Alt** while dragging. **Grid** shows or hides it.
+Everything snaps to the **grid** (10 px). Switch **Snap** off
+(<kbd>Shift</kbd>+<kbd>G</kbd>) to place freely, or hold **Alt** while
+dragging. **Grid** (<kbd>G</kbd>) shows or hides it.
 
 The bar under the tools sets the **line colour**, the **fill** (or no fill),
 the **thickness** and the **dashes** — of the selection, and of the next
@@ -214,9 +224,11 @@ choose a library:
 
 A click places the symbol in the middle of the view. Its pins sit on the grid
 and show as orange dots while the **Wire**, **Line** or **Arrow** tool is
-chosen. Wires stay connected when a symbol is moved, turned (**R**, a quarter
-turn) or mirrored (**M**); a dot marks where three wires or more meet, none
-where they only cross.
+chosen. Wires stay connected when a symbol is moved, turned a quarter turn
+(**R** clockwise, **Shift+R** counter-clockwise) or mirrored (**M** left to
+right, **Shift+M** top to bottom, along the symbol's own axes); a dot marks
+where three wires or more meet, none where they only cross. <kbd>/</kbd>
+puts the cursor in **Search a symbol…**, showing the panel when it is hidden.
 
 Each symbol gets a **reference** numbered by kind — R1, R2, C1, Q1, K1… — and
 a **value**, both written beside it. Values are written the usual way:
@@ -243,16 +255,41 @@ bottom of the editor:
 
 ## Keyboard
 
-| Keys | Action |
+While the drawing has the focus, a key chooses each tool and runs each
+command. The keys are read by the character they type, so they work with
+any keyboard layout: on a French keyboard, <kbd>0</kbd>, <kbd>+</kbd> and
+<kbd>/</kbd> come with <kbd>Shift</kbd>, and work so. A key typed in a text,
+in a field or in the symbol search is only text. Every button's tooltip
+names its key, and the command palette
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) lists every command with it.
+
+| Keys | Tool or command |
 |---|---|
+| V | Select and move |
+| L | Lasso |
+| H | Hand; <kbd>Space</kbd> held: the hand while it is held, then the tool before |
+| P | Freehand (the pen of the sketch bar) |
+| Shift+P | Highlight |
+| E | Eraser |
+| B | Rectangle |
+| O | Ellipse |
+| Shift+L | Line |
+| A | Arrow |
+| T | Text |
+| W | Wire |
+| R / Shift+R | Turn the selected symbols a quarter turn clockwise / counter-clockwise |
+| M / Shift+M | Mirror the selected symbols left to right / top to bottom |
+| Ctrl+] / Ctrl+[ (Cmd on a Mac) | Bring to front / send to back |
+| G | Show or hide the grid |
+| Shift+G | Snap to the grid, or not |
+| + / − (also = and -) | Zoom in / out |
+| 0 | Fit the whole drawing to the view |
+| / | Search the symbols (the panel shown) |
 | Arrows | Move the selection by a grid step (Shift: by one pixel) |
-| R / M | Turn a quarter turn / mirror the selected symbols |
 | Delete | Delete the selection (the wires attached are kept, loose) |
 | Ctrl+D | Duplicate |
 | Ctrl+A | Select all |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| E | The eraser |
-| L / H | The lasso / the hand ([sketch bar](#the-sketch-bar)) |
 | Escape | Clear the selection and go back to the select tool |
 
 The **Objects** list on the right names every shape — "Resistor R1 4.7 kΩ",

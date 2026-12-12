@@ -273,13 +273,23 @@ export function moveShapes(d: Drawing, ids: string[], dx: number, dy: number): v
   reconnect(d);
 }
 
-export function rotate(d: Drawing, ids: string[]): void {
-  for (const s of d.shapes) if (ids.includes(s.id) && s.kind === 'symbol') s.rot = ((s.rot + 90) % 360) as SymbolShape['rot'];
+/** Turns the symbols a quarter turn clockwise; DRAW-030: `-1`, counter-clockwise. */
+export function rotate(d: Drawing, ids: string[], quarters: 1 | -1 = 1): void {
+  for (const s of d.shapes) if (ids.includes(s.id) && s.kind === 'symbol') s.rot = ((s.rot + 90 * quarters + 360) % 360) as SymbolShape['rot'];
   reconnect(d);
 }
 
-export function mirror(d: Drawing, ids: string[]): void {
-  for (const s of d.shapes) if (ids.includes(s.id) && s.kind === 'symbol') s.mirror = !s.mirror;
+/**
+ * Mirrors the symbols left to right, across their own upright axis;
+ * DRAW-030: top to bottom, across their own level axis — a half turn more
+ * than left to right, so the same `mirror` flag and a turned `rot`.
+ */
+export function mirror(d: Drawing, ids: string[], axis: 'leftRight' | 'topBottom' = 'leftRight'): void {
+  for (const s of d.shapes) {
+    if (!ids.includes(s.id) || s.kind !== 'symbol') continue;
+    s.mirror = !s.mirror;
+    if (axis === 'topBottom') s.rot = ((s.rot + 180) % 360) as SymbolShape['rot'];
+  }
   reconnect(d);
 }
 

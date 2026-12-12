@@ -31,6 +31,34 @@ describe('DRAW-006 schematics', () => {
     expect(pinsOf(q).every(([x, y]) => x % 10 === 0 && y % 10 === 0)).toBe(true);
   });
 
+  it('turns a quarter turn counter-clockwise (DRAW-030)', () => {
+    const d = emptyDrawing();
+    const q = placeSymbol(d, 'npn', 100, 100);
+    rotate(d, [q.id], -1);
+    expect(q.rot).toBe(270);
+    expect(pinsOf(q)).toEqual([[100, 130], [70, 90], [130, 90]]);
+    rotate(d, [q.id]);
+    expect(q.rot).toBe(0);
+    expect(pinsOf(q)).toEqual([[70, 100], [110, 70], [110, 130]]);
+  });
+
+  it('mirrors top to bottom, the pins with it; twice, as it was (DRAW-030)', () => {
+    const d = emptyDrawing();
+    const q = placeSymbol(d, 'npn', 100, 100);
+    const r = placeSymbol(d, 'resistor', 300, 100);
+    mirror(d, [q.id], 'topBottom');
+    // The collector and the emitter swap; the base stays on the left.
+    expect(pinsOf(q)).toEqual([[70, 100], [110, 130], [110, 70]]);
+    expect(r.rot).toBe(0);
+    expect(r.mirror).toBeUndefined();
+    mirror(d, [q.id], 'topBottom');
+    expect([q.rot, !!q.mirror]).toEqual([0, false]);
+    expect(pinsOf(q)).toEqual([[70, 100], [110, 70], [110, 130]]);
+    // Left to right, as before: the base on the right.
+    mirror(d, [q.id], 'leftRight');
+    expect(pinsOf(q)).toEqual([[130, 100], [90, 70], [90, 130]]);
+  });
+
   it('numbers the references by kind', () => {
     const d = emptyDrawing();
     expect(placeSymbol(d, 'resistor', 0, 0).ref).toBe('R1');
