@@ -761,6 +761,8 @@ test('makes a named style from a paragraph, applies it and keeps it in ODT and D
 
   // The style is in the list; the second paragraph takes it and its look.
   await editor.locator('p').nth(1).click();
+  // The cursor in the second paragraph first (the list follows it): picked before, the style would go to the first.
+  await expect(page.getByLabel('Paragraph style', { exact: true })).not.toHaveValue(/^named:/);
   await page.getByLabel('Paragraph style', { exact: true }).selectOption({ label: 'Remarque' });
   const second = editor.locator('p').nth(1);
   await expect(second).toHaveAttribute('data-named', 'Remarque');
