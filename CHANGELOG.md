@@ -375,6 +375,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- A property whose name is not in ASCII (`créé`, `été`, `日期`) is read as a
+  property of its own. Before, it was taken as the end of the property above
+  it (`tags: [ardoisix, démo]` followed by `créé: …` showed one raw `tags`).
+  A front matter starting with such a key was not read at all, and such a
+  name could not be given to a new property (NOTE-001).
 - Renaming a file to a name typed without its extension keeps the extension
   it had: "Rythme" renames "Rhythm.md" to "Rythme.md". Before, a note in a
   host application's vault was not renamed at all. A change the folder

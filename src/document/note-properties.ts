@@ -53,6 +53,17 @@ export function typed(raw: string): PropertyValue {
   return { kind: 'text', text };
 }
 
+/**
+ * A property key: a letter (of any script) or `_` first, then letters,
+ * marks, digits, `_` and `-`; spaces too where `spaces` (`see also`).
+ */
+const KEY_START = String.raw`[\p{L}_]`;
+const KEY_REST = String.raw`[\p{L}\p{M}\p{N}_-]`;
+const KEY = new RegExp(String.raw`^(${KEY_START}(?:${KEY_REST}| )*?):(?:\s|$)`, 'u');
+export function isPropertyKey(key: string, opts: { spaces?: boolean } = {}): boolean {
+  return new RegExp(String.raw`^${KEY_START}(?:${KEY_REST}${opts.spaces ? '| ' : ''})*$`, 'u').test(key);
+}
+
 /** The top-level entries of the verbatim lines: each key with its continuation lines. */
 function entries(extra: string): { key: string; lines: string[] }[] {
   const out: { key: string; lines: string[] }[] = [];
@@ -60,7 +71,7 @@ function entries(extra: string): { key: string; lines: string[] }[] {
     // Blank lines before the first key (an empty front matter) are no property.
     if (!line.trim() && !out.length) continue;
     // A key may hold spaces (`see also:`), not start with one, nor be a list item or a comment.
-    const key = /^([A-Za-z_][\w -]*?):(?:\s|$)/.exec(line)?.[1];
+    const key = KEY.exec(line)?.[1];
     if (key) out.push({ key, lines: [line] });
     // A comment of its own (not indented) stays in its place, between the keys.
     else if (line.startsWith('#') || !out.length) out.push({ key: '', lines: [line] });

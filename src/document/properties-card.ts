@@ -8,7 +8,7 @@ import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import type { DocumentMeta } from './model';
 import { parseFrontMatter, writeFrontMatter } from './frontmatter';
-import { changed, LINK, newProperty, readProperties, TAG_KEYS, writeProperties, type Property, type PropertyValue } from './note-properties';
+import { changed, isPropertyKey, LINK, newProperty, readProperties, TAG_KEYS, writeProperties, type Property, type PropertyValue } from './note-properties';
 
 export interface PropertiesHooks {
   get(): { meta: DocumentMeta; extra: string };
@@ -318,7 +318,7 @@ export class PropertiesCard {
     });
     const add = (): void => {
       const key = name.value.trim().replace(/\s+/g, '-');
-      if (!/^[A-Za-z_][\w-]*$/.test(key) || props.some((p) => p.key.toLowerCase() === key.toLowerCase())) {
+      if (!isPropertyKey(key) || props.some((p) => p.key.toLowerCase() === key.toLowerCase())) {
         name.setCustomValidity(t('props.badName'));
         name.reportValidity();
         return;

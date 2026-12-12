@@ -118,3 +118,14 @@ test('shows the properties to read, or as YAML to change at once (NOTE-001)', as
   expect(md).toMatch(/^---\ntitle: Kick-off meeting\nstatus: draft\nproject: "\[\[Project Beta\]\]"\n---/);
   expect(errors).toEqual([]);
 });
+
+test('reads and adds properties whose names are not ASCII (NOTE-001)', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'demo.md', '---\ntags: [ardoisix, démo]\ncréé: 2026-12-12\n---\n\n# Demo\n', 'text/markdown');
+  const card = page.getByRole('region', { name: 'Properties' });
+  await expect(card.locator('.note-chip.tag')).toHaveText(['#ardoisix×', '#démo×']);
+  await expect(card.getByLabel('créé', { exact: true })).toHaveValue('2026-12-12');
+  await card.getByLabel('Name of the property').fill('été');
+  await card.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(card.getByLabel('été', { exact: true })).toBeVisible();
+});
