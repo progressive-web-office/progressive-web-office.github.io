@@ -15,6 +15,7 @@ export { collectCommands, openPalette } from './app/palette';
 export { CanvasView } from './canvas/view';
 export { DocumentEditor } from './document/editor';
 export { blocksToDom } from './document/html';
+export { drawingFormat, drawingStatus, editDrawing, isDrawing } from './draw/embed-api';
 export { readMarkdown } from './document/markdown-reader';
 export { writeMarkdown } from './document/markdown-writer';
 export { allParagraphs, paragraphText, wordCount } from './document/model';

@@ -24,6 +24,26 @@ lines, polygons, paths and texts become editable; what cannot be edited
 (groups with transforms, embedded pictures) is kept as it is and moves as a
 whole.
 
+An **`.inkml` file** (the W3C ink format that pens and tablets write) opens
+the same way: its **✏️ Edit the drawing** gives its strokes as freehand
+strokes, as wide as the pen pressed when the file has the pressure. It is
+saved back as InkML while it holds only strokes; add a shape or a text and it
+becomes an `.svg` drawing.
+
+### A drawing changed by another program
+
+A drawing keeps a fingerprint of what it shows. If another drawing program
+changed the picture after it was saved here, opening it says so and asks
+what to edit:
+
+- **the SVG as it is now**: the changes made elsewhere are kept, but the
+  shapes made here become plain shapes (a symbol is no longer a symbol);
+- **the drawing of PWO**: the drawing as it was saved here, the changes made
+  elsewhere lost.
+
+**Cancel** opens nothing. Drawings saved before this fingerprint open
+without a question.
+
 ## The whole window
 
 The drawing and painting editors take the whole window, as the other parts
@@ -48,11 +68,25 @@ from under them:
 | ⬚ Select and move | Click a shape (Shift+click adds to the selection), drag to move it; drag on an empty spot to select everything in a rectangle |
 | ▭ Rectangle, ◯ Ellipse | Drag from one corner to the other; Shift draws a square or a circle |
 | ╱ Line, ➝ Arrow | Drag from one end to the other; an end dropped on a connection point stays attached to it |
-| ✎ Freehand | Draw with the mouse, the finger or a pen; the stroke is smoothed |
+| ✎ Freehand | Draw with the mouse, the finger or a pen; the stroke is smoothed. With a pen, the stroke is as wide as the pen presses, point by point (see [Drawing with a pen](#drawing-with-a-pen)) |
 | 🖍 Highlight | A wide, translucent yellow stroke over what matters, which stays readable; <kbd>Shift</kbd> draws it straight. Select it to change its colour |
+| ⌫ Eraser | Drag over freehand or highlighter strokes to erase them whole (<kbd>E</kbd>); the eraser end of a pen does the same with any tool. Other shapes are erased by selecting them and pressing <kbd>Delete</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what one gesture erased |
 | T Text | Click where the text goes and type it in place: <kbd>Enter</kbd> for a new line, <kbd>Escape</kbd> when done; a double click on a text edits it again. See [Formatting text](#formatting-text) |
 | ⌐ Wire | Drag from a pin to another pin: the wire is drawn in right angles |
 | ✍ Sign | Draw or import a signature (the pad of the [PDF viewer](./pdf#signing), the remembered signature offered): it is put in the middle as a picture, moved and resized with its proportions kept (<kbd>Shift</kbd> stretches it) |
+
+### Drawing with a pen
+
+With a pen (a stylus on a tablet or a touch screen), a **freehand** stroke
+follows the pressure: lighter where the pen barely touches, wider where it
+presses. Fast strokes keep all their points. The drawing keeps the pressure
+of each point, so the stroke opens again as it was drawn; its SVG picture
+draws it as a filled outline, which any SVG viewer shows with the same
+varying width.
+
+Once the editor has seen the pen, a **finger no longer draws**: the hand
+resting on the screen leaves no marks, one finger moves the view and two
+fingers zoom. The mouse draws as before.
 
 ### Formatting text
 
@@ -86,7 +120,9 @@ The pointer turns into a cross with arrows over what can be moved.
 | | − and + in the toolbar | − and + in the toolbar |
 
 One finger keeps drawing; a second finger put down cancels what the first
-began, then zooms and pans. The same works in the painting editor.
+began, then zooms and pans. The same works in the painting editor. In the
+drawing editor, once a pen has been used, one finger moves the view instead
+of drawing (see [Drawing with a pen](#drawing-with-a-pen)).
 
 Everything snaps to the **grid** (10 px). Untick **Snap** to place freely, or
 hold **Alt** while dragging. **Grid** shows or hides it.
@@ -171,6 +207,7 @@ bottom of the editor:
 | Ctrl+D | Duplicate |
 | Ctrl+A | Select all |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
+| E | The eraser |
 | Escape | Clear the selection and go back to the select tool |
 
 The **Objects** list on the right names every shape — "Resistor R1 4.7 kΩ",
@@ -190,6 +227,13 @@ Tab; a click (or Enter) selects it, and the arrows then move it.
   print or send. Greek letters and signs (Ω, µ, ≤, →…) come from the
   standard Symbol font; a text in other scripts (Chinese…) makes the page a
   picture of the drawing instead.
+- **Download the ink (InkML)** saves the freehand strokes as an `.inkml`
+  file, the W3C ink format, with the pressure, and the time and tilt of the
+  pen when it gave them.
+
+The SVG of a drawing describes its freehand strokes in InkML too, inside its
+metadata: a program that reads ink finds them there, while any SVG viewer
+shows the picture.
 
 **Done** puts the drawing in the document (or updates it), **Cancel** leaves
 it as it was.

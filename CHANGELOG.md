@@ -10,6 +10,63 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Ink in InkML** (DRAW-025): the freehand and highlighter strokes of a
+  drawing are also described in the W3C Ink Markup Language, in an `<ink>`
+  element of the SVG's metadata: a trace format with the channels X, Y and F
+  (the pressure), and T (milliseconds) and OTx, OTy (the tilt of the pen, in
+  degrees) when the pen gave them, then one trace a stroke, with a brush for
+  its colour, width and transparency. The drawing records the time and tilt
+  of each point of a pen stroke, as optional fields like the pressure. The
+  editable drawing still keeps the strokes, so a drawing opens again exactly,
+  and opens the same with its InkML taken out; the picture is still drawn
+  with the outlines of DRAW-023. An `.inkml` file (`application/inkml+xml`)
+  opens as a picture whose **✏️ Edit the drawing** gives its strokes, with
+  their pressure when the traces have F (explicit values and the first and
+  second differences of the standard are read); it is saved back as InkML
+  while it holds only strokes, and becomes an `.svg` drawing otherwise. The
+  drawing editor's **Download the ink (InkML)** saves the strokes of any
+  drawing as `.inkml`.
+- **A drawing changed by another program** (DRAW-026): a drawing keeps, in
+  its metadata, the SHA-256 digest of what it shows (the SVG outside its
+  metadata, in a canonical form that ignores spaces, the order of the
+  attributes and the way characters are written). When a drawing whose
+  visible part was changed elsewhere is opened (in a document, a
+  presentation, as a picture file, or by a host application), the page says
+  so and asks whether to start from the SVG as it is or to keep the drawing
+  of PWO; Cancel opens nothing. Drawings saved before the digest open as
+  before, without a question. `embed.js` also exports
+  `drawingStatus(svg)`, which tells a drawing, a changed drawing and any
+  other SVG.
+- **Pen pressure and palm rejection in the drawing editor** (DRAW-023): a
+  freehand stroke drawn with a pen is as wide as the pen pressed, point by
+  point. The drawing keeps each point's pressure (an optional field, so
+  older drawings open and look as before), and the SVG writes the stroke as
+  a filled, smoothed outline with round ends, which any SVG viewer shows with
+  its varying width. Every move of a fast gesture is kept, from the
+  browser's coalesced events, and the stroke being drawn is drawn again
+  alone, once a frame. Once a pen has been seen in the editor, a finger (or
+  the palm resting under the pen) no longer draws: one finger moves the
+  view, two still zoom. A mouse, or a finger with no pen seen, draws as
+  before.
+- **The eraser in the drawing editor** (DRAW-024): a new **⌫ Eraser** tool
+  (also <kbd>E</kbd>, and in the command palette) erases the whole
+  freehand and highlighter strokes it touches, with any pointer; the eraser
+  end of a pen does the same whatever the tool. Shapes, lines, texts and
+  symbols are left: they are erased by selecting them and pressing
+  <kbd>Delete</kbd>. A gesture of the eraser is one step to undo.
+- **The drawing editor for a host application** (EMBED-022): `embed.js`
+  exports `editDrawing(host, svg, { tool, full, title })`, which opens the
+  drawing editor on the text of an SVG file (a drawing made here, as it was
+  saved; another SVG, its simple shapes editable; or `null` for a new
+  drawing), or on InkML ink, opened as freehand strokes with the freehand
+  tool, at once with the freehand tool on the whole window when asked. It
+  resolves with the text to write back, or `null` when the user cancels: InkML
+  while a drawing opened from InkML holds only strokes, as the application
+  saves an `.inkml` file, else the standalone SVG. The host keeps reading and
+  writing the file. `isDrawing(svg)` tells whether an SVG holds a drawing made
+  here, and `drawingFormat(text)` whether a text is `'svg'` or `'inkml'`, by
+  its root element. The embedding API is now
+  1.5.0.
 - **Links by meaning in the graph of the notes** (EMBED-021): on request,
   with a new "Links by meaning" choice of the graph, off by default and kept
   per folder with its other choices, each note is also linked to the notes

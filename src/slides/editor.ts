@@ -644,13 +644,15 @@ export class SlideEditor implements EditorView {
   /** DRAW-007: a new drawing on the slide, or a drawing of the slide edited again. */
   private async editDrawing(shape?: Shape): Promise<void> {
     const res = shape?.image ? this.pres.resources.get(shape.image) : undefined;
-    const [{ editDrawing }, { fromSvg, toSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg')]);
+    const [{ editDrawing }, { toSvg }, { drawingFromSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/open')]);
     let initial;
     try {
-      initial = res ? fromSvg(new TextDecoder().decode(res.data)) : undefined;
+      // DRAW-026: a drawing changed elsewhere asks which one to edit.
+      initial = res ? await drawingFromSvg(new TextDecoder().decode(res.data)) : undefined;
     } catch {
       initial = undefined;
     }
+    if (initial === null) return;
     if (initial && !initial.alt && shape?.alt) initial.alt = shape.alt;
     const drawing = await editDrawing(this.element, initial);
     if (!drawing) return;

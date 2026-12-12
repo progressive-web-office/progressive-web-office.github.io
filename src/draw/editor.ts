@@ -9,16 +9,17 @@ import { askSignature, fitSize, pngDataUrl, signButton } from '../app/mark';
 import { t } from '../i18n';
 import { segmentDistance } from '../ink-geometry/distance';
 import {
-  bbox, connectionPoints, duplicate, emptyDrawing, formatValue, highlightShape, mirror, moveShapes, newId, placeSymbol, reconnect, remove, rotate, route, shapeById, snap,
+  bbox, connectionPoints, duplicate, emptyDrawing, formatValue, highlightShape, mirror, moveShapes, newId, placeSymbol, reconnect, remove, rotate, route, shapeById, snap, strokesHit,
   type Drawing, type End, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
 } from './model';
+import { NOMINAL_PRESSURE, simplifyStroke } from './pressure';
 import { exportPng } from './raster';
 import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns } from './rich';
-import { drawingBody, toSvg } from './svg';
+import { drawingBody, shapeSvg, toSvg } from './svg';
 import { searchSymbols, symbolDef, type SymbolCategory, type SymbolDef } from './symbols';
 import { askConfirm } from '../app/dialogs';
 
-export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire';
+export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser';
 
 /** PDF-021: how the editor opens — over a picture of a PDF page, for example. */
 export interface DrawOptions {
@@ -50,6 +51,20 @@ const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
 const CATEGORIES: SymbolCategory[] = ['electrical', 'logic', 'block', 'fluid', 'flowchart', 'ladder', 'fbd', 'sfc'];
 /** How close (in drawing units) a point snaps to a connection point. */
 const ATTACH = 8;
+/** DRAW-024: how far from the eraser (in pixels on screen) a stroke is erased. */
+const ERASER = 6;
+
+/** DRAW-024: the eraser end of a pen, pressed. */
+const isPenEraser = (e: PointerEvent): boolean => (e.buttons & 32) !== 0 || (e.pointerType === 'pen' && e.button === 5);
+/** DRAW-023: how hard a pen presses, from 0 to 1, to the hundredth; a pen that tells nothing, the nominal pressure. */
+/** DRAW-025: the tilt of a pen along x and y, in degrees. */
+const tiltOf = (e: PointerEvent): [number, number] => [Math.round(e.tiltX || 0), Math.round(e.tiltY || 0)];
+const pressureOf = (e: PointerEvent): number => (e.pressure > 0 ? Math.round(Math.min(1, e.pressure) * 100) / 100 : NOMINAL_PRESSURE);
+/** DRAW-023: every move of a fast gesture, which the browser gives in one event. */
+const movesOf = (e: PointerEvent): PointerEvent[] => {
+  const all = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+  return all.length ? all : [e];
+};
 
 /** The name read by screen readers and shown in the list of objects (DRAW-011). */
 export function shapeName(s: Shape): string {
@@ -345,9 +360,15 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     const toggle = (id: string): string[] => (selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
     // --- pointer -----------------------------------------------------------------
-    const point = (e: PointerEvent | MouseEvent): Pt => {
-      const r = svg.getBoundingClientRect();
-      return [((e.clientX - r.left) / r.width) * d.width, ((e.clientY - r.top) / r.height) * d.height];
+    const point = (e: PointerEvent | MouseEvent, r: DOMRect = svg.getBoundingClientRect()): Pt => [((e.clientX - r.left) / r.width) * d.width, ((e.clientY - r.top) / r.height) * d.height];
+    /** DRAW-023: once a pen has been seen, a finger (or the palm under the pen) moves the view instead of drawing. */
+    let penSeen = false;
+    const capture = (e: PointerEvent): void => {
+      try {
+        svg.setPointerCapture?.(e.pointerId);
+      } catch {
+        // A pointer the browser no longer follows.
+      }
     };
     const snapPt = (p: Pt, fine = false): Pt => (fine ? [Math.round(p[0]), Math.round(p[1])] : [snap(p[0], d.grid), snap(p[1], d.grid)]);
     /** The nearest connection point, to attach a connector end to. */
@@ -366,14 +387,59 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     type Drag =
       | { kind: 'move'; from: Pt; last: Pt; moved: boolean }
       | { kind: 'band'; from: Pt; el: SVGRectElement; add: boolean }
-      | { kind: 'create'; shape: Shape; from: Pt }
+      | { kind: 'create'; shape: Shape; from: Pt; t0?: number }
       | { kind: 'resize'; id: string; from: Pt }
       | { kind: 'end'; id: string; which: 'start' | 'end' }
-      | { kind: 'bend'; id: string; index: number };
+      | { kind: 'bend'; id: string; index: number }
+      | { kind: 'erase'; last: Pt; erased: boolean };
     let drag: Drag | undefined;
+    /** The pointer that began the drag: another one (a palm under the pen) neither moves nor ends it. */
+    let dragPointer: { id: number; type: string } | undefined;
+    /** DRAW-023: a pen is drawing or erasing: the fingers are left out. */
+    const penBusy = (): boolean => !!drag && dragPointer?.type === 'pen';
+    const otherPointer = (e: PointerEvent): boolean => !!drag && !!dragPointer && e.pointerId !== dragPointer.id;
+
+    /** DRAW-024: erases the strokes the eraser touched from a to b; one step to undo for the whole gesture. */
+    const eraseAlong = (dr: Extract<Drag, { kind: 'erase' }>, a: Pt, b: Pt): void => {
+      const box = svg.getBoundingClientRect();
+      const ids = strokesHit(d, a, b, box.width ? (ERASER * d.width) / box.width : ERASER);
+      if (!ids.length) return;
+      if (!dr.erased) snapshot();
+      dr.erased = true;
+      remove(d, ids);
+      selected = selected.filter((id) => !ids.includes(id));
+      render();
+    };
+    /** DRAW-023: a stroke being drawn is drawn again alone, once a frame. */
+    let frame = 0;
+    const drawStroke = (s: Shape): void => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (drag?.kind !== 'create' || drag.shape !== s) return;
+        const el = content.querySelector(`[data-id="${CSS.escape(s.id)}"]`);
+        if (!el) return void (content.innerHTML = drawingBody(d));
+        const g = svgEl('g');
+        g.innerHTML = shapeSvg(s);
+        el.replaceWith(...Array.from(g.childNodes));
+      });
+    };
 
     svg.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.pointerType === 'pen') penSeen = true;
+      // DRAW-023: a finger moves the view (see the stage).
+      if (e.pointerType === 'touch' && penSeen) return;
+      // DRAW-024: the eraser end of a pen, whatever the tool; the eraser tool, with any pointer.
+      const penEraser = isPenEraser(e);
+      if (e.button !== 0 && !penEraser) return;
+      dragPointer = { id: e.pointerId, type: e.pointerType };
+      if (penEraser || tool === 'eraser') {
+        svg.focus();
+        capture(e);
+        const p = point(e);
+        drag = { kind: 'erase', last: p, erased: false };
+        return eraseAlong(drag, p, p);
+      }
       if (isDouble(e)) {
         drag = undefined;
         // The text typed in place keeps the focus (PDF-021).
@@ -381,7 +447,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         return onDouble(e);
       }
       svg.focus();
-      svg.setPointerCapture?.(e.pointerId);
+      capture(e);
       const p = point(e);
       const target = e.target as Element;
       const handle = target.closest<SVGElement>('[data-handle]')?.dataset.handle;
@@ -418,7 +484,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       const id = newId(d);
       let shape: Shape;
       if (tool === 'rect' || tool === 'ellipse') shape = { id, kind: tool, x: at[0], y: at[1], w: 0, h: 0, ...st, fill: style.fill };
-      else if (tool === 'free') shape = { id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width) };
+      // DRAW-023: a pen keeps its pressure at each point.
+      // DRAW-025: and the time and tilt of each point.
+      else if (tool === 'free') shape = { id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width), ...(e.pointerType === 'pen' ? { pressure: [pressureOf(e)], time: [0], tilt: [tiltOf(e)] } : {}) };
       // MARK-002: the highlighter.
       else if (tool === 'highlight') shape = highlightShape(id, [p]);
       else if (tool === 'text') {
@@ -444,7 +512,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         if (tool === 'wire') Object.assign(shape, { wire: true, ortho: true, stroke: style.stroke, width: 1.5 });
       }
       d.shapes.push(shape);
-      drag = { kind: 'create', shape, from: at };
+      drag = { kind: 'create', shape, from: at, ...(e.pointerType === 'pen' ? { t0: e.timeStamp } : {}) };
       render();
     });
 
@@ -454,7 +522,17 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         if (tool === 'select' && e.pointerType === 'mouse') svg.style.cursor = shapeAt(point(e)) || (e.target as Element).closest('[data-id]') ? 'move' : '';
         return;
       }
+      if (otherPointer(e)) return;
       const p = point(e);
+      if (drag.kind === 'erase') {
+        const box = svg.getBoundingClientRect();
+        for (const ev of movesOf(e)) {
+          const q = point(ev, box);
+          eraseAlong(drag, drag.last, q);
+          drag.last = q;
+        }
+        return;
+      }
       if (drag.kind === 'move') {
         const q = snapPt(p, e.altKey);
         const [dx, dy] = [q[0] - drag.last[0], q[1] - drag.last[1]];
@@ -480,8 +558,17 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           if (e.shiftKey) w = hh = Math.max(Math.abs(w), Math.abs(hh)) * Math.sign(w || 1);
           Object.assign(s, { x: Math.min(drag.from[0], drag.from[0] + w), y: Math.min(drag.from[1], drag.from[1] + hh), w: Math.abs(w), h: Math.abs(hh) });
         } else if (s.kind === 'free' && s.highlight && e.shiftKey) s.points = [s.points[0]!, p];
-        else if (s.kind === 'free') s.points.push(p);
-        else if (s.kind === 'line') {
+        else if (s.kind === 'free') {
+          // DRAW-023: every move of a fast gesture, and the pressure of a pen.
+          const box = svg.getBoundingClientRect();
+          for (const ev of movesOf(e)) {
+            s.points.push(point(ev, box));
+            s.pressure?.push(pressureOf(ev));
+            s.time?.push(Math.max(0, Math.round(ev.timeStamp - (drag.t0 ?? ev.timeStamp))));
+            s.tilt?.push(tiltOf(ev));
+          }
+          return drawStroke(s);
+        } else if (s.kind === 'line') {
           const end = attachAt(p)?.at ?? q;
           s.points = s.ortho ? route(s.points[0]!, end, Math.abs(end[0] - s.points[0]![0]) >= Math.abs(end[1] - s.points[0]![1])) : [s.points[0]!, end];
         }
@@ -527,9 +614,12 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     });
 
     const release = (e: PointerEvent): void => {
+      if (otherPointer(e)) return;
       const dr = drag;
       drag = undefined;
-      if (!dr) return;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (!dr || dr.kind === 'erase') return;
       if (dr.kind === 'move' && !dr.moved) undo.pop();
       if (dr.kind === 'band') {
         const p = point(e);
@@ -556,7 +646,24 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           const end = attachAt(s.points[s.points.length - 1]!, s.from?.shape);
           if (end) s.to = end.end;
         }
-        if (s.kind === 'free') s.points = simplify(s.points, 0.8).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+        const round = ([x, y]: Pt): Pt => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+        if (s.kind === 'free' && s.pressure?.length === s.points.length) {
+          // DRAW-025: the time and tilt of the points kept; no tilt when the pen gave none.
+          const { time, tilt } = s;
+          const count = s.points.length;
+          const kept = simplifyStroke(s.points, s.pressure, 0.8, s.width ?? 2.5);
+          s.points = kept.points.map(round);
+          s.pressure = kept.pressure;
+          if (time?.length === count) s.time = kept.kept.map((i) => time[i]!);
+          else delete s.time;
+          if (tilt?.length === count && tilt.some(([x, y]) => x || y)) s.tilt = kept.kept.map((i) => tilt[i]!);
+          else delete s.tilt;
+        } else if (s.kind === 'free') {
+          delete s.pressure;
+          delete s.time;
+          delete s.tilt;
+          s.points = simplify(s.points, 0.8).map(round);
+        }
         selected = [s.id];
       }
       render();
@@ -870,7 +977,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       cancel: (): void => {
         if (!drag) return;
         if (drag.kind === 'band') drag.el.remove();
-        else {
+        else if (drag.kind === 'erase') {
+          const before = drag.erased ? undo.pop() : undefined;
+          if (before) d = JSON.parse(before) as Drawing;
+        } else {
           const before = undo.pop();
           if (before) d = JSON.parse(before) as Drawing;
         }
@@ -879,6 +989,41 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       },
     };
     const setZoom = (z: number): void => zoomAt(stage, zoomPan, z);
+    // DRAW-023: once a pen has been seen, one finger pans the view (two still pinch, below).
+    const fingers = new Set<number>();
+    let fingerPan: { id: number; x: number; y: number } | undefined;
+    stage.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'pen') {
+          penSeen = true;
+          fingerPan = undefined;
+        }
+        if (e.pointerType !== 'touch' || !penSeen) return;
+        // The palm under a pen that draws: nothing at all, not even a pinch that would undo the stroke.
+        if (penBusy()) return void e.stopImmediatePropagation();
+        fingers.add(e.pointerId);
+        fingerPan = fingers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : undefined;
+      },
+      true,
+    );
+    stage.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType === 'pen') penSeen = true;
+        if (e.pointerId !== fingerPan?.id || penBusy()) return;
+        stage.scrollLeft -= e.clientX - fingerPan.x;
+        stage.scrollTop -= e.clientY - fingerPan.y;
+        fingerPan = { ...fingerPan, x: e.clientX, y: e.clientY };
+      },
+      true,
+    );
+    const lift = (e: PointerEvent): void => {
+      fingers.delete(e.pointerId);
+      if (fingerPan?.id === e.pointerId) fingerPan = undefined;
+    };
+    stage.addEventListener('pointerup', lift, true);
+    stage.addEventListener('pointercancel', lift, true);
     attachZoomPan(stage, zoomPan);
     const addSymbol = (def: SymbolDef): void => {
       snapshot();
@@ -922,6 +1067,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         return render();
       }
       if (e.key === 'r' || e.key === 'R') return turn();
+      // DRAW-024: the eraser.
+      if (e.key === 'e' || e.key === 'E') return setTool('eraser');
       if (e.key === 'm' || e.key === 'M') return flip();
     }
     svg.addEventListener('keydown', onKey);
@@ -929,10 +1076,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     // --- toolbar -------------------------------------------------------------------
     const tools: [Tool, string, string][] = [
       ['select', '⬚', t('draw.select')], ['rect', '▭', t('draw.rect')], ['ellipse', '◯', t('draw.ellipse')], ['line', '╱', t('draw.line')],
-      ['arrow', '➝', t('draw.arrow')], ['free', '✎', t('draw.free')], ['highlight', '🖍', t('pdf.highlight')], ['text', 'T', t('draw.text')], ['wire', '⌐', t('draw.wire')],
+      ['arrow', '➝', t('draw.arrow')], ['free', '✎', t('draw.free')], ['highlight', '🖍', t('pdf.highlight')], ['eraser', '⌫', t('draw.eraser')], ['text', 'T', t('draw.text')], ['wire', '⌐', t('draw.wire')],
     ];
     const toolButtons = tools.map(([value, icon, label]) => {
-      const b = button(label, () => setTool(value), { text: icon, title: value === 'highlight' ? t('mark.highlightTitle') : label, pressed: value === tool });
+      const b = button(label, () => setTool(value), { text: icon, title: value === 'highlight' ? t('mark.highlightTitle') : value === 'eraser' ? t('draw.eraserTitle') : label, pressed: value === tool });
       b.dataset.tool = value;
       return b;
     });
@@ -1027,6 +1174,11 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     };
     const exportSvg = (): void => save(new Blob([toSvg(d)], { type: 'image/svg+xml' }), 'drawing.svg');
     const exportAsPng = async (): Promise<void> => save(await exportPng(d, 2), 'drawing.png');
+    // DRAW-025: the freehand strokes, in InkML.
+    const exportInk = async (): Promise<void> => {
+      const { toInkml, INKML_TYPE } = await import('./inkml');
+      save(new Blob([toInkml(d)], { type: INKML_TYPE }), 'drawing.inkml');
+    };
     // DRAW-021: a PDF of the drawing, as vectors; a picture of it when its text needs more than the standard fonts.
     const exportAsPdf = async (): Promise<void> => {
       if (editing) closeText();
@@ -1134,6 +1286,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
                 button(t('draw.exportSvg'), exportSvg),
                 button(t('draw.exportPng'), () => void exportAsPng()),
                 button(t('draw.exportPdf'), () => void exportAsPdf(), { title: t('draw.exportPdfTitle') }),
+                button(t('draw.exportInk'), () => void exportInk(), { title: t('draw.exportInkTitle') }),
                 netlistBtn,
                 bomBtn,
               ),

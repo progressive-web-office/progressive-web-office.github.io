@@ -3,6 +3,9 @@
  * its metadata; an SVG made elsewhere opened with its simple shapes editable.
  */
 import { bbox, junctions, type Drawing, type LineShape, type Pt, type Shape, type Style, type SymbolShape, type TextShape } from './model';
+import { digestOf, DIGEST_ID } from './digest';
+import { inkElement } from './inkml';
+import { outlinePath } from './pressure';
 import { lineGap, lineSizes, runLines, runsOf } from './rich';
 import { symbolDef } from './symbols';
 
@@ -138,6 +141,9 @@ export function shapeSvg(s: Shape): string {
     case 'line':
       return lineSvg(s);
     case 'free':
+      // DRAW-023: a pen stroke, its width following the pressure, is a filled outline.
+      if (s.pressure?.length === s.points.length && s.points.length)
+        return `<path${id} d="${outlinePath(s.points, s.pressure, s.width ?? 2.5)}" fill="${esc(s.stroke ?? DEFAULT_STROKE)}" stroke="none"${s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ''}/>`;
       return `<path${id} d="${smoothPath(s.points)}"${styleAttrs({ width: 2.5, ...s })} stroke-linecap="round" stroke-linejoin="round"/>`;
     case 'text':
       if (s.runs && runsOf(s) === s.runs) return richTextEl(s, `${id}${s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ''}`);
@@ -160,12 +166,24 @@ export function drawingBody(d: Drawing): string {
   return out;
 }
 
+/**
+ * The SVG of a drawing: what it shows, the editable drawing in its metadata
+ * (DRAW-003), its freehand strokes in InkML (DRAW-025), and the digest of
+ * what it shows (DRAW-026). The editable drawing keeps the strokes too, so a
+ * drawing whose InkML was taken out opens the same.
+ */
 export function toSvg(d: Drawing): string {
   const json = esc(JSON.stringify(d));
+  const open = `<svg xmlns="${NS}" width="${n(d.width)}" height="${n(d.height)}" viewBox="0 0 ${n(d.width)} ${n(d.height)}" font-family="sans-serif">`;
+  const shown = (d.alt ? `<title>${esc(d.alt)}</title>` : '') + drawingBody(d);
+  const ink = inkElement(d);
+  const digest = digestOf(`${open}${shown}</svg>`);
   return (
-    `<svg xmlns="${NS}" width="${n(d.width)}" height="${n(d.height)}" viewBox="0 0 ${n(d.width)} ${n(d.height)}" font-family="sans-serif">` +
+    open +
     (d.alt ? `<title>${esc(d.alt)}</title>` : '') +
     `<metadata id="${META}">${json}</metadata>` +
+    (ink ? `<metadata id="pwo-ink">${ink}</metadata>` : '') +
+    (digest ? `<metadata id="${DIGEST_ID}">${digest}</metadata>` : '') +
     drawingBody(d) +
     '</svg>'
   );
@@ -242,11 +260,16 @@ function importElement(el: Element, id: string): Shape {
   }
 }
 
-export function fromSvg(text: string): Drawing {
+/**
+ * The drawing of an SVG: the editable drawing of its metadata when made here;
+ * otherwise, or when `foreign` (the SVG as it is, DRAW-026), its simple shapes
+ * made editable.
+ */
+export function fromSvg(text: string, opts: { foreign?: boolean } = {}): Drawing {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
   const root = doc.documentElement;
   if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error('Not an SVG picture');
-  const meta = root.querySelector(`metadata#${META}`);
+  const meta = opts.foreign ? null : root.querySelector(`metadata#${META}`);
   if (meta?.textContent) {
     const d = JSON.parse(meta.textContent) as Drawing;
     if (Array.isArray(d.shapes)) return d;

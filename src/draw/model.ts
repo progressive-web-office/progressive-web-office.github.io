@@ -3,6 +3,7 @@
  * symbols, in drawing units (CSS pixels at 100 %).
  */
 import { HIGHLIGHT } from '../app/mark';
+import { pressureRadius } from './pressure';
 import { lineGap, lineSizes, runLines, runsOf } from './rich';
 import { symbolDef, type Pt } from './symbols';
 
@@ -40,8 +41,15 @@ export interface LineShape extends Style {
   to?: End;
   label?: string;
 }
-/** A freehand stroke; `highlight`: drawn with the highlighter (MARK-002). */
-export interface FreeShape extends Style { id: string; kind: 'free'; points: Pt[]; highlight?: boolean }
+/**
+ * A freehand stroke; `highlight`: drawn with the highlighter (MARK-002);
+ * `pressure`: how hard a pen pressed at each point, from 0 to 1 (DRAW-023),
+ * one for each point; without it, the stroke has the same width all along.
+ * `time`: milliseconds from the start of the stroke, and `tilt`: the tilt of
+ * the pen along x and y in degrees, at each point, when the pen gave them
+ * (DRAW-025, written in InkML).
+ */
+export interface FreeShape extends Style { id: string; kind: 'free'; points: Pt[]; highlight?: boolean; pressure?: number[]; time?: number[]; tilt?: [number, number][] }
 
 /** MARK-002: a highlighter stroke — wide, translucent, yellow by default. */
 export function highlightShape(id: string, points: Pt[], color: string = HIGHLIGHT.color, width: number = HIGHLIGHT.width): FreeShape {
@@ -337,4 +345,49 @@ export function junctions(d: Drawing): Pt[] {
     if (n >= 3) out.push(p);
   }
   return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+/** The closest points of segments ab and cd: their parameters along each, from 0 to 1. */
+function closest(a: Pt, b: Pt, c: Pt, e: Pt): [number, number] {
+  const u: Pt = [b[0] - a[0], b[1] - a[1]];
+  const v: Pt = [e[0] - c[0], e[1] - c[1]];
+  const w: Pt = [a[0] - c[0], a[1] - c[1]];
+  const [uu, uv, vv, uw, vw] = [u[0] * u[0] + u[1] * u[1], u[0] * v[0] + u[1] * v[1], v[0] * v[0] + v[1] * v[1], u[0] * w[0] + u[1] * w[1], v[0] * w[0] + v[1] * w[1]];
+  const clamp = (x: number): number => Math.min(1, Math.max(0, x));
+  const den = uu * vv - uv * uv;
+  let s = den > 1e-12 ? clamp((uv * vw - vv * uw) / den) : 0;
+  let t = vv > 1e-12 ? clamp((uv * s + vw) / vv) : 0;
+  // Bounded, the other parameter found again from it.
+  s = uu > 1e-12 ? clamp((uv * t - uw) / uu) : 0;
+  t = vv > 1e-12 ? clamp((uv * s + vw) / vv) : 0;
+  return [s, t];
+}
+
+/**
+ * DRAW-024: the freehand and highlighter strokes that an eraser of `radius`
+ * moved from a to b touches, each within its own width (as wide as a pen
+ * pressed it). Other shapes are not strokes: the eraser leaves them.
+ */
+export function strokesHit(d: Drawing, a: Pt, b: Pt, radius: number): string[] {
+  const hit: string[] = [];
+  for (const s of d.shapes) {
+    if (s.kind !== 'free' || !s.points.length) continue;
+    const width = s.width ?? 2.5;
+    const pressed = s.pressure?.length === s.points.length ? s.pressure : undefined;
+    const half = (i: number): number => (pressed ? pressureRadius(width, pressed[i]!) : width / 2);
+    const pts = s.points.length === 1 ? [s.points[0]!, s.points[0]!] : s.points;
+    for (let i = 1; i < pts.length; i++) {
+      const [p, q] = [pts[i - 1]!, pts[i]!];
+      const [u, v] = closest(a, b, p, q);
+      const x: Pt = [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
+      const y: Pt = [p[0] + v * (q[0] - p[0]), p[1] + v * (q[1] - p[1])];
+      const j = Math.min(i, s.points.length - 1);
+      const r = half(i - 1) + v * (half(j) - half(i - 1));
+      if (Math.hypot(x[0] - y[0], x[1] - y[1]) <= radius + r) {
+        hit.push(s.id);
+        break;
+      }
+    }
+  }
+  return hit;
 }

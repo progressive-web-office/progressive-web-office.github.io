@@ -7,7 +7,7 @@
  */
 import { button, h } from '../app/dom';
 import type { EditorView, SaveVariant, ViewContext } from '../app/views';
-import type { DocumentFormat } from '../core/format';
+import { INKML_START, type DocumentFormat } from '../core/format';
 import { t } from '../i18n';
 import { isOra, ORA_TYPE, oraMerged } from '../paint/ora';
 import './files.css';
@@ -23,8 +23,12 @@ export function pictureType(bytes: Uint8Array): string {
   if (ascii(0, 'BM')) return 'image/bmp';
   if (ascii(4, 'ftyp')) return 'image/avif';
   if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) return 'image/x-icon';
+  if (INKML_START.test(new TextDecoder().decode(bytes.subarray(0, 4096)))) return INKML_TYPE;
   return 'image/svg+xml';
 }
+
+/** DRAW-025: ink in InkML, shown and edited as a drawing of freehand strokes. */
+const INKML_TYPE = 'application/inkml+xml';
 
 /** Pictures the painting editor writes back in their own type; a layered one becomes OpenRaster (DRAW-013). */
 const PAINTABLE = ['image/png', 'image/jpeg', 'image/webp', ORA_TYPE];
@@ -56,7 +60,7 @@ export class ImageView implements EditorView {
       zoom.textContent = t(fit ? 'picture.actualSize' : 'picture.fit');
     });
     const tools: HTMLElement[] = [zoom];
-    if (this.type === 'image/svg+xml') tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
+    if (this.type === 'image/svg+xml' || this.type === INKML_TYPE) tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
     else if (PAINTABLE.includes(this.type)) {
       if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
       tools.push(button(t('paint.edit'), () => void this.edit(), { icon: '🎨', className: PHOTO.includes(this.type) ? '' : 'primary' }));
@@ -72,6 +76,7 @@ export class ImageView implements EditorView {
   }
 
   private show(): void {
+    if (this.type === INKML_TYPE) return void this.showInk();
     if (this.url) URL.revokeObjectURL(this.url);
     // An OpenRaster picture is shown by its flattened image.
     const shown = this.type === ORA_TYPE ? (oraMerged(this.bytes) ?? new Uint8Array()) : this.bytes;
@@ -79,19 +84,53 @@ export class ImageView implements EditorView {
     this.img.src = this.url;
   }
 
+  /** DRAW-025: ink shown as the SVG of its drawing. */
+  private async showInk(): Promise<void> {
+    const [{ fromInkml }, { toSvg }] = await Promise.all([import('../draw/inkml'), import('../draw/svg')]);
+    let svg = '';
+    try {
+      svg = toSvg(fromInkml(new TextDecoder().decode(this.bytes)));
+    } catch {
+      svg = '';
+    }
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    this.img.src = this.url;
+  }
+
   /** The drawing or painting editor, the picture replaced when done. */
   async edit(): Promise<boolean> {
     let out: Uint8Array | undefined;
     if (this.type === 'image/svg+xml') {
-      const [{ editDrawing }, { fromSvg, toSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg')]);
+      const [{ editDrawing }, { toSvg }, { drawingFromSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/open')]);
       let initial;
       try {
-        initial = fromSvg(new TextDecoder().decode(this.bytes));
+        // DRAW-026: a drawing changed elsewhere asks which one to edit.
+        initial = await drawingFromSvg(new TextDecoder().decode(this.bytes));
       } catch {
         initial = undefined;
       }
+      if (initial === null) return false;
       const drawing = await editDrawing(this.element, initial);
       if (drawing) out = new TextEncoder().encode(toSvg(drawing));
+    } else if (this.type === INKML_TYPE) {
+      // DRAW-025: ink edited as freehand strokes; it stays InkML while it holds only strokes, else becomes an SVG drawing.
+      const [{ editDrawing }, { toSvg }, { fromInkml, toInkml }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/inkml')]);
+      let initial;
+      try {
+        initial = fromInkml(new TextDecoder().decode(this.bytes));
+      } catch {
+        initial = undefined;
+      }
+      const drawing = await editDrawing(this.element, initial, { tool: 'free' });
+      if (!drawing) return false;
+      if (drawing.shapes.every((s) => s.kind === 'free')) out = new TextEncoder().encode(toInkml(drawing));
+      else {
+        out = new TextEncoder().encode(toSvg(drawing));
+        this.type = 'image/svg+xml';
+        this.ctx.rename?.(this.fileName.replace(/\.[^.]+$/, '') + '.svg');
+        this.ctx.headerChanged?.();
+      }
     } else if (PAINTABLE.includes(this.type)) {
       const { paintPicture } = await import('../paint/editor');
       const painted = await paintPicture(this.element, { bytes: this.bytes, mediaType: this.type }, undefined, { layered: true });

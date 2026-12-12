@@ -751,6 +751,10 @@ place, so that the eyes do not move.
 | DRAW-020 | S | 0.2.0 | While a text of a drawing is being typed, when the user sets a size, colour, bold, italic or underline (Ctrl+B, Ctrl+I, Ctrl+U), the system shall apply it to the selected part of the text only, the rest keeping its look. When the user sets it with a whole text selected, the system shall apply it to the whole text. |
 | DRAW-021 | S | 0.2.0 | When the user downloads a drawing as PDF, the system shall write one page of the drawing's size, drawn as vectors, its text as text, the characters Helvetica lacks taken from the standard Symbol font. If the text needs characters no standard PDF font has, then the system shall write a picture of the drawing instead. |
 | DRAW-022 | S | 0.2.0 | The system shall show the drawing and painting editors in the whole window, what is edited filling it and the tools floating over it. When the user folds the tools, the system shall reduce them to a small bar in a corner. When the user asks for full screen, the system shall hide the browser's own bars. While a drawing or painting editor is open, the system shall offer its commands, folded ones included, in the command palette (UI-018). |
+| DRAW-023 | S | 0.2.0 | With a pen, the system shall make the freehand stroke follow the pressure (a varying width, kept point by point and written in standard SVG, readable by any viewer) and stay smooth on fast gestures; once a pen has been seen, a finger shall no longer draw but move the view. |
+| DRAW-024 | S | 0.2.0 | The system shall erase whole strokes with the eraser of a pen, and with an eraser tool. |
+| DRAW-025 | S | 0.2.0 | The system shall also describe the freehand strokes of a drawing in InkML (W3C standard: position, pressure, and time and tilt when the device gives them) in the SVG. When the user opens an .inkml file, the system shall open it as freehand strokes. When the user asks for it, the system shall save the ink of a drawing as .inkml. |
+| DRAW-026 | S | 0.2.0 | The system shall keep a digest of the visible part of a drawing. When a drawing whose visible part another program modified is opened, the system shall say so and offer to start from the SVG as it is or to keep the PWO drawing. |
 
 ## 9u. Plugins (PLUG) — proposal
 
@@ -1005,6 +1009,7 @@ files.
 | EMBED-019 | S | 0.2.0 | When the user asks for it (off by default), the graph of the notes shall also show the inserted files, each linked to the notes that include it; in a plain folder, the system shall find them itself, and with a host application, it shall take them from the host's index. |
 | EMBED-020 | S | 0.2.0 | When the host application can rename the inserted files, the folder panel shall rename and move them through the host, and the links of the notes using them shall follow; the open note shall be updated. |
 | EMBED-021 | S | 0.2.0 | When the user asks for it (off by default), the graph of the notes shall also link each note to the notes closest to it in meaning (from 1 to 10, 3 by default), dashed and apart from the written links, and the local graph shall follow these links too; this shall require the meaning of the notes to be on. |
+| EMBED-022 | S | 0.2.0 | The system shall give the host application its drawing editor: it shall open an SVG (or none, for a new drawing), or an InkML file, given back as InkML while it holds only strokes, directly with the freehand tool on the whole window when asked, and give back the modified standalone SVG, or nothing if the user cancels; the host shall keep the reading and writing of the file. |
 
 ## 10. Out of scope (Won't, this time)
 
