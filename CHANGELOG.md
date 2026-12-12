@@ -10,6 +10,18 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The files inserted in the notes of a host's vault** (EMBED-016 to
+  EMBED-018, IMG-010): when the host application keeps them (`notes.files`),
+  the pictures, sounds, videos and PDF files of its vault are listed beside
+  the notes, opened like any file, and the pictures of the notes are shown.
+  Deleting one, from the explorer or from the menu of a picture ("Delete the
+  file…"), goes through the host, which asks the user and names the notes
+  using it; the picture then leaves the note. The menu of any picture can
+  also remove it from the note, leaving its file alone. A picture of a
+  folder or of a vault that is retouched or painted no longer loses its edit
+  behind its link: PWO asks whether to replace the file (used by how many
+  notes, when it can tell) or to save a copy next to the note, which then
+  links to it. The embedding API is now 1.3.0 (`ViewContext.linkedFiles`).
 - **Questions asked in the page** (EMBED-013): every question — a name to
   type, a deletion to confirm, a message to read — is now a window of the
   page, never the browser's `prompt`, `confirm` or `alert`, which the window

@@ -122,6 +122,20 @@ export class NoteVault {
     return kept?.flatMap((b) => (b.contexts.length ? b.contexts.map((context) => ({ from: b.path, context })) : [{ from: b.path, context: '' }]));
   }
 
+  /**
+   * EMBED-018: the notes using the file at `path` (a picture, an embed, a
+   * link): the host's answer when it keeps the files, undefined when it cannot
+   * tell; else from the notes read, `files` being the files of the folder.
+   */
+  async notesUsing(path: string, files: readonly string[]): Promise<string[] | undefined> {
+    const host = this.provider.insertedFiles;
+    if (host) {
+      const uses = await host.uses(path).catch(() => null);
+      return uses ? [...new Set(uses.map((u) => u.path))] : undefined;
+    }
+    return (await this.indexed()).notesUsing(path, files);
+  }
+
   /** The notes, in path order: EMBED-012, as listed when the storage gives the graph; else as indexed. */
   async notePaths(): Promise<string[]> {
     if (this.provider.noteIndex?.graph && this.listing)

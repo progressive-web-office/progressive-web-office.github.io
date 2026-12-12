@@ -83,6 +83,28 @@ export interface ProjectSource {
   read(path: string): Promise<Uint8Array>;
 }
 
+/**
+ * IMG-010, EMBED-016, EMBED-018: the files of the folder (or of the host's
+ * vault) the pictures of a note link to; `src` is the link as written in the
+ * note.
+ */
+export interface LinkedFiles {
+  /**
+   * EMBED-016: delete the file through the storage, which asks the user itself
+   * (nothing is asked before): `deleted` or `cancelled`; rejects with a
+   * message to show. Absent when the storage does not ask.
+   */
+  delete?(src: string): Promise<'deleted' | 'cancelled'>;
+  /**
+   * EMBED-018: a picture linked to a file, edited (retouched or painted): ask
+   * the user whether to replace the file or save a copy next to the note,
+   * and write it. The link the note now writes (the same, or the copy's);
+   * null when cancelled (the previous picture stays); undefined when the link
+   * names no file. Rejects with a message to show.
+   */
+  saveEdited(src: string, edited: { bytes: Uint8Array; mediaType: string }, original: Uint8Array): Promise<string | null | undefined>;
+}
+
 export interface ViewContext {
   /** Notify the shell that content changed (sets the modified flag). */
   changed(): void;
@@ -109,6 +131,12 @@ export interface ViewContext {
   renderEmbed?(target: string, bytes: Uint8Array, part: import('../document/embeds').EmbedPart): Node | undefined;
   /** DOC-058: false turns off the previews of notes shown when the pointer rests on a link (DOC-057). */
   linkPreview?: boolean;
+  /**
+   * EMBED-016, EMBED-018: the files the pictures of the note link to, asked
+   * when needed; undefined when the document is not a note of a folder.
+   * Without it, an edited picture is kept in the note itself.
+   */
+  linkedFiles?(): LinkedFiles | undefined;
   /** DOC-036: read a file of the open folder, relative to this document. */
   readFolderFile?(path: string): Promise<Uint8Array>;
   /** DOC-036: write a file into the open folder, relative to this document; undefined when it cannot be written. */

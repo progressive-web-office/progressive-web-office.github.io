@@ -775,15 +775,25 @@ export class Explorer {
       else for await (const f of walk(this.provider, t.path, { skip: () => false })) size += f.size ?? 0;
     }
     const undoable = size <= UNDO_LIMIT;
+    // EMBED-017: what the storage asks about itself (a host's own dialog) is neither asked here nor kept to be put back.
+    const asks = (t: Entry): boolean => !!this.provider.asksBeforeRemoving?.(t.path);
     const [first] = targets;
     const question = targets.length === 1 ? this.strings.confirmRemove(first!.name, first!.kind === 'directory') : this.strings.confirmRemoveMany(targets.length);
-    if (!(await this.confirm(undoable ? question : `${question} ${this.strings.noUndo}`))) return;
-    const removed: Removed = { dirs: [], files: [], count: targets.length };
+    if (!targets.every(asks) && !(await this.confirm(undoable ? question : `${question} ${this.strings.noUndo}`))) return;
+    const removed: Removed = { dirs: [], files: [], count: 0 };
     const changes: ExplorerChange[] = [];
     try {
       for (const t of targets) {
-        if (undoable) await this.keepCopy(t, removed);
-        await this.provider.remove(t.path, { recursive: true });
+        const kept = undoable && !asks(t);
+        if (kept) await this.keepCopy(t, removed);
+        try {
+          await this.provider.remove(t.path, { recursive: true });
+        } catch (err) {
+          // The user said no to the storage's question: nothing to tell.
+          if (err instanceof FsError && err.code === 'Cancelled') continue;
+          throw err;
+        }
+        if (kept) removed.count++;
         changes.push({ type: 'remove', path: t.path, kind: t.kind });
       }
     } catch (err) {
@@ -791,7 +801,7 @@ export class Explorer {
     }
     this.selected = undefined;
     this.chosen.clear();
-    if (undoable && changes.length) this.offerUndo(removed);
+    if (undoable && removed.count) this.offerUndo(removed);
     if (changes.length) await this.changed(...changes);
   }
 

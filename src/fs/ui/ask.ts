@@ -120,6 +120,33 @@ export function askConfirmIn(labels: AskLabels, message: string): Promise<boolea
   return ask(message, [], { ok: labels.ok, cancel: labels.cancel, answer: () => true, giveUp: () => false });
 }
 
+/**
+ * Ask to pick one of `options` (the first checked): the index of the one
+ * picked, or null when the user gives up.
+ */
+export function askChoiceIn(labels: AskLabels, message: string, options: string[]): Promise<number | null> {
+  const name = `ask-choice-${count + 1}`;
+  const list = el('div', 'ask-choices');
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', message);
+  const radios = options.map((option, i) => {
+    const input = el('input', '');
+    input.type = 'radio';
+    input.name = name;
+    input.value = String(i);
+    input.checked = i === 0;
+    const label = el('label', 'ask-choice');
+    label.append(input, ` ${option}`);
+    list.append(label);
+    return input;
+  });
+  const answer = (): number | null => {
+    const i = radios.findIndex((r) => r.checked);
+    return i < 0 ? null : i;
+  };
+  return ask<number | null>(message, [list], { ok: labels.ok, cancel: labels.cancel, answer, giveUp: () => null, ...(radios[0] ? { focus: radios[0] } : {}) });
+}
+
 /** Tell something, as `alert` did; resolves once the user has read it. */
 export function tellIn(ok: string, message: string): Promise<void> {
   return ask<void>(message, [], { ok, answer: () => undefined, giveUp: () => undefined });

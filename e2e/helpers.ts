@@ -144,22 +144,28 @@ export async function useWebR(page: Page): Promise<boolean> {
 }
 
 /** An in-memory folder behind window.showDirectoryPicker (FOLDER-001); files are exposed as window.__folder. */
-export async function fakeFolder(page: Page, files: Record<string, string>): Promise<void> {
-  await page.addInitScript((initial: Record<string, string>) => {
+export async function fakeFolder(page: Page, files: Record<string, string>, binary: Record<string, string> = {}): Promise<void> {
+  await page.addInitScript(([initial, bytes]: [Record<string, string>, Record<string, string>]) => {
     delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-    const store = new Map<string, string>(Object.entries(initial));
-    (window as unknown as { __folder: Map<string, string> }).__folder = store;
+    // Texts as strings; `binary` files (base64) and bytes written that are no UTF-8 text, as bytes.
+    const store = new Map<string, string | Uint8Array>([...Object.entries(initial), ...Object.entries(bytes).map(([path, b64]) => [path, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))] as const)]);
+    (window as unknown as { __folder: Map<string, string | Uint8Array> }).__folder = store;
     const fileHandle = (path: string) => ({
       kind: 'file',
       name: path.split('/').pop(),
-      getFile: async () => new File([store.get(path) ?? ''], path.split('/').pop()!),
+      getFile: async () => new File([(store.get(path) ?? '') as BlobPart], path.split('/').pop()!),
       createWritable: async () => {
         const parts: (Uint8Array | Blob)[] = [];
         return {
           write: async (d: Uint8Array | Blob) => void parts.push(d),
           close: async () => {
             const d = parts[0] ?? new Uint8Array();
-            store.set(path, d instanceof Blob ? await d.text() : new TextDecoder().decode(d));
+            const data = d instanceof Blob ? new Uint8Array(await d.arrayBuffer()) : d;
+            try {
+              store.set(path, new TextDecoder('utf-8', { fatal: true }).decode(data));
+            } catch {
+              store.set(path, new Uint8Array(data));
+            }
           },
         };
       },
@@ -193,7 +199,7 @@ export async function fakeFolder(page: Page, files: Record<string, string>): Pro
       queryPermission: async () => 'granted',
     });
     (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker = async () => dirHandle('', 'thesis');
-  }, files);
+  }, [files, binary] as [Record<string, string>, Record<string, string>]);
   await page.goto('./');
 }
 

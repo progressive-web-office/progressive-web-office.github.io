@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { answer, dismiss } from './helpers';
 
-/** A host application's vault (the notebook contract of Ardoisix), in memory; `window.__vault` shows and changes it. */
-async function hostVault(page: Page, notes: Record<string, string>): Promise<void> {
-  await page.addInitScript((initial) => {
+/**
+ * A host application's vault (the notebook contract of Ardoisix), in memory; `window.__vault` shows and changes it.
+ * With `files` (base64 by path), the host keeps inserted files too (EMBED-016..EMBED-018).
+ */
+async function hostVault(page: Page, notes: Record<string, string>, files?: Record<string, string>): Promise<void> {
+  await page.addInitScript(([initial, inserted]) => {
     let seq = 0;
     const rev = () => `r${++seq}`;
     type Note = { path: string; source: string; revision: string };
@@ -65,8 +70,42 @@ async function hostVault(page: Page, notes: Record<string, string>): Promise<voi
         return { kind: 'deleted' };
       },
     };
+    if (inserted) {
+      // The inserted files; the host's own dialog before a deletion answers `vault.answer`.
+      const stored = new Map(Object.entries(inserted).map(([path, b64]) => [path, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+      const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      Object.assign(vault, {
+        answer: 'deleted',
+        calls: [] as string[],
+        files: () => [...stored.keys()].sort(),
+        bytes: (path: string) => (stored.has(path) ? [...stored.get(path)!] : null),
+      });
+      const v = vault as typeof vault & { answer: string; calls: string[] };
+      Object.assign(notes, {
+        files: {
+          list: async () => [...stored.keys()],
+          read: async (path: string) => stored.get(path) ?? null,
+          uses: async (path: string) => [...byId.values()].filter((n) => n.source.includes(`(${path})`) || n.source.includes(`[[${path}`)).map((n) => ({ path: n.path, contexts: [] })),
+          delete: async (path: string) => {
+            v.calls.push(`delete ${path}`);
+            if (v.answer !== 'deleted') return { kind: v.answer };
+            stored.delete(path);
+            return { kind: 'deleted', path };
+          },
+          write: async (path: string, bytes: Uint8Array, baseSha256?: string) => {
+            v.calls.push(`write ${path} ${baseSha256 ? 'over' : 'new'}`);
+            const current = stored.get(path);
+            if (baseSha256 !== undefined) {
+              if (!current || (await sha(current)) !== baseSha256) return { kind: 'conflict' };
+            } else if (current) return { kind: 'exists' };
+            stored.set(path, new Uint8Array(bytes));
+            return { kind: 'saved', path };
+          },
+        },
+      });
+    }
     Object.assign(window, { pwoHost: Promise.resolve({ label: 'My vault', notes, ...(window as unknown as { __host?: object }).__host }), __vault: vault });
-  }, notes);
+  }, [notes, files] as const);
   await page.goto('./');
 }
 const vault = <T>(page: Page, fn: string): Promise<T> => page.evaluate(`window.__vault.${fn}`);
@@ -292,4 +331,115 @@ test('takes the backlinks, the mentions and the search from the index of the hos
   const panel = page.getByRole('complementary', { name: 'Folder' });
   await panel.getByRole('searchbox', { name: 'Search the folder' }).fill('anything');
   await expect(panel.getByText('found anything')).toBeVisible();
+});
+
+const PNG = readFileSync('tests/fixtures/images/plain.png').toString('base64');
+/** The width and height written in a PNG's header. */
+const pngSize = (bytes: number[] | null): [number, number] | null => {
+  if (!bytes) return null;
+  const b = Buffer.from(bytes);
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+};
+
+test('lists the inserted files beside the notes, shows the pictures of the notes, and deletes a file through the host only (EMBED-016, EMBED-017, IMG-010)', async ({ page }) => {
+  await hostVault(page, { 'Home.md': 'Look: ![A photo](photo.png) and ![Other](old.png)\n', 'Other.md': 'Also ![](photo.png)\n' }, { 'photo.png': PNG, 'old.png': PNG, 'spare.png': PNG });
+  page.on('dialog', (d) => {
+    throw new Error(`a dialog of the browser: ${d.message()}`);
+  });
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await expect(panel.getByRole('button', { name: 'photo.png' })).toBeVisible();
+  await openNote(page, 'Home.md');
+  const doc = page.getByRole('textbox', { name: 'Document' });
+  const img = doc.getByRole('img', { name: 'A photo' });
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(32);
+
+  // Said no in the host's dialog: nothing changes, and PWO asked nothing.
+  await page.evaluate(() => void ((window as unknown as { __vault: { answer: string } }).__vault.answer = 'cancelled'));
+  await img.click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Remove from the note' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Delete the file…' }).click();
+  await expect.poll(() => vault<string[]>(page, 'calls')).toEqual(['delete photo.png']);
+  await expect(page.locator('dialog.ask-dialog')).toHaveCount(0);
+  await expect(img).toHaveCount(1);
+  // Refused: told in the page.
+  await page.evaluate(() => void ((window as unknown as { __vault: { answer: string } }).__vault.answer = 'refused'));
+  await img.click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Delete the file…' }).click();
+  await expect(page.getByText(/refused to delete “photo\.png”/)).toBeVisible();
+  await expect(img).toHaveCount(1);
+  // Deleted: the picture leaves the note, the file the explorer.
+  await page.evaluate(() => void ((window as unknown as { __vault: { answer: string } }).__vault.answer = 'deleted'));
+  await img.click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Delete the file…' }).click();
+  await expect(img).toHaveCount(0);
+  expect(await vault<string[]>(page, 'files()')).toEqual(['old.png', 'spare.png']);
+  await expect(panel.getByRole('button', { name: 'photo.png' })).toHaveCount(0);
+
+  // IMG-010: removed from the note, the file kept.
+  await doc.getByRole('img', { name: 'Other' }).click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Remove from the note' }).click();
+  await expect(doc.getByRole('img', { name: 'Other' })).toHaveCount(0);
+  expect(await vault<string[]>(page, 'files()')).toEqual(['old.png', 'spare.png']);
+
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => vault<string>(page, `source('Home.md')`)).not.toMatch(/photo\.png|old\.png/);
+
+  // From the explorer: the host asks, PWO does not.
+  await panel.getByRole('button', { name: 'spare.png' }).press('Delete');
+  await expect.poll(() => vault<string[]>(page, 'files()')).toEqual(['old.png']);
+  await expect(page.locator('dialog.ask-dialog')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'spare.png' })).toHaveCount(0);
+  // Opened from the explorer, as any picture of a folder.
+  await panel.getByRole('button', { name: 'old.png' }).click();
+  await expect.poll(() => page.locator('.picture-view img').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(32);
+});
+
+test('an edited picture of the vault replaces its file, or is saved as a copy next to the note, as the user chooses (EMBED-018)', async ({ page }) => {
+  await hostVault(page, { 'Home.md': '![A photo](photo.png)\n', 'Other.md': 'Also ![](photo.png)\n' }, { 'photo.png': PNG });
+  await openNote(page, 'Home.md');
+  const img = page.getByRole('textbox', { name: 'Document' }).getByRole('img', { name: 'A photo' });
+  const natural = () => img.evaluate((el: HTMLImageElement) => (el.complete ? [el.naturalWidth, el.naturalHeight] : [0, 0]));
+  await expect.poll(natural).toEqual([32, 16]);
+  const turn = async (): Promise<void> => {
+    await img.click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Edit the picture…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit the picture' });
+    await dialog.getByRole('button', { name: 'Turn right' }).click();
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+  };
+
+  // Cancelled: the previous picture stays, the file too.
+  await turn();
+  const choice = page.getByRole('dialog', { name: /“photo\.png”/ });
+  await expect(choice.getByLabel('Replace the file (used by 2 notes)')).toBeChecked();
+  await expect(choice.getByLabel('Save a copy next to the note')).toBeVisible();
+  await dismiss(page);
+  await expect.poll(natural).toEqual([32, 16]);
+  expect(pngSize(await vault<number[]>(page, `bytes('photo.png')`))).toEqual([32, 16]);
+
+  // Replaced: over the bytes read, the link kept.
+  await turn();
+  await answer(page);
+  await expect.poll(natural).toEqual([16, 32]);
+  expect(await vault<string[]>(page, 'calls')).toEqual(['write photo.png over']);
+  expect(pngSize(await vault<number[]>(page, `bytes('photo.png')`))).toEqual([16, 32]);
+
+  // A copy next to the note: only this note links to it.
+  await img.click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Paint on the picture' }).click();
+  const painting = page.getByRole('dialog', { name: 'Painting' });
+  const box = (await painting.locator('canvas.paint-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5, { steps: 4 });
+  await page.mouse.up();
+  await painting.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('dialog', { name: /“photo\.png”/ }).getByLabel('Save a copy next to the note').check();
+  await answer(page);
+  await expect.poll(() => vault<string[]>(page, 'files()')).toEqual(['photo (2).png', 'photo.png']);
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => vault<string>(page, `source('Home.md')`)).toBe('![A photo](photo%20(2).png)\n');
+  expect(await vault<string>(page, `source('Other.md')`)).toBe('Also ![](photo.png)\n');
 });

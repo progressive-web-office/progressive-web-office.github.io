@@ -2,6 +2,7 @@
 export * from './types';
 export * from './path';
 export * from './walk';
+export { sha256Hex } from './hash';
 export { MemoryProvider } from './providers/memory';
 export { DirectoryHandleProvider, canPickDirectory, pickDirectory, privateStorage, rawPrivateStorage, wrapPrivateStorage } from './providers/handle';
 export { FileListProvider, pickFileList } from './providers/files';

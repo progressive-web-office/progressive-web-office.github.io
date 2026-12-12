@@ -658,6 +658,7 @@ place, so that the eyes do not move.
 | IMG-007 | S | 0.2.0 | When the user asks for the properties of a JPEG, PNG or WebP picture, open as a file or placed in a document, the system shall list its metadata by group with their values — EXIF (camera, date taken, the GPS position shown as coordinates, the thumbnail), XMP, IPTC, PNG text chunks, comments and other application segments. |
 | IMG-008 | S | 0.2.0 | The system shall let the user change, add and remove any metadata field of a JPEG, PNG or WebP picture — EXIF (the date taken and the GPS position included), XMP, IPTC, PNG text chunks and comments —, remove its thumbnail, a whole group or all its metadata, writing the picture again without re-encoding its pixels and keeping its orientation unless the user removes it too. |
 | IMG-009 | S | 0.2.0 | If an edit re-encodes a picture that holds metadata (photo or painting editor), then the system shall say so before applying it and offer to keep its descriptive fields (title, description, author, copyright, date taken); the GPS position and the thumbnail shall never be kept. |
+| IMG-010 | S | 0.2.0 | The menu of a picture in a note shall offer to remove it from the note, without touching its file. |
 
 ## 9l. Teaching (TEACH)
 
@@ -998,6 +999,9 @@ files.
 | EMBED-012 | S | 0.2.0 | When the host application gives the backlinks, the unlinked mentions, the search, the graph or the aliases of its own index, the system shall use them instead of computing them by reading the notes; for what the host does not give, it shall keep its own index. |
 | EMBED-013 | S | 0.2.0 | The system shall ask its questions in the page and shall not use the browser's dialogs (`prompt`, `confirm`, `alert`), which the window of a host application may refuse. |
 | EMBED-014 | S | 0.2.0 | When the host application can give a model of the meaning of the notes, the system shall ask it for one; the host shall ask the user's consent, download and check it, and the system shall read it from the host instead of downloading it itself. |
+| EMBED-016 | S | 0.2.0 | When the host application manages the inserted files, the menu of a picture from the vault shall also offer to delete the file; the host shall ask the user to confirm, naming the notes that use it, and the picture shall be removed from the note once the file is deleted. |
+| EMBED-017 | S | 0.2.0 | When the host application manages the inserted files, the folder panel shall show them beside the notes, and their deletion shall go through the host. |
+| EMBED-018 | S | 0.2.0 | When the user has retouched or painted a picture linked to a file of the folder or of the host's vault, the system shall ask, in the page, whether to replace the file (saying how many notes use it, when it can tell) or to save a copy next to the note, linked from this note only; cancelling shall keep the previous picture. |
 
 ## 10. Out of scope (Won't, this time)
 

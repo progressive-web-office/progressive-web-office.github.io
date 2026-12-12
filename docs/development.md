@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.2.0",
+    "api": "1.3.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.2.0`. It follows
+The embedding API version is `1.3.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -187,7 +187,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 |---|---|
 | `EMBED_API` | The version of this API |
 | `BUILD` | PWO's version, commit, build date and open-source components |
-| `DocumentEditor` | The text and Markdown editor |
+| `DocumentEditor` | The text and Markdown editor; its `ViewContext` may give `linkedFiles` (since 1.3.0) |
 | `MemoryProvider` | A file system held in memory |
 | `allParagraphs` | Every paragraph of a document, tables and cells included |
 | `paragraphText` | The text of a paragraph |
@@ -195,12 +195,12 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `blocksToDom` | A document's blocks drawn as HTML |
 | `readMarkdown` | Markdown to a document |
 | `writeMarkdown` | A document to Markdown |
-| `NoteVault` | The notes of a folder: names, links and backlinks |
+| `NoteVault` | The notes of a folder: names, links and backlinks; `notesUsing(path, files)`, the notes using a file (since 1.3.0) |
 | `FolderIndex` | The full-text index of a folder |
 | `collectCommands` | The commands of the buttons and menus on screen, for the palette |
 | `documentText` | The text of a document, as the index reads it |
 | `openPalette` | The command palette; `limit` sets the most results it shows (since 1.1.0) |
-| `Explorer` | The tree of the files and folders; asks in the page, with the `ok` and `cancel` strings, when given no `prompt` or `confirm` (since 1.2.0) |
+| `Explorer` | The tree of the files and folders; asks in the page, with the `ok` and `cancel` strings, when given no `prompt` or `confirm` (since 1.2.0); asks nothing before deleting what the provider's `asksBeforeRemoving(path)` says it asks about itself (since 1.3.0) |
 | `setLocale` | The language of the interface |
 | `getLocale` | The language in use |
 | `t` | A message of the interface in the language in use |
@@ -251,9 +251,11 @@ Any of them may also answer `conflict`, `refused`, `invalid`, `exists` or
   `refused` or `failed`, the draft stays and the user chooses.
 - **Dialogs**: the explorer asks for names and confirmations in the page,
   not with `window.prompt` or `confirm`, which a Tauri window refuses.
-- **Limits**: the vault holds notes only (`.md`, `.base`, `.canvas`); other
-  files are refused. Notes and folders are renamed in place, not moved to
-  another folder, because the contract has no call for it.
+- **Limits**: the vault holds notes (`.md`, `.base`, `.canvas`), and the
+  inserted files when the host gives `notes.files` (see below); other files
+  are refused. Notes and folders are renamed in place, not moved to another
+  folder, and inserted files are not renamed, because the contract has no
+  call for it.
 
 ### The policy of the host's window
 
@@ -352,12 +354,45 @@ The index of the notes and the atlas read a note again only when its
 `stamp` changed (EMBED-011). The stamp is opaque and compared for equality
 only, within a session; a note without one is read again at each refresh.
 
+### The files inserted in the notes, from the host
+
+A host that keeps the files inserted in the notes (pictures, sounds,
+videos, PDF) gives `notes.files` (EMBED-016 to EMBED-018, `StorageFiles`
+in `src/fs/types.ts`). PWO uses it only when all five calls are there; any
+of them may reject, and PWO shows the message in the page:
+
+| Call | Answer |
+|---|---|
+| `list()` | the vault paths of the inserted files |
+| `read(path)` | their bytes (`Uint8Array`), or `null` |
+| `uses(path)` | `[{ path, contexts }]`, the notes whose pictures, embeds or links resolve to the file, or `null` |
+| `delete(path)` | `{ kind: 'deleted', path }`, or `{ kind }` with `cancelled`, `missing`, `refused` or `failed` |
+| `write(path, bytes, baseSha256?)` | `{ kind: 'saved', path }`, or `{ kind }` with `conflict`, `exists`, `invalid`, `tooLarge`, `refused` or `failed` |
+
+- The explorer lists the files beside the notes, opens them like any
+  picture or PDF of a folder, and the pictures of the notes are read through
+  `read`.
+- `delete`: the host asks the user in its own dialog, naming the notes that
+  use the file and saying where it goes (the trash or erased). PWO asks
+  nothing before it, from the explorer or from "Delete the file…" in the
+  menu of a picture; once `deleted`, the picture leaves the note, and
+  `cancelled` changes nothing.
+- `write` with `baseSha256` (hexadecimal) replaces the file only if its
+  bytes still have that SHA-256, else `conflict`; without it, it makes a new
+  file, `exists` when the path is taken. `invalid` is an empty file, an
+  unclean path, or a type other than picture, sound, video or PDF;
+  `tooLarge` is over 64 MiB; `refused` a read-only vault. PWO uses the
+  `path` answered. A picture opened from the explorer and saved, and a
+  picture of a note retouched or painted (EMBED-018), are written over the
+  bytes read; a copy is made next to the note under a free name such as
+  `photo (2).png`, the next name tried on `exists`.
+
 ## Hooks for a host application
 
 An application that embeds PWO's editor (Ardoisix, for example) gives it a
 `ViewContext` (`src/app/views.ts`). Besides `embedFile`, which finds and
-reads the file of an embed, two optional members let it change how notes
-show other files:
+reads the file of an embed, optional members let it change how notes show
+other files and what becomes of them:
 
 - `renderEmbed(target, bytes, part)` (MD-030) is called once the file of an
   embed (`![[…]]`) has been read, before the editor draws it. `part` holds
@@ -371,6 +406,21 @@ show other files:
   `embedFile` is given, unless this is `false`. It does not start while a
   mouse button is held, and after a key (other than a modifier) it is
   hidden and none starts until the pointer moves.
+- `linkedFiles()` (EMBED-016, EMBED-018, since 1.3.0) gives the files the
+  pictures of the note link to (`![](photo.png)`, `![[photo.png]]`), or
+  `undefined` when the document is not a note of a folder. `src` is the
+  link as written in the note:
+  - `delete(src)`, when the storage asks the user itself, adds "Delete the
+    file…" to the menu of such a picture. It answers `'deleted'` (the
+    picture then leaves the note) or `'cancelled'`, and rejects with a
+    message the editor shows.
+  - `saveEdited(src, { bytes, mediaType }, original)` is called once such a
+    picture was retouched or painted: ask the user, write, and answer the
+    link the note now writes (the same when the file was replaced, the
+    copy's otherwise), `null` to keep the previous picture, or `undefined`
+    when the link names no file. Without `linkedFiles`, or on `undefined`,
+    the edited picture is kept in the note itself rather than lost behind
+    its old link.
 
 ## Markdown interoperability fixtures
 

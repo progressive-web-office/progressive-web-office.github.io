@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
 // The parser of the TypeScript 5 compiler (TypeScript 7 has no JavaScript API).
 import ts from 'typescript-service';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { askConfirm, askText, tell } from '../src/app/dialogs';
+import { askChoice, askConfirm, askText, tell } from '../src/app/dialogs';
 import { Explorer, MemoryProvider } from '../src/fs';
 
 const BROWSER_DIALOGS = new Set(['prompt', 'confirm', 'alert']);
@@ -163,6 +163,32 @@ describe('EMBED-013 askConfirm', () => {
   it('labels its answer OK by default', () => {
     void askConfirm('Sure?');
     expect([...open().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'OK']);
+  });
+});
+
+describe('EMBED-013 askChoice', () => {
+  it('asks to pick one option, the first checked, and answers its index; null on Cancel or Escape', async () => {
+    const picked = askChoice('Where should the picture go?', ['Replace the file', 'Save a copy']);
+    let dialog = open();
+    expect(labelOf(dialog)).toBe('Where should the picture go?');
+    const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.map((r) => r.closest('label')?.textContent?.trim())).toEqual(['Replace the file', 'Save a copy']);
+    expect(radios.map((r) => r.checked)).toEqual([true, false]);
+    expect(document.activeElement).toBe(radios[0]);
+    radios[1]!.checked = true;
+    submit(dialog);
+    expect(await picked).toBe(1);
+    expect(document.querySelector('dialog')).toBeNull();
+
+    const cancelled = askChoice('Where?', ['A', 'B'], { okLabel: 'Continue' });
+    dialog = open();
+    expect([...dialog.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Continue']);
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click();
+    expect(await cancelled).toBeNull();
+    const escaped = askChoice('Where?', ['A', 'B']);
+    escape(open());
+    expect(await escaped).toBeNull();
+    expect(document.querySelector('dialog')).toBeNull();
   });
 });
 
