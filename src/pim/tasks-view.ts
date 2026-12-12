@@ -9,6 +9,7 @@ import { t, type MessageKey } from '../i18n';
 import type { StorageProvider } from '../fs';
 import { saveTask, type Stored, type StoredTask } from './store';
 import { TASK_STATUSES, type TaskStatus } from './vtodo';
+import { askConfirm } from '../app/dialogs';
 
 export interface TasksHost {
   provider: StorageProvider;
@@ -156,7 +157,7 @@ export class TasksList {
       void this.store(task, stored, stored ? description.value : undefined);
     };
     const remove = async (): Promise<void> => {
-      if (!stored || !window.confirm(t('task.deleteConfirm', { title: x.title ?? '' }))) return;
+      if (!stored || !(await askConfirm(t('task.deleteConfirm', { title: x.title ?? '' })))) return;
       close();
       try {
         await this.host.provider.remove(stored.path);

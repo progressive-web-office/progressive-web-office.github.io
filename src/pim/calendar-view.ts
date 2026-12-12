@@ -17,6 +17,7 @@ import { occurrences, readCalendar, writeCalendar, type CalEvent } from './ical'
 import { loadContacts, loadEvents, loadPimSettings, loadTasks, saveEvent, type Stored, type StoredEvent } from './store';
 import { TasksList } from './tasks-view';
 import { readTasks, writeTask } from './vtodo';
+import { askConfirm, tell } from '../app/dialogs';
 
 export interface CalendarHost {
   /** The notes linking to a note (the interactions of the agents' tools). */
@@ -590,7 +591,7 @@ export class CalendarView implements EditorView {
       void this.store(event, stored, stored ? description.value : undefined);
     };
     const remove = async (): Promise<void> => {
-      if (!stored || !window.confirm(t('cal.deleteConfirm', { title: e.title ?? '' }))) return;
+      if (!stored || !(await askConfirm(t('cal.deleteConfirm', { title: e.title ?? '' })))) return;
       close();
       try {
         await this.host.provider.remove(stored.path);
@@ -688,7 +689,7 @@ export class CalendarView implements EditorView {
       const knownTasks = new Map(this.tasks.tasks.map((s) => [s.item.uid, s]));
       for (const x of todos) await this.tasks.store(x, knownTasks.get(x.uid));
       const said = [...(events.length || !todos.length ? [t('cal.imported', { n: events.length, folder: loadPimSettings().events })] : []), ...(todos.length ? [t('task.imported', { n: todos.length, folder: loadPimSettings().tasks })] : [])];
-      window.alert(said.join('\n'));
+      void tell(said.join('\n'));
     });
     input.click();
   }

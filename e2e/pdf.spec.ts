@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PDFDocument, PDFName, StandardFonts, decodePDFRawStream } from '@pdfme/pdf-lib';
-import { openApp, openFile, saveAs, answerName } from './helpers';
+import { openApp, openFile, saveAs, answerName, answer } from './helpers';
 
 async function samplePdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -166,8 +166,8 @@ test('a signature and a text put on the page come into its drawing, moved and sa
   for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + 30 + i * 20, box.y + 60 + Math.sin(i) * 25);
   await page.mouse.up();
   await page.getByRole('button', { name: 'Place signature' }).click();
-  page.once('dialog', (d) => void d.accept('Paid in full'));
   await page.getByRole('button', { name: 'Add text' }).click();
+  await answer(page, 'Paid in full');
   await expect(page.locator('.pdf-stamp')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Draw', exact: true }).click();
@@ -257,8 +257,8 @@ test('fills form fields, adds text and saves a valid PDF (PDF-008, PDF-009, PDF-
   await openFile(page, 'form.pdf', await samplePdf(), 'application/pdf');
   await page.getByLabel('full_name').fill('Ada Lovelace');
   await page.getByLabel('accept').check();
-  page.once('dialog', (d) => void d.accept('2026-10-01'));
   await page.getByRole('button', { name: 'Add text' }).click();
+  await answer(page, '2026-10-01');
   await expect(page.locator('.pdf-stamp.text')).toHaveCount(1);
   const saved = await download(page);
   const doc = await PDFDocument.load(saved);

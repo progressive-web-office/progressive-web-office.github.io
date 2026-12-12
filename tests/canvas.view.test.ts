@@ -99,20 +99,27 @@ describe('CANVAS-002 opening files and links', () => {
     expect(relativePath('', 'Notes/Plan.md')).toBe('Notes/Plan.md');
     expect(relativePath('Notes', 'Notes/Plan.md')).toBe('Plan.md');
   });
-  it('asks before opening a web address, and refuses other schemes', () => {
+  it('asks before opening a web address, and refuses other schemes', async () => {
     const { view } = open();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    view.openUrl('https://example.org');
-    expect(confirm).toHaveBeenCalled();
+    // EMBED-013: asked in the page.
+    const answer = (button: string): void => {
+      const dialog = document.querySelector('dialog.ask-dialog')!;
+      expect(dialog.textContent).toContain('https://example.org');
+      [...dialog.querySelectorAll('button')].find((b) => b.textContent === button)!.click();
+    };
+    const refused = view.openUrl('https://example.org');
+    answer('Cancel');
+    await refused;
     expect(opened).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    view.openUrl('https://example.org');
+    const accepted = view.openUrl('https://example.org');
+    answer('OK');
+    await accepted;
     expect(opened).toHaveBeenCalledWith('https://example.org', '_blank', 'noopener,noreferrer');
     opened.mockClear();
-    view.openUrl('javascript:alert(1)');
+    await view.openUrl('javascript:alert(1)');
+    expect(document.querySelector('dialog.ask-dialog')).toBeNull();
     expect(opened).not.toHaveBeenCalled();
-    confirm.mockRestore();
     opened.mockRestore();
   });
 });

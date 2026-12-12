@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile, saveAs } from './helpers';
+import { openApp, openFile, saveAs, answer } from './helpers';
 
 // UNIT-001..UNIT-004: physical quantities and dimensional analysis in spreadsheets.
 
@@ -25,12 +25,12 @@ test('computes with quantities, checks their dimensions, converts them and keeps
   await expect(page.getByLabel('Cell content')).toHaveValue('12 mm');
   // Shown in another unit: converted.
   await cell(2).click();
-  page.once('dialog', (d) => void d.accept('m'));
   await page.getByLabel('Number format').selectOption({ label: 'Unit…' });
+  await answer(page, 'm');
   await expect(cell(2)).toHaveText('3.012 m');
   await cell(0).click();
-  page.once('dialog', (d) => void d.accept('cm'));
   await page.getByLabel('Number format').selectOption({ label: 'Unit…' });
+  await answer(page, 'cm');
   await expect(cell(0)).toHaveText('1.2 cm');
   await expect(cell(2)).toHaveText('3.012 m');
   // Kept in the file, readable by other spreadsheets as a number with its unit.

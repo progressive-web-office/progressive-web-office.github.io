@@ -14,6 +14,7 @@ import { BREACH_ORIGIN, breachCount } from './breach';
 import { DEFAULT_PASSWORD, entropyBits, generatePassword, type PasswordOptions } from './generator';
 import { deleteEntry, entriesOf, fieldOf, groupsOf, newEntry, newGroup, openVault, saveVault, setFields, setTags, WrongKeyError, type Kdbx, type VaultEntry } from './kdbx';
 import { parseTotp, totp } from './totp';
+import { askConfirm, askText } from '../app/dialogs';
 
 const CLEAR_AFTER = 30_000;
 const rememberKey = (name: string): string => `pwo.vault.remember.${name}`;
@@ -141,9 +142,9 @@ export class VaultView implements EditorView {
         'div',
         { class: 'vault-bar' },
         h('h2', {}, `🔐 ${db.meta.name || this.fileName}`),
-        ...(this.readOnly ? [] : [button(t('pw.newEntry'), () => this.addEntry(), { icon: '＋', className: 'primary' }), button(t('pw.newGroup'), () => this.addGroup(), { icon: '📁' })]),
+        ...(this.readOnly ? [] : [button(t('pw.newEntry'), () => void this.addEntry(), { icon: '＋', className: 'primary' }), button(t('pw.newGroup'), () => void this.addGroup(), { icon: '📁' })]),
         button(t('pw.generator'), () => this.generatorDialog(), { icon: '🎲' }),
-        button(t('pw.lock'), () => this.lock(), { icon: '🔒' }),
+        button(t('pw.lock'), () => void this.lock(), { icon: '🔒' }),
       ),
       h('div', { class: 'vault-panes' }, h('nav', { class: 'vault-side', 'aria-label': t('pw.groups') }, groupList), h('div', { class: 'vault-entries' }, search, entryList), entry ? this.details(entry) : h('div', { class: 'vault-details hint' }, t('pw.chooseEntry'))),
     );
@@ -224,8 +225,8 @@ export class VaultView implements EditorView {
       ...customInputs.map(([name, i]) => row(name, i, button(t('pw.copyField', { name }), () => void this.copy(i.value, name), { text: '⧉' }))),
       row(t('pw.tags'), tags),
       row(t('pw.notes'), notes),
-      ...(this.readOnly ? [] : [h('div', { class: 'dialog-actions' }, button(t('pw.delete'), () => {
-        if (!window.confirm(t('pw.deleteConfirm', { name: e.title }))) return;
+      ...(this.readOnly ? [] : [h('div', { class: 'dialog-actions' }, button(t('pw.delete'), async () => {
+        if (!(await askConfirm(t('pw.deleteConfirm', { name: e.title })))) return;
         deleteEntry(db, e.uuid);
         this.changed();
       }, { className: 'danger' }), button(t('pw.apply'), save, { className: 'primary' }))]),
@@ -234,7 +235,7 @@ export class VaultView implements EditorView {
 
   private async checkBreach(password: string, out: HTMLElement): Promise<void> {
     if (!password) return;
-    if (!breachAllowed && !window.confirm(t('pw.breachConsent', { origin: BREACH_ORIGIN }))) return;
+    if (!breachAllowed && !(await askConfirm(t('pw.breachConsent', { origin: BREACH_ORIGIN })))) return;
     breachAllowed = true;
     out.replaceChildren(...busyText(t('pw.checking')));
     try {
@@ -246,16 +247,16 @@ export class VaultView implements EditorView {
     }
   }
 
-  private addEntry(): void {
-    const name = window.prompt(t('pw.newEntryName'))?.trim();
+  private async addEntry(): Promise<void> {
+    const name = (await askText(t('pw.newEntryName')))?.trim();
     if (!name) return;
     this.selected = newEntry(this.db!, this.group, name);
     this.query = '';
     this.changed();
   }
 
-  private addGroup(): void {
-    const name = window.prompt(t('pw.newGroupName'))?.trim();
+  private async addGroup(): Promise<void> {
+    const name = (await askText(t('pw.newGroupName')))?.trim();
     if (!name) return;
     this.group = newGroup(this.db!, this.group, name);
     this.changed();
@@ -312,8 +313,8 @@ export class VaultView implements EditorView {
   }
 
   /** Forget the opened vault (the changes are kept until saved or closed). */
-  private lock(): void {
-    if (this.db && !window.confirm(t('pw.lockConfirm'))) return;
+  private async lock(): Promise<void> {
+    if (this.db && !(await askConfirm(t('pw.lockConfirm')))) return;
     clearInterval(this.codeTimer);
     this.db = undefined;
     this.renderLocked();

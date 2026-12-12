@@ -31,8 +31,8 @@ export interface LiveSync {
  * accepts only a revocation they are doing themselves.
  */
 let rekeyPrompt = async (from: string, revoked: string): Promise<boolean> => {
-  const { t } = await import('../i18n');
-  return window.confirm(t('devsync.rekeyAsk', { from, revoked }));
+  const [{ t }, { askConfirm }] = await Promise.all([import('../i18n'), import('../app/dialogs')]);
+  return askConfirm(t('devsync.rekeyAsk', { from, revoked }));
 };
 export const setRekeyPrompt = (fn: typeof rekeyPrompt): void => void (rekeyPrompt = fn);
 

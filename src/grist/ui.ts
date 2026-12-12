@@ -3,6 +3,7 @@ import { button, h, setStatus } from '../app/dom';
 import { t } from '../i18n';
 import { GristClient, GristError, type GristDoc } from './client';
 import { readSecret, writeSecret } from '../lock/session';
+import { askConfirm } from '../app/dialogs';
 
 export interface GristAccount {
   id: string;
@@ -123,8 +124,8 @@ export function pickGristDocument(host: HTMLElement): Promise<GristChoice | null
       accountSelect.addEventListener('change', () => showDocuments(accounts.find((a) => a.id === accountSelect.value) ?? account));
       const orgSelect = h('select', { 'aria-label': t('grist.team') });
       const list = h('ul', { class: 'grist-docs', 'aria-label': t('grist.documents') });
-      const forget = button(t('git.forget'), () => {
-        if (!window.confirm(t('grist.forgetConfirm'))) return;
+      const forget = button(t('git.forget'), async () => {
+        if (!(await askConfirm(t('grist.forgetConfirm')))) return;
         forgetGristAccount(account.id);
         const rest = loadGristAccounts();
         if (rest.length) showDocuments(rest[0]!);

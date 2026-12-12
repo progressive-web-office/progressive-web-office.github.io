@@ -52,6 +52,17 @@ type-check, and `tests/i18n.test.ts` also checks that placeholders match.
 To add a language: create a catalog, register it in `src/i18n/index.ts`
 (`LOCALES`, `CATALOGS`, `detectLocale`).
 
+## Questions to the user
+
+Ask with `askText`, `askConfirm` and `tell` from `src/app/dialogs.ts`, which
+open a window of the page and resolve with the answer; never with the
+browser's `prompt`, `confirm` or `alert`, which the window of a host
+application (a Tauri window) may refuse (EMBED-013). Await the answer before
+changing anything, so that giving up leaves everything as it was.
+`tests/page-dialogs.test.ts` fails on any use of the browser's dialogs in
+`src/`; in end-to-end tests, answer with `answer` or `dismiss` from
+`e2e/helpers.ts`.
+
 ## Shared ink geometry
 
 The drawing editor measures the distance from the pointer to a segment to
@@ -147,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.1.0",
+    "api": "1.2.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -165,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.1.0`. It follows
+The embedding API version is `1.2.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -189,7 +200,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `collectCommands` | The commands of the buttons and menus on screen, for the palette |
 | `documentText` | The text of a document, as the index reads it |
 | `openPalette` | The command palette; `limit` sets the most results it shows (since 1.1.0) |
-| `Explorer` | The tree of the files and folders |
+| `Explorer` | The tree of the files and folders; asks in the page, with the `ok` and `cancel` strings, when given no `prompt` or `confirm` (since 1.2.0) |
 | `setLocale` | The language of the interface |
 | `getLocale` | The language in use |
 | `t` | A message of the interface in the language in use |

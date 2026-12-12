@@ -16,6 +16,7 @@ import { exportPng } from './raster';
 import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns } from './rich';
 import { drawingBody, toSvg } from './svg';
 import { searchSymbols, symbolDef, type SymbolCategory, type SymbolDef } from './symbols';
+import { askConfirm } from '../app/dialogs';
 
 export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire';
 
@@ -1139,9 +1140,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
             ]),
       ],
     });
-    dialog.addEventListener('cancel', (e) => {
+    dialog.addEventListener('cancel', async (e) => {
       e.preventDefault();
-      if (!undo.length || window.confirm(t('draw.discard'))) finish(null);
+      if (!undo.length || (await askConfirm(t('draw.discard')))) finish(null);
     });
     host.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal();

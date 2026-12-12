@@ -7,6 +7,7 @@
  * other documents.
  */
 import { busyText, button, h } from '../../app/dom';
+import { askConfirm, tell } from '../../app/dialogs';
 import { t, type MessageKey } from '../../i18n';
 import { MAX_FILE_SIZE } from '../../core/format';
 import { readDocumentText } from './documents';
@@ -254,7 +255,7 @@ export async function openDocumentsAtlas(host: HTMLElement, source: readonly Doc
   const { atlasWindow } = await import('./window');
   const read = collection.read;
   if (!read.docs.length) {
-    window.alert([t('atlas.docsNone'), ...notices(read)].join('\n'));
+    await tell([t('atlas.docsNone'), ...notices(read)].join('\n'));
     return;
   }
   let level: Level = opts.single ? 'paragraphs' : 'documents';
@@ -396,8 +397,8 @@ function controls(read: Read, level: Level, focus: string | undefined, atlas: Fo
         })
       : '',
     ' ',
-    button(t('atlas.docsForget'), () => {
-      if (window.confirm(t('atlas.docsForgetConfirm'))) pick({ other: 'clear:' });
+    button(t('atlas.docsForget'), async () => {
+      if (await askConfirm(t('atlas.docsForgetConfirm'))) pick({ other: 'clear:' });
     }, { className: 'link' }),
     ...notices(read).map((n) => h('p', { class: 'hint' }, n)),
     ...(items.length < MEANING_FROM ? [h('p', { class: 'hint' }, t('atlas.docsFew', { n: MEANING_FROM }))] : []),

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answer } from './helpers';
 
 // CONTACT-001..CONTACT-004: contacts kept as notes, linked from the notes and the events.
 
@@ -89,10 +89,10 @@ test('creates contacts as notes, shows their events and birthdays, imports and e
   await page.screenshot({ path: 'test-results/contact-interactions.png' });
 
   // A vCard file: its contacts as notes; then the search; then the export.
-  page.once('dialog', (d) => void d.accept());
   const chooser = page.waitForEvent('filechooser');
   await contacts.getByRole('button', { name: 'Import contacts (.vcf)…' }).click();
   await (await chooser).setFiles({ name: 'team.vcf', mimeType: 'text/vcard', buffer: Buffer.from('BEGIN:VCARD\r\nVERSION:3.0\r\nUID:cb\r\nFN:Charles Babbage\r\nORG:Analytical Engines\r\nEMAIL:charles@example.org\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nUID:mf\r\nFN:Mary Fairfax\r\nEND:VCARD\r\n') });
+  await answer(page);
   await expect(contacts.locator('.contacts-list li[role="option"]')).toHaveCount(3);
   await contacts.getByLabel('Search by name, e-mail, organisation or #tag').fill('analytical');
   await expect(contacts.locator('.contacts-list li[role="option"] .contact-name')).toHaveText(['Ada Lovelace', 'Charles Babbage']);

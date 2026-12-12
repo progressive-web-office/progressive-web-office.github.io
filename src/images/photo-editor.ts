@@ -5,6 +5,7 @@
  * original is kept until "Apply".
  */
 import { button, h } from '../app/dom';
+import { askText } from '../app/dialogs';
 import { t } from '../i18n';
 import { askSignature, fitSize, signButton, signatureImage } from '../app/mark';
 import { drawTurned, flipMark, flipRect, isUnchanged, NO_EDIT, outputSize, rectBetween, renderPhoto, turnedSize, turnMark, turnRect, type PhotoEdit, type Rect } from './photo';
@@ -138,9 +139,11 @@ export async function editPhoto(host: HTMLElement, bytes: Uint8Array, mediaType:
         return;
       }
       if (tool === 'text') {
-        const text = window.prompt(t('photo.textPrompt'))?.trim();
-        if (text) update({ marks: [...edit.marks, { kind: 'text', at: from, text }] }, true);
-        else draw();
+        void askText(t('photo.textPrompt')).then((answer) => {
+          const text = answer?.trim();
+          if (text) update({ marks: [...edit.marks, { kind: 'text', at: from, text }] }, true);
+          else draw();
+        });
         return;
       }
       if (tool === 'arrow') {

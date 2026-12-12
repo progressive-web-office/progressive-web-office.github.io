@@ -7,6 +7,7 @@ import { t, type MessageKey } from '../i18n';
 import type { UserTemplate } from '../storage/recent';
 import { TEMPLATES, type Template } from './catalog';
 import type { SourceTemplate, TemplateSource } from './sources';
+import { askConfirm } from '../app/dialogs';
 
 /** A template kept in the open folder (FOLDER-020). */
 export interface FolderTemplateChoice {
@@ -89,8 +90,8 @@ export function chooseTemplate(
           { class: 'hint' },
           `${tpl.format.toUpperCase()} · ${new Date(tpl.savedAt).toLocaleDateString()} `,
           remove
-            ? button(t('tpl.delete', { name: tpl.name }), () => {
-                if (!window.confirm(t('tpl.deleteConfirm', { name: tpl.name }))) return;
+            ? button(t('tpl.delete', { name: tpl.name }), async () => {
+                if (!(await askConfirm(t('tpl.deleteConfirm', { name: tpl.name })))) return;
                 void remove(tpl.id).then(() => li.remove());
               }, { text: '✕', className: 'link' })
             : '',
@@ -112,8 +113,8 @@ export function chooseTemplate(
       const entry: (typeof panels)[number] = { label: source.label, icon: source.kind === 'git' ? '🗃️' : '☁️', body, cards: [] };
       entry.load = async () => {
         entry.load = undefined;
-        const forget = button(t('tpl.sourceRemove', { name: source.label }), () => {
-          if (!window.confirm(t('tpl.sourceRemoveConfirm', { name: source.label }))) return;
+        const forget = button(t('tpl.sourceRemove', { name: source.label }), async () => {
+          if (!(await askConfirm(t('tpl.sourceRemoveConfirm', { name: source.label })))) return;
           sources!.remove(source);
           const i = panels.indexOf(entry);
           panels.splice(i, 1);

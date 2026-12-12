@@ -9,6 +9,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy, PDFPageProxy, PageViewport } from 'pdfjs-dist';
 import { button, h } from '../app/dom';
+import { askText, tell } from '../app/dialogs';
 import type { EditorView, SaveVariant, ViewContext } from '../app/views';
 import { applyEdits, NEW_FIELD_KINDS, type FieldSettings, type NewField, type NewFieldKind, type PdfDrawing, type PdfEdits, inspectPdf, type FormField, type PdfInfo, type Stamp } from './forms';
 import type { Drawing, Shape } from '../draw/model';
@@ -424,10 +425,10 @@ export class PdfViewer implements EditorView {
   private fieldMenu(page: PageShell, rect: [number, number, number, number], field: { existing?: string; added?: number; name: string }): void {
     const box = this.rect(page.viewport!, rect);
     const b = page.el.getBoundingClientRect();
-    const rename = (): void => {
-      const name = window.prompt(t('form.renamePrompt'), field.name)?.trim();
+    const rename = async (): Promise<void> => {
+      const name = (await askText(t('form.renamePrompt'), field.name))?.trim();
       if (!name || name === field.name) return;
-      if (this.fieldNames().has(name)) return void window.alert(t('form.nameTaken'));
+      if (this.fieldNames().has(name)) return tell(t('form.nameTaken'));
       if (field.existing !== undefined) this.renamedFields[field.existing] = name;
       else for (const f of this.newFields) if (f.name === field.name) f.name = name;
       this.designChanged();
@@ -442,7 +443,7 @@ export class PdfViewer implements EditorView {
       openContextMenu(
         b.left + box.left,
         b.top + box.top + box.height,
-        [{ title: field.name }, { label: t('form.properties'), icon: '⚙', run: properties }, { label: t('form.rename'), icon: '✎', run: rename }, { label: t('form.delete'), icon: '🗑', run: remove }],
+        [{ title: field.name }, { label: t('form.properties'), icon: '⚙', run: properties }, { label: t('form.rename'), icon: '✎', run: () => void rename() }, { label: t('form.delete'), icon: '🗑', run: remove }],
         { label: field.name },
       ),
     );
@@ -504,7 +505,7 @@ export class PdfViewer implements EditorView {
   private highlightSelection(): void {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) {
-      window.alert(t('pdf.selectToHighlight'));
+      void tell(t('pdf.selectToHighlight'));
       return;
     }
     const byPage = new Map<number, [number, number, number, number][]>();
@@ -831,7 +832,7 @@ export class PdfViewer implements EditorView {
         ? [
             h('span', { class: 'sep' }),
             button(t('pdf.sign'), () => void this.addSignature(), { text: t('pdf.signText'), title: t('pdf.signTitle'), className: 'pdf-form-tool' }),
-            button(t('pdf.addText'), () => this.addText(), { text: t('pdf.addTextText'), title: t('pdf.addTextTitle'), className: 'pdf-form-tool' }),
+            button(t('pdf.addText'), () => void this.addText(), { text: t('pdf.addTextText'), title: t('pdf.addTextTitle'), className: 'pdf-form-tool' }),
             button(t('pdf.draw'), () => void this.drawOnPage(), { text: t('pdf.drawText'), title: t('pdf.drawTitle'), className: 'pdf-form-tool' }),
             h('span', { class: 'sep pdf-form-tool' }),
             button(t('pdf.highlight'), () => this.highlightSelection(), { text: `🖍 ${t('pdf.highlight')}`, title: `${t('pdf.highlightTitle')} (c)` }),
@@ -1289,8 +1290,8 @@ export class PdfViewer implements EditorView {
     this.refreshStamps(page);
   }
 
-  private addText(): void {
-    const text = window.prompt(t('pdf.textPrompt'), new Date().toISOString().slice(0, 10));
+  private async addText(): Promise<void> {
+    const text = await askText(t('pdf.textPrompt'), new Date().toISOString().slice(0, 10));
     if (!text) return;
     const page = this.pages[this.current - 1];
     if (!page) return;

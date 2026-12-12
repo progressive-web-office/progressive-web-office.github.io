@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile, saveAs, pickTemplate } from './helpers';
+import { openApp, openFile, saveAs, pickTemplate, answer } from './helpers';
 
 test('creates, formats and saves a new document (DOC-003, DOC-004, FILE-005)', async ({ page }) => {
   const errors = await openApp(page);
@@ -89,12 +89,12 @@ test('saves a document as a template of the browser and starts from it (FILE-019
   await page.getByRole('button', { name: 'New document' }).click();
   await page.getByRole('textbox', { name: 'Document' }).click();
   await page.keyboard.type('Weekly report of the lab');
-  page.once('dialog', (d) => void d.accept('Weekly report'));
   await page.getByLabel('Save as format').selectOption({ label: 'Save as template…' });
+  await answer(page, 'Weekly report');
   await expect(page.getByRole('alert')).toContainText('Template “Weekly report” saved');
 
-  page.once('dialog', (d) => void d.accept()); // discard the unsaved document
   await page.locator('.header-actions').getByRole('button', { name: 'Close' }).click();
+  await answer(page); // discard the unsaved document
   await page.getByRole('button', { name: 'Templates and examples' }).click();
   const gallery = page.getByRole('dialog', { name: 'New from a template' });
   const mine = gallery.getByRole('tabpanel', { name: 'My templates' });
@@ -103,8 +103,8 @@ test('saves a document as a template of the browser and starts from it (FILE-019
 
   await page.locator('.header-actions').getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Templates and examples' }).click();
-  page.once('dialog', (d) => void d.accept());
   await gallery.getByRole('button', { name: 'Delete the template Weekly report' }).click();
+  await answer(page);
   await expect(mine.getByRole('button', { name: 'Weekly report', exact: true })).toHaveCount(0);
 });
 
@@ -123,8 +123,8 @@ test('opens a template file as a new document and saves template files (FILE-020
   expect(ott.subarray(30, 38).toString()).toBe('mimetype');
   expect(ott.subarray(38, 86).toString()).toBe('application/vnd.oasis.opendocument.text-template');
 
-  page.once('dialog', (d) => void d.accept());
   await openFile(page, 'letterhead.ott', ott);
+  await answer(page);
   await expect(page.getByRole('textbox', { name: 'Document' })).toContainText('Letterhead of the lab');
   await expect(page.getByRole('alert')).toContainText('New document from a template');
   await expect(page.locator('header')).toContainText('letterhead.odt');
@@ -220,8 +220,8 @@ test('templates kept in one’s own repository, added as a source of the gallery
   await gallery.getByRole('button', { name: 'Source…' }).click();
   const choose = page.getByRole('dialog', { name: 'Source…' });
   await choose.getByLabel('Another repository, by its address…').check();
-  page.once('dialog', (d) => void d.accept('https://github.com/me/templates/tree/main/letters'));
   await choose.getByRole('button', { name: 'OK' }).click();
+  await answer(page, 'https://github.com/me/templates/tree/main/letters');
   // Its own tab, read when chosen: only the documents of its folder.
   const panel = gallery.getByRole('tabpanel', { name: 'me/templates/letters' });
   await expect(panel.locator('.template-card')).toHaveText(['Invoice', 'Minutes']);

@@ -7,6 +7,7 @@
  * the application locks.
  */
 import { button, h, setStatus } from '../../app/dom';
+import { askConfirm } from '../../app/dialogs';
 import { t, type MessageKey } from '../../i18n';
 import { saveFile } from '../../storage/file-io';
 import { detectFormat } from '../../core/format';
@@ -372,7 +373,7 @@ export async function openPseudonymisation(ctx: PseudoHost): Promise<void> {
   body.append(form);
 
   const close = async (): Promise<void> => {
-    if (tableDirty && !confirm(t('pseudo.table.unsaved'))) return;
+    if (tableDirty && !(await askConfirm(t('pseudo.table.unsaved')))) return;
     controller?.abort();
     disposeReport();
     dialog.close();

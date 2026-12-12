@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import { openApp, openFile, saveAs, answerName } from './helpers';
+import { openApp, openFile, saveAs, answerName, answer, dismiss } from './helpers';
 
 // A 1×1 transparent PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
@@ -53,8 +53,8 @@ test('opens a ZIP archive as a folder, shows source files and pictures, download
   // A picture is shown; a file the app cannot show is offered for download.
   await panel.getByRole('button', { name: 'plot.png' }).click();
   await expect(page.getByRole('img', { name: 'plot.png' })).toBeVisible();
-  page.once('dialog', (d) => void d.dismiss());
   await panel.getByRole('button', { name: 'data.bin' }).click();
+  await dismiss(page);
 
   // The archive is downloaded with the change.
   const download = page.waitForEvent('download');
@@ -89,8 +89,8 @@ test('comments lines of a source file in its own comment syntax (FILE-024)', asy
   const code = page.getByRole('textbox', { name: 'Content of sum.py' });
   await expect(code.locator('.tok-keyword').first()).toHaveText('def');
   await code.locator('.cm-line').nth(2).click();
-  page.once('dialog', (d) => void d.accept('Use sum(xs)'));
   await page.getByRole('button', { name: 'Comment the line' }).click();
+  await answer(page, 'Use sum(xs)');
   await answerName(page, 'Prof');
   await expect(code.locator('.cm-line').nth(2)).toHaveText('    # REVIEW(Prof): Use sum(xs)');
   await expect(code.locator('.cm-review')).toHaveCount(1);

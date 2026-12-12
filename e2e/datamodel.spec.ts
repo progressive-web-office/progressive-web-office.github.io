@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeFolder, openApp, openLocalFolder } from './helpers';
+import { fakeFolder, openApp, openLocalFolder, answer } from './helpers';
 import { EXAMPLE_MODEL } from '../src/datamodel/model';
 
 // DB-002..DB-004: a data model — conceptual, logical, physical — kept in step.
@@ -56,8 +56,8 @@ test('makes a new data model from the command palette (DB-002)', async ({ page }
   const errors = await openApp(page);
   await page.keyboard.press('Control+Shift+P');
   await page.getByRole('combobox', { name: 'Commands' }).fill('data model');
-  page.once('dialog', (d) => void d.accept('School'));
   await page.getByRole('option', { name: /New data model/ }).click();
+  await answer(page, 'School');
   const view = page.getByRole('region', { name: 'School.mcd' });
   await expect(view.locator('.dm-entity')).toHaveCount(3);
   expect(errors).toEqual([]);

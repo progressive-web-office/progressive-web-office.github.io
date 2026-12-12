@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, answerAll } from './helpers';
 
 const ROOT = 'https://cloud.example.org/remote.php/dav/files/ada/';
 
@@ -79,7 +79,7 @@ test('opens, saves and resolves conflicts with a Nextcloud / WebDAV server (DAV-
   await expect(page.locator('.doc-name')).toHaveText(/^notes-copy-/);
 
   // A new document saved to the cloud, without overwriting existing files.
-  page.once('dialog', (d) => void d.accept());
+  await answerAll(page, undefined, { times: 1 });
   await page.locator('.header-actions').getByRole('button', { name: 'Close' }).click().catch(() => undefined);
   await page.getByRole('button', { name: 'New document' }).click();
   await page.locator('.doc-page').click();

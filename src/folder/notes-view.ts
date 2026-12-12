@@ -10,6 +10,7 @@ import type { EditorView, ViewContext } from '../app/views';
 import type { NoteTables } from '../code/note-tables';
 import { withValues } from '../pim/notes';
 import { applyView, editable, knownColumns, newNoteValues, noteRecords, readViewSpec, valuesOf, VIEW_LAYOUTS, writeViewSpec, type NoteRecord, type ViewLayout, type ViewSpec } from './note-views';
+import { askText } from '../app/dialogs';
 
 /** What a view of notes reads and writes in the folder it belongs to. */
 export interface NoteStore {
@@ -410,7 +411,7 @@ export class NotesView implements EditorView {
   private async newNote(group?: string): Promise<void> {
     const store = this.store;
     if (!store) return;
-    const name = window.prompt(t('views.newName'))?.trim().replace(/[\\/:*?"<>|]/g, '-');
+    const name = (await askText(t('views.newName')))?.trim().replace(/[\\/:*?"<>|]/g, '-');
     if (!name) return;
     const folder = this.spec.from ?? store.path.slice(0, Math.max(0, store.path.lastIndexOf('/')));
     const path = `${folder ? `${folder}/` : ''}${name}.md`;

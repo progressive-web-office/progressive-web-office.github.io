@@ -82,8 +82,10 @@ describe('FILE-011 autosaved drafts', () => {
     // Type in the heading (the editor reads DOM changes like a browser's input).
     root.querySelector('.doc-page h1')!.firstChild!.textContent += '!';
     await vi.waitFor(() => expect(stored?.name).toBe('draft.md'));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    app.close();
+    const closing = app.close();
+    // EMBED-013: the unsaved changes are discarded once accepted, in the page.
+    document.querySelector<HTMLButtonElement>('dialog.ask-dialog button[type="submit"]')!.click();
+    await closing;
     // closing deliberately discards the draft
     await new Promise((r) => setTimeout(r, 5));
     expect(stored).toBeUndefined();

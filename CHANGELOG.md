@@ -10,6 +10,15 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Questions asked in the page** (EMBED-013): every question — a name to
+  type, a deletion to confirm, a message to read — is now a window of the
+  page, never the browser's `prompt`, `confirm` or `alert`, which the window
+  of a host application may refuse (renaming or deleting a file did nothing
+  in the Ardoisix window). Enter answers, Escape gives up, and a file name
+  asked for is selected without its extension. The explorer asks in the page
+  too when its host gives it no dialogs (`ok` and `cancel` labels in its
+  strings, embedding API 1.2.0). A test fails on any use of the browser's
+  dialogs.
 - A host application can set how many results the palette shows, before and
   while typing: `openPalette(…, { limit: 10 })` (EMBED-009, embedding API
   1.1.0).

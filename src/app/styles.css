@@ -194,6 +194,11 @@ button.doc-name:hover { border-color: var(--border); background: var(--sel); }
 .choices { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 12px 0; }
 .choice { display: flex; gap: 8px; align-items: center; font-family: ui-monospace, monospace; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* EMBED-013: questions asked in the page (src/app/dialogs.ts). */
+.ask-dialog { min-width: min(360px, calc(100vw - 32px)); }
+.ask-message { white-space: pre-line; overflow-wrap: anywhere; }
+.ask-field { display: grid; gap: 6px; margin: 0 0 16px; }
+.ask-field input { width: 100%; box-sizing: border-box; }
 button.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 
 /* Document editor */

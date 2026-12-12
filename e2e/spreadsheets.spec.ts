@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openFile, saveAs } from './helpers';
+import { openApp, openFile, saveAs, answer, dismiss } from './helpers';
 
 test('creates a spreadsheet, enters values and formulas, saves as XLSX and reopens (SHEET-004..009)', async ({ page }) => {
   const errors = await openApp(page);
@@ -154,8 +154,8 @@ test('changes the width of columns: dragged at the header, fitted, typed; kept i
   expect(await colWidth(0)).toBeGreaterThan(200);
   // Typed for the selected column.
   await page.locator('td[data-r="0"][data-c="2"]').click();
-  page.once('dialog', (d) => void d.accept('140'));
   await page.getByRole('button', { name: 'Column width…' }).click();
+  await answer(page, '140');
   expect(await colWidth(2)).toBe(140);
   // Kept in the file.
   const ods = await saveAs(page, 'OpenDocument spreadsheet (.ods)');
@@ -230,14 +230,9 @@ test('validates data: a list to pick from, numbers refused or kept, kept in XLSX
 
   // A wrong value is refused.
   await page.locator('td[data-r="2"][data-c="0"]').click();
-  let message = '';
-  page.once('dialog', (d) => {
-    message = d.message();
-    void d.accept();
-  });
   await page.keyboard.type('maybe');
   await page.keyboard.press('Enter');
-  await expect.poll(() => message).toContain('one of: yes, no');
+  expect(await answer(page)).toContain('one of: yes, no');
   await expect(page.locator('td[data-r="2"][data-c="0"]')).toHaveText('');
   // Alt+Down opens the list from the keyboard.
   await page.locator('td[data-r="2"][data-c="0"]').click();
@@ -257,14 +252,14 @@ test('validates data: a list to pick from, numbers refused or kept, kept in XLSX
   await dialog.getByLabel('Then').selectOption('warning');
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await page.locator('td[data-r="1"][data-c="1"]').click();
-  page.once('dialog', (d) => void d.accept());
   await page.keyboard.type('25');
   await page.keyboard.press('Enter');
+  await answer(page);
   await expect(page.locator('td[data-r="1"][data-c="1"]')).toHaveText('25');
   await expect(page.locator('td[data-r="1"][data-c="1"]')).toHaveClass(/invalid/);
-  page.once('dialog', (d) => void d.dismiss());
   await page.keyboard.type('30');
   await page.keyboard.press('Enter');
+  await dismiss(page);
   await expect(page.locator('td[data-r="2"][data-c="1"]')).toHaveText('');
   await page.locator('td[data-r="3"][data-c="1"]').click();
   await page.keyboard.type('12');

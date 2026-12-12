@@ -9,6 +9,7 @@
 import { basename, byKindThenName, checkName, dirname, extname, isInside, join } from '../path';
 import { copy, freeName, walk } from '../walk';
 import { FsError, type Entry, type StorageProvider } from '../types';
+import { askConfirmIn, askTextIn } from './ask';
 
 export interface ExplorerStrings {
   tree: string;
@@ -41,6 +42,9 @@ export interface ExplorerStrings {
   collapseAll: string;
   showCurrent: string;
   error: (message: string) => string;
+  /** The buttons of the questions asked in the page (EMBED-013). */
+  ok: string;
+  cancel: string;
 }
 
 export type SortKey = 'name' | 'date' | 'size' | 'type';
@@ -75,6 +79,8 @@ const DEFAULT_STRINGS: ExplorerStrings = {
   collapseAll: 'Collapse all folders',
   showCurrent: 'Show the open document',
   error: (m) => m,
+  ok: 'OK',
+  cancel: 'Cancel',
 };
 
 export interface ExplorerChange {
@@ -107,8 +113,11 @@ export interface ExplorerOptions {
   onChange?(change: ExplorerChange): void | Promise<void>;
   /** Kinds of files "New file" offers (default: an empty text file). */
   newFiles?: NewFileKind[];
-  /** Dialogs (default: the browser's prompt and confirm). */
-  prompt?(message: string, value: string): Promise<string | null>;
+  /**
+   * Dialogs (default: asked in the page, EMBED-013). `prompt` is told when the
+   * value is the name of a file, to select it without its extension.
+   */
+  prompt?(message: string, value: string, opts?: { fileName?: boolean }): Promise<string | null>;
   confirm?(message: string): Promise<boolean>;
   onError?(message: string): void;
   /** Initial order of the entries (default: by name). */
@@ -597,12 +606,12 @@ export class Explorer {
     return s.kind === 'directory' ? s.path : dirname(s.path);
   }
 
-  private prompt(message: string, value: string): Promise<string | null> {
-    return this.opts.prompt ? this.opts.prompt(message, value) : Promise.resolve(window.prompt(message, value));
+  private prompt(message: string, value: string, fileName: boolean): Promise<string | null> {
+    return this.opts.prompt ? this.opts.prompt(message, value, { fileName }) : askTextIn(this.strings, message, value, fileName);
   }
 
   private confirm(message: string): Promise<boolean> {
-    return this.opts.confirm ? this.opts.confirm(message) : Promise.resolve(window.confirm(message));
+    return this.opts.confirm ? this.opts.confirm(message) : askConfirmIn(this.strings, message);
   }
 
   private fail(err: unknown): void {
@@ -620,7 +629,7 @@ export class Explorer {
 
   async createFile(kind: NewFileKind = this.opts.newFiles?.[0] ?? { label: this.strings.newFile, name: 'Untitled.txt', content: () => new Blob([]) }): Promise<Entry | undefined> {
     const dir = this.targetDir();
-    const name = await this.prompt(this.strings.namePrompt, await freeName(this.provider, dir, typeof kind.name === 'function' ? kind.name() : kind.name));
+    const name = await this.prompt(this.strings.namePrompt, await freeName(this.provider, dir, typeof kind.name === 'function' ? kind.name() : kind.name), true);
     if (!name) return undefined;
     try {
       const path = join(dir, checkName(name));
@@ -639,7 +648,7 @@ export class Explorer {
 
   async createFolder(): Promise<void> {
     const dir = this.targetDir();
-    const name = await this.prompt(this.strings.namePrompt, await freeName(this.provider, dir, this.strings.folderName));
+    const name = await this.prompt(this.strings.namePrompt, await freeName(this.provider, dir, this.strings.folderName), false);
     if (!name) return;
     try {
       const path = join(dir, checkName(name));
@@ -708,7 +717,7 @@ export class Explorer {
   async renameSelected(): Promise<void> {
     const s = this.selected;
     if (!s?.path) return;
-    const name = await this.prompt(this.strings.namePrompt, s.name);
+    const name = await this.prompt(this.strings.namePrompt, s.name, s.kind === 'file');
     if (!name || name === s.name) return;
     try {
       const to = join(dirname(s.path), checkName(name));

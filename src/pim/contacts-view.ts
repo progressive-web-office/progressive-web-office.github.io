@@ -17,6 +17,7 @@ import type { AgentTool } from '../ai/tools';
 import { INTERACTION_KINDS, KIND_ICON, kindsInLines, splitKind, type KindChoice } from './interactions';
 import { contactTimeline, logInteraction } from './people';
 import { pimAgentTools } from './agent-tools';
+import { askConfirm, tell } from '../app/dialogs';
 
 export interface ContactsHost {
   /** CONTACT-006: add a line to the daily note of a day (written first if needed); its path. */
@@ -311,7 +312,7 @@ export class ContactsView implements EditorView {
   }
 
   private async remove(stored: Stored<StoredContact>): Promise<void> {
-    if (!window.confirm(t('people.deleteConfirm', { name: stored.item.name }))) return;
+    if (!(await askConfirm(t('people.deleteConfirm', { name: stored.item.name })))) return;
     try {
       await this.host.provider.remove(stored.path);
       this.contacts = this.contacts.filter((c) => c !== stored);
@@ -464,7 +465,7 @@ export class ContactsView implements EditorView {
       const contacts = readContacts(await file.text());
       const known = new Map(this.contacts.map((c) => [c.item.uid, c]));
       for (const c of contacts) await this.store(c, known.get(c.uid));
-      window.alert(t('people.imported', { n: contacts.length, folder: loadPimSettings().people }));
+      void tell(t('people.imported', { n: contacts.length, folder: loadPimSettings().people }));
     });
     input.click();
   }

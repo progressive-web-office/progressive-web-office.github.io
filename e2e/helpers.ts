@@ -32,6 +32,47 @@ export async function saveAs(page: Page, label: string): Promise<{ name: string;
   return { name: d.suggestedFilename(), data: Buffer.concat(chunks) };
 }
 
+/** EMBED-013: a question asked in the page (not with the browser's dialogs). */
+const QUESTION = 'dialog.ask-dialog[open]';
+
+type Reply = string | undefined | ((message: string) => string | undefined);
+
+/** Answer the question on top: its message, then `text` typed when it asks for one, then OK or Cancel. */
+async function reply(page: Page, ok: boolean, text: Reply, timeout?: number): Promise<string> {
+  const top = page.locator(QUESTION).last();
+  await expect(top).toBeVisible(timeout ? { timeout } : {});
+  const id = (await top.getAttribute('aria-labelledby'))!;
+  const dialog = page.locator(`dialog[aria-labelledby="${id}"]`);
+  const message = (await dialog.locator(`[id="${id}"]`).textContent()) ?? '';
+  const typed = typeof text === 'function' ? text(message) : text;
+  if (ok && typed !== undefined && (await dialog.getByRole('textbox').count())) await dialog.getByRole('textbox').fill(typed);
+  await dialog.locator(ok ? 'button[type="submit"]' : 'button[type="button"]').click();
+  await expect(dialog).toHaveCount(0);
+  return message;
+}
+
+/**
+ * EMBED-013: answer the question asked in the page — `text` typed when it asks
+ * for a text — with OK; its message is returned.
+ */
+export async function answer(page: Page, text?: Reply, opts: { timeout?: number } = {}): Promise<string> {
+  return reply(page, true, text, opts.timeout);
+}
+
+/** EMBED-013: give up the question asked in the page (Cancel); its message is returned. */
+export async function dismiss(page: Page): Promise<string> {
+  return reply(page, false, undefined);
+}
+
+/**
+ * EMBED-013: answer with OK every question asked in the page from now on (or
+ * the next `times` ones), each when the test next acts or checks; `seen` is
+ * told their messages.
+ */
+export async function answerAll(page: Page, text?: Reply, opts: { times?: number; seen?: (message: string) => void } = {}): Promise<void> {
+  await page.addLocatorHandler(page.locator(QUESTION).last(), async () => void opts.seen?.(await answer(page, text)), { noWaitAfter: true, ...(opts.times ? { times: opts.times } : {}) });
+}
+
 /** Answer the window asking the user's name, the first time it is needed (SET-003). */
 export async function answerName(page: Page, name: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Your name, shown on your comments:' });

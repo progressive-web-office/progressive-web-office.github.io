@@ -11,6 +11,7 @@ import { listen, relayFallback, startSync, stopSync, currentSync, SYNC_FOLDER } 
 import { TRASH } from './plan';
 import { INVITE_MINUTES, hostInvitation, invitationUrl, joinInvitation, newInvitation, parseInvitation, verificationEmojis, type Invitation } from './invite';
 import { defaultName, deviceModelName, loadSyncState, newPairing, parsePairingCode, saveSyncState, unpaired, TOMBSTONE_DAYS } from './state';
+import { askConfirm } from '../app/dialogs';
 
 export interface SyncDialogOptions {
   openBackup?(): void;
@@ -293,7 +294,7 @@ export function syncDialog(host: HTMLElement, opts: SyncDialogOptions = {}): Pro
         await live.sync.syncNow();
       }, { className: 'primary' });
       const revokeOne = async (device: string, name: string): Promise<void> => {
-        if (!window.confirm(t('devsync.revokeOneConfirm', { name }))) return;
+        if (!(await askConfirm(t('devsync.revokeOneConfirm', { name })))) return;
         error.hidden = true;
         say(t('devsync.revoking', { name }));
         const live = currentSync() ?? (await start(false));
@@ -307,14 +308,14 @@ export function syncDialog(host: HTMLElement, opts: SyncDialogOptions = {}): Pro
           fail((err as Error).message);
         }
       };
-      const revoke = button(t('devsync.revoke'), () => {
-        if (!window.confirm(t('devsync.revokeConfirm'))) return;
+      const revoke = button(t('devsync.revoke'), async () => {
+        if (!(await askConfirm(t('devsync.revokeConfirm')))) return;
         stopSync();
         saveSyncState({ ...unpaired(loadSyncState()), pairing: newPairing() });
         void start();
       });
-      const leave = button(t('devsync.unpair'), () => {
-        if (!window.confirm(t('devsync.unpairConfirm'))) return;
+      const leave = button(t('devsync.unpair'), async () => {
+        if (!(await askConfirm(t('devsync.unpairConfirm')))) return;
         stopSync();
         saveSyncState(unpaired(loadSyncState()));
         void render();

@@ -1,5 +1,6 @@
 /** The versions of a document kept in the browser (FILE-025). */
 import { button, h } from './dom';
+import { askConfirm } from './dialogs';
 import { t } from '../i18n';
 import type { VersionEntry } from '../storage/recent';
 
@@ -34,8 +35,8 @@ export function chooseVersion(host: HTMLElement, name: string, versions: Version
           // VER-001: what changed since this version.
           button(t('versions.compare'), () => finish({ action: 'compare', version: v })),
           button(t('versions.download'), () => finish({ action: 'download', version: v }), { text: '⬇', className: 'icon' }),
-          button(t('comment.delete'), () => {
-            if (window.confirm(t('versions.deleteConfirm'))) finish({ action: 'delete', version: v });
+          button(t('comment.delete'), async () => {
+            if (await askConfirm(t('versions.deleteConfirm'))) finish({ action: 'delete', version: v });
           }, { text: '✕', className: 'icon' }),
         ),
       ),
