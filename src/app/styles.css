@@ -1524,6 +1524,10 @@ body.distraction-free .ai-panel { display: none !important; }
 .atlas-card h3 { margin: 0 0 4px; font-size: 1rem; }
 .atlas-space-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0; font-size: 0.85em; }
 .atlas-swatch { display: inline-block; width: 0.85em; height: 0.85em; border: 1px solid currentColor; border-radius: 50%; }
+/* EMBED-021: the links by meaning, dotted as the graph draws them. */
+.atlas-swatch-meaning { width: 1.6em; height: 0; border: 0; border-top: 2px dotted var(--muted); border-radius: 0; vertical-align: middle; }
+.atlas-meaning-links { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.atlas-meaning-links input[type=number] { width: 3.5em; }
 .atlas-role { display: inline-block; padding: 0 .45em; border: 1px solid var(--border); border-radius: .6em; font-size: .85em; }
 .atlas-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .graph-plugins { width: min(60rem, 94vw); }

@@ -3832,4 +3832,12 @@ export const zh: Record<MessageKey, string> = {
   'host.linksChangedOnDisk': '库已修改“{name}”中的链接以跟随该文件；您未保存的更改已保留，因此打开的笔记仍显示旧链接。',
   'host.linksNotUpdated': '以下笔记中的链接未能跟随该文件：{notes}。',
   'host.fileUnreadable': '无法从库中读取“{name}”：库只向 PWO 提供图片、声音、视频和 PDF 文件。',
+  'folder.graphMeaning': '按含义的链接',
+  'folder.graphMeaningTitle': '同时将每篇笔记与含义上最接近的笔记相连，以虚线显示，与书写的链接分开',
+  'folder.graphMeaningCount': '每篇笔记相连的最接近笔记数',
+  'folder.graphMeaningOff': '请先开启笔记的含义，才能按含义连接笔记。',
+  'folder.graphMeaningBuilding': '正在建立含义索引…',
+  'folder.graphMeaningProgress': '正在建立含义索引：{done} / {total}…',
+  'folder.graphMeaningFinding': '正在查找最接近的笔记…',
+  'folder.graphMeaningNoIndex': '没有含义索引：此设备上没有模型。',
 };

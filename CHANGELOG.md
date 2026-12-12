@@ -10,6 +10,19 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Links by meaning in the graph of the notes** (EMBED-021): on request,
+  with a new "Links by meaning" choice of the graph, off by default and kept
+  per folder with its other choices, each note is also linked to the notes
+  closest to it in meaning, from 1 to 10 of them (3 by default). They come
+  from PWO's own index of meaning, the one of the map by meaning and of the
+  notes close to the open one (only notes clearly close, as there), with no
+  call to a host. They are drawn dashed, undirected and apart from the
+  written links, which keep their counts: a pair already linked by a written
+  link is left out, and files and notes not written yet are never linked by
+  meaning. The legend counts them ("Links by meaning (n)"), and the graph
+  around the open note follows them too. The choice is offered only while
+  the meaning of the notes is on for the folder, and says so otherwise; it
+  also says when the index of meaning is being built.
 - **The inserted files in the graph, and renamed or moved through the host**
   (EMBED-019, EMBED-020): on request, with a new "Inserted files" choice of
   the graph, off by default and kept per folder, the graph of the notes also

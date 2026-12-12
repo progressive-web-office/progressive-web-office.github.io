@@ -104,6 +104,50 @@ test('turning the meaning of the notes on asks first, and takes the files picked
   expect(errors).toEqual([]);
 });
 
+test('the links by meaning of the graph are off by default, need the meaning of the notes, and are kept per folder (EMBED-021)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await openApp(page);
+  const requests = outside(page);
+  const { panel, dialog } = await openAtlas(page);
+  const status = dialog.getByRole('status').first();
+  await expect(status).toContainText('Notes: 13', { timeout: 30_000 });
+  // The meaning of the notes is off: the choice is disabled and says why.
+  const choice = dialog.getByRole('checkbox', { name: 'Links by meaning' });
+  await expect(choice).toBeDisabled();
+  await expect(choice).not.toBeChecked();
+  await expect(dialog.getByText('Turn on the meaning of the notes to link them by meaning.')).toBeVisible();
+  const written = (await status.textContent()) ?? '';
+
+  // The meaning on, without the model on this device: offered, off by default, 3 notes; none found, and said so.
+  await page.evaluate(() => {
+    const folders = Object.keys(JSON.parse(localStorage.getItem('pwo.atlas.preferences') ?? '{}'));
+    localStorage.setItem('pwo.atlas.meaning', JSON.stringify(Object.fromEntries(folders.map((k) => [k, true]))));
+  });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await panel.getByRole('button', { name: 'Graph of the notes' }).click();
+  await expect(dialog.getByText('Meaning of the notes: on.')).toBeVisible();
+  await expect(choice).toBeEnabled({ timeout: 60_000 });
+  await expect(choice).not.toBeChecked();
+  const count = dialog.getByRole('spinbutton', { name: 'Closest notes linked to each note' });
+  await expect(count).toHaveValue('3');
+  await expect(count).toBeDisabled();
+  await choice.check();
+  await expect(dialog.getByText('No index of meaning: the model is not on this device.')).toBeVisible({ timeout: 60_000 });
+  await count.fill('5');
+  await count.press('Tab');
+  // The written links are counted as before.
+  await expect(status).toHaveText(written);
+
+  // Kept for this folder when the graph is opened again.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await panel.getByRole('button', { name: 'Graph of the notes' }).click();
+  await expect(choice).toBeChecked({ timeout: 60_000 });
+  await expect(count).toHaveValue('5');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 /** With the model's files in ATLAS_MODEL_DIR (the release granite-r2-q8_0-v1): the whole path by meaning. */
 test('by meaning: the map, the structure, the search, the notes close to the open one and a link added (ATLAS-001, ATLAS-003..ATLAS-005, ATLAS-008)', async ({ page }) => {
   const dir = process.env.ATLAS_MODEL_DIR;
