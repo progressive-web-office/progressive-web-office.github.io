@@ -11,6 +11,7 @@ import { loadNoteTables, usesNoteTables, type NoteTables, type SqlFill } from '.
 import { runWasi } from './wasi';
 import { cSources, normalise, PROJECT_DIR, resolveModule, rewriteImports, type RunProject } from './project';
 import { MARIMO_SHIM } from './marimo-shim';
+import { loadPackagesSurely } from './load-packages';
 
 interface RunRequest {
   type: 'run';
@@ -173,6 +174,7 @@ interface Pyodide {
   registerJsModule(name: string, module: object): void;
   pyimport(name: string): unknown;
   loadPackage(names: string[], options?: { messageCallback?(m: string): void; errorCallback?(m: string): void }): Promise<unknown>;
+  loadedPackages: Record<string, unknown>;
   globals: { get(name: string): unknown; set(name: string, value: unknown): void };
   FS: EmFS;
   loadPackagesFromImports(code: string, options?: { messageCallback?(m: string): void; errorCallback?(m: string): void }): Promise<unknown>;
@@ -512,7 +514,8 @@ function ensureWidgets(id: number): Promise<void> {
     python ??= loadPython(id);
     const py = await python;
     report(id, 'packages:widgets');
-    await py.loadPackage(['traitlets', 'ipython', 'typing-extensions'], { messageCallback: (m) => report(id, `packages:${m}`), errorCallback: (m) => report(id, `packages:${m}`) });
+    // A package that failed to load is asked for once more, not left out silently.
+    await loadPackagesSurely(py, ['traitlets', 'ipython', 'typing-extensions'], (m) => report(id, `packages:${m}`));
     const list = JSON.parse(new TextDecoder().decode(await requestFile('python/wheels.json'))) as { wheels: { file: string }[] };
     const bridge = new TextDecoder().decode(await requestFile('pwo_widgets.py'));
     // The bridge is a module of its own; the wheels are unpacked by it.
@@ -542,7 +545,11 @@ del _m
     });
     await py.runPythonAsync(GLUE);
     widgetsReady = true;
-  })();
+  })().catch((err: unknown) => {
+    // Not installed: the next code that uses widgets tries again.
+    widgets = undefined;
+    throw err;
+  });
   return widgets;
 }
 
