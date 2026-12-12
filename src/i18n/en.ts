@@ -3815,6 +3815,8 @@ export const en = {
   'host.retry': 'Try again',
   'picture.remove': 'Remove from the note',
   'picture.deleteFile': 'Delete the file…',
+  'picture.renameFile': 'Rename or move the file…',
+  'picture.renamePrompt': 'New name of the file, or its path from the note:',
   'linked.question': '“{name}” is a file of the folder. Where should the edited picture go?',
   'linked.replace': 'Replace the file',
   'linked.replaceOne': 'Replace the file (used by 1 note)',

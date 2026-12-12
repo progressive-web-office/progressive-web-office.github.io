@@ -1278,6 +1278,20 @@ export class App {
             if (saved) await folder.refresh();
             return saved;
           },
+          // EMBED-025: the file of a picture renamed or moved by the host, which makes the links of the other notes follow.
+          // A plain folder does not offer it: the links to a file (embeds by name among them) would not all follow.
+          ...(folder.provider.insertedFiles?.rename
+            ? {
+                rename: async (src: string, to: string) => {
+                  const { renameLinkedFile } = await import('../folder/linked-files');
+                  const renamed = await renameLinkedFile({ provider: folder.provider, files: await files(), note, src, to });
+                  if (!renamed) return null;
+                  await this.folderChanged({ type: 'rename', path: renamed.from, to: renamed.path, kind: 'file', updated: renamed.updated, failed: renamed.failed });
+                  await folder.refresh();
+                  return renamed.link;
+                },
+              }
+            : {}),
           // EMBED-023: a new drawing or painting of the note, a file next to it.
           store: async (bytes, mediaType, name) => {
             const { storeNewPicture } = await import('../folder/linked-files');

@@ -109,9 +109,11 @@ export interface StorageFiles {
   /**
    * EMBED-020: rename or move a file, `to` being a full path of the vault; the
    * links of the notes using it follow. Optional: without it, inserted files
-   * are not renamed.
+   * are not renamed. EMBED-025: `skip`, the notes whose links the host leaves
+   * as they are (the note open in the editor, which follows them itself); best
+   * effort: a host that ignores it rewrites them too.
    */
-  rename?(from: string, to: string): Promise<StorageFileRenamed>;
+  rename?(from: string, to: string, opts?: { skip?: string[] }): Promise<StorageFileRenamed>;
 }
 
 export interface StorageProvider {
@@ -150,9 +152,10 @@ export interface StorageProvider {
   /**
    * Rename or move a file or directory; the target must not exist. EMBED-020:
    * a storage that rewrites the links of the notes itself (a host's inserted
-   * file) answers where it stored the entry and which notes followed.
+   * file) answers where it stored the entry and which notes followed;
+   * EMBED-025: but not those of `skip`, when it can.
    */
-  move(from: string, to: string): Promise<void | StorageMoved>;
+  move(from: string, to: string, opts?: { skip?: string[] }): Promise<void | StorageMoved>;
   remove(path: string, opts?: { recursive?: boolean }): Promise<void>;
 }
 

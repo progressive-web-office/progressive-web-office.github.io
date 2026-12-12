@@ -112,6 +112,17 @@ export interface LinkedFiles {
    * user was told: in both cases the picture is kept inside the note.
    */
   store?(bytes: Uint8Array, mediaType: string, name: string): Promise<string | null | undefined>;
+  /**
+   * EMBED-025: rename or move the file a picture links to (`src`, as written
+   * in the note) to `to`, the link the user typed, relative to the note and
+   * unencoded (its extension kept when omitted). The storage follows the
+   * links of every other note, but leaves the note being edited as it is:
+   * the editor points its pictures to the new link. The new link, relative
+   * to the note, unencoded; null when cancelled, or failed and the user was
+   * told; rejects with a message to show. Absent when the storage cannot
+   * follow the links: the picture's menu then does not offer it.
+   */
+  rename?(src: string, to: string): Promise<string | null>;
 }
 
 export interface ViewContext {

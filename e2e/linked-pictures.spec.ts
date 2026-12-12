@@ -48,6 +48,8 @@ test('an edited picture of a folder replaces its file, or is saved as a copy nex
   await expect.poll(natural).toEqual([32, 16]);
   const turn = async (): Promise<void> => {
     await img.click({ button: 'right' });
+    // EMBED-025: a plain folder does not make the links to a file follow it: no renaming from the picture.
+    await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Rename or move the file…' })).toHaveCount(0);
     await page.getByRole('menu').getByRole('menuitem', { name: 'Edit the picture…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit the picture' });
     await dialog.getByRole('button', { name: 'Turn right' }).click();

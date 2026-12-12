@@ -1012,6 +1012,7 @@ files.
 | EMBED-022 | S | 0.2.0 | The system shall give the host application its drawing editor: it shall open an SVG (or none, for a new drawing), or an InkML file, given back as InkML while it holds only strokes, directly with the freehand tool on the whole window when asked, and give back the modified standalone SVG, or nothing if the user cancels; the host shall keep the reading and writing of the file. |
 | EMBED-023 | S | 0.2.0 | In a note of a folder or of a vault, the system shall save a new drawing or a new painting as a file next to the note and link it, instead of putting it in the note. |
 | EMBED-024 | S | 0.2.0 | The system shall give the host application the SVG picture of a drawing (SVG or InkML), drawn as in the drawing editor, without opening the editor; and, on request, the editor shall give back compact InkML ink (position and pressure only, rounded coordinates) for a sketch kept in a note. |
+| EMBED-025 | S | 0.2.0 | When the storage can rename an inserted file and make the links follow it, the menu of a picture from that file shall offer to rename or move it; the new name shall be asked in the page (the extension kept when omitted), the links of the notes using it shall follow, and the open note shall keep its unsaved changes and point to the new path; cancelling shall change nothing. |
 
 ## 10. Out of scope (Won't, this time)
 

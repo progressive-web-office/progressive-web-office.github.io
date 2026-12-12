@@ -86,9 +86,10 @@ async function hostVault(page: Page, notes: Record<string, string>, files?: Reco
         bytes: (path: string) => (stored.has(path) ? [...stored.get(path)!] : null),
       });
       const v = vault as typeof vault & { answer: string; renameAnswer: string; locked: string[]; graphCalls: string[]; calls: string[] };
-      // EMBED-020: renamed or moved, the links of the notes (written from the root) follow, but in the notes locked.
-      const rename = async (from: string, to: string) => {
-        v.calls.push(`rename ${from} ${to}`);
+      // EMBED-020: renamed or moved, the links of the notes (written from the root) follow, but in the notes locked;
+      // EMBED-025: and in those to skip, left as they are.
+      const rename = async (from: string, to: string, opts?: { skip?: string[] }) => {
+        v.calls.push(`rename ${from} ${to}${opts?.skip ? ` skip ${opts.skip.join(' ')}` : ''}`);
         if (v.renameAnswer) return { kind: v.renameAnswer };
         const bytes = stored.get(from);
         if (!bytes) return { kind: 'missing' };
@@ -98,7 +99,7 @@ async function hostVault(page: Page, notes: Record<string, string>, files?: Reco
         const updated: string[] = [];
         const failed: string[] = [];
         for (const n of byId.values()) {
-          if (!n.source.includes(`(${from})`)) continue;
+          if (!n.source.includes(`(${from})`) || opts?.skip?.includes(n.path)) continue;
           if (v.locked.includes(n.path)) {
             failed.push(n.path);
             continue;
@@ -592,6 +593,55 @@ test('renames and moves an inserted file through the host: the links of the note
   await answer(page, 'x');
   await expect(page.getByRole('alert')).toContainText('“x.png” is not a valid name or place for this file in the vault.');
   expect(await vault<string[]>(page, 'files()')).toEqual(['pics/holiday.png']);
+});
+
+test('renames or moves the file of a picture from its menu: the other notes follow through the host, the open note keeps its changes (EMBED-025)', async ({ page }) => {
+  await hostVault(page, { 'Home.md': 'Draft ![A photo](photo.png) and ![](photo.png)\n', 'Other.md': 'Also ![](photo.png)\n' }, { 'photo.png': PNG });
+  page.on('dialog', (d) => {
+    throw new Error(`a dialog of the browser: ${d.message()}`);
+  });
+  await openNote(page, 'Home.md');
+  await expect.poll(natural(page, 'A photo')).toBe(32);
+  // An unsaved change of the note, kept through the renaming.
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Mine.');
+  const picture = page.getByRole('textbox', { name: 'Document' }).getByRole('img', { name: 'A photo' });
+  const rename = async (): Promise<void> => {
+    await picture.click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Rename or move the file…' }).click();
+  };
+
+  // Cancelled: nothing changes.
+  await rename();
+  const question = page.locator('dialog.ask-dialog[open]');
+  await expect(question.getByRole('textbox')).toHaveValue('photo.png');
+  await dismiss(page);
+  expect(await vault<string[]>(page, 'calls')).toEqual([]);
+  expect(await vault<string[]>(page, 'files()')).toEqual(['photo.png']);
+
+  // The name typed without its extension, in another folder: the host moves it, the other note follows.
+  await rename();
+  await answer(page, 'pics/holiday');
+  await expect.poll(() => vault<string[]>(page, 'calls')).toEqual(['rename photo.png pics/holiday.png skip Home.md']);
+  expect(await vault<string[]>(page, 'files()')).toEqual(['pics/holiday.png']);
+  expect(await vault<string>(page, `source('Other.md')`)).toBe('Also ![](pics/holiday.png)\n');
+  // The open note was not read again: its changes are there, both its pictures point to the new link, unsaved.
+  expect(await vault<string>(page, `source('Home.md')`)).toBe('Draft ![A photo](photo.png) and ![](photo.png)\n');
+  await expect(page.locator('.ProseMirror').first()).toContainText('Mine.');
+  await expect(page.locator('.modified')).toBeVisible();
+  await expect.poll(natural(page, 'A photo')).toBe(32);
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => vault<string>(page, `source('Home.md')`)).toBe('Draft ![A photo](pics/holiday.png) and ![](pics/holiday.png) Mine.\n');
+
+  // A name taken is told in the page, and nothing changes.
+  await page.evaluate(() => void ((window as unknown as { __vault: { renameAnswer: string } }).__vault.renameAnswer = 'exists'));
+  await rename();
+  await expect(question.getByRole('textbox')).toHaveValue('pics/holiday.png');
+  await answer(page, 'beach');
+  await expect(page.getByText('“beach.png” already exists in the vault.')).toBeVisible();
+  expect(await vault<string[]>(page, 'files()')).toEqual(['pics/holiday.png']);
+  await expect(page.locator('.modified')).toHaveCount(0);
 });
 
 test('without the host renaming its files, renaming one is refused; a document of the vault says it cannot be read (EMBED-020)', async ({ page }) => {

@@ -3817,6 +3817,8 @@ export const zh: Record<MessageKey, string> = {
   'host.retry': '重试',
   'picture.remove': '从笔记中移除',
   'picture.deleteFile': '删除文件…',
+  'picture.renameFile': '重命名或移动文件…',
+  'picture.renamePrompt': '文件的新名称，或从笔记出发的路径：',
   'linked.question': '“{name}”是文件夹中的文件。修改后的图片保存到哪里？',
   'linked.replace': '替换文件',
   'linked.replaceOne': '替换文件（被 1 篇笔记使用）',

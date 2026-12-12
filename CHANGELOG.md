@@ -10,6 +10,21 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The file of a picture renamed or moved from its menu** (EMBED-025): in
+  a note of a host's vault whose host renames its files, the menu of a
+  picture linked to a file offers *Rename or move the file…*. The new name,
+  or a path from the note, is asked in the page with the current link
+  given and the name selected; typed without an extension, it keeps the
+  file's. The host renames or moves the file and makes the links of the
+  other notes follow, but leaves the open note alone: its pictures with
+  that link point to the new one as an unsaved change that can be undone,
+  and its other unsaved changes are kept. The notes whose links could not
+  follow are named, and a refusal is told in the page; cancelling changes
+  nothing. The `LinkedFiles` hook gains an optional `rename(src, to)`, and
+  the host's `files.rename` an optional third argument `{ skip }`, the notes
+  to leave as they are; the embedding API is now 1.8.0. A plain folder does
+  not offer it, as the links to a file, embeds by name among them, would
+  not all follow.
 - **A drawing's picture for a host, and compact ink for sketches in notes**
   (EMBED-024): `drawingSvg(text)` of embed.js gives the picture of a
   drawing as a standalone SVG, for a host to show as an image without
