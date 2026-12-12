@@ -551,6 +551,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- The packages the widgets need (IPython among them) are loaded for sure. One
+  that failed to load, as a fetch can under load, is asked for once more;
+  until then, the code that used widgets stopped on a missing module. If it
+  still fails, the error names the packages, and the next run tries again
+  (CODE-016).
 - The virtual math keyboard asked for with ⌨ shows at once instead of sliding
   in at the next animation frame. In some web views, such as a macOS
   application's, it was never seen (MATH-001).
