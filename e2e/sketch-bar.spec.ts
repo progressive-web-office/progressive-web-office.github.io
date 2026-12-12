@@ -19,6 +19,8 @@ type Reading = [number, number, number?];
 
 /** A stroke made of pointer events, as a pen, a finger or a mouse gives them. */
 async function stroke(page: Page, pointerType: 'pen' | 'touch' | 'mouse', readings: Reading[]): Promise<void> {
+  // The editor may still be opening (the drawing reopened): its stage first.
+  await page.locator('svg.draw-stage').waitFor();
   await page.evaluate(
     ({ pointerType, readings }) => {
       const svg = document.querySelector('svg.draw-stage')!;
