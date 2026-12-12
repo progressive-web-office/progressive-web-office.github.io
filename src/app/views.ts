@@ -96,13 +96,22 @@ export interface LinkedFiles {
    */
   delete?(src: string): Promise<'deleted' | 'cancelled'>;
   /**
-   * EMBED-018: a picture linked to a file, edited (retouched or painted): ask
+   * EMBED-018: a picture linked to a file, edited (retouched, painted or redrawn): ask
    * the user whether to replace the file or save a copy next to the note,
    * and write it. The link the note now writes (the same, or the copy's);
    * null when cancelled (the previous picture stays); undefined when the link
    * names no file. Rejects with a message to show.
    */
   saveEdited(src: string, edited: { bytes: Uint8Array; mediaType: string }, original: Uint8Array): Promise<string | null | undefined>;
+  /**
+   * EMBED-023: a new picture of the note (a drawing, a painting), to keep as a
+   * file next to it (or where the storage keeps the files of its notes),
+   * named after `name` ("drawing.svg"), a free name when it is taken. The
+   * link the note writes, relative to it, unencoded ("drawing (2).svg");
+   * undefined when there is no file storage, null when storing failed and the
+   * user was told: in both cases the picture is kept inside the note.
+   */
+  store?(bytes: Uint8Array, mediaType: string, name: string): Promise<string | null | undefined>;
 }
 
 export interface ViewContext {

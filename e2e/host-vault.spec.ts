@@ -500,6 +500,46 @@ test('an edited picture of the vault replaces its file, or is saved as a copy ne
   expect(await vault<string>(page, `source('Other.md')`)).toBe('Also ![](photo.png)\n');
 });
 
+test('a new drawing of a note of the vault is a new file of the host, next to the note; redrawn, it replaces the file (EMBED-023, EMBED-018)', async ({ page }) => {
+  await hostVault(page, { 'Home.md': '# Home\n' }, { 'photo.png': PNG });
+  await openNote(page, 'Home.md');
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.press('End');
+  await page.getByRole('button', { name: 'Drawing or schematic…' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
+  const box = (await dialog.locator('svg.draw-stage').boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  // Written by the host as a new file (no base), next to the note.
+  await expect.poll(() => vault<string[]>(page, 'calls')).toEqual(['write drawing.svg new']);
+  expect(new TextDecoder().decode(new Uint8Array(await vault<number[]>(page, `bytes('drawing.svg')`)))).toContain('<metadata id="pwo-drawing">');
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.press('Control+s');
+  // Linked, not held: no data: address in the note.
+  await expect.poll(() => vault<string>(page, `source('Home.md')`)).toContain('![](drawing.svg)');
+  expect(await vault<string>(page, `source('Home.md')`)).not.toContain('data:');
+
+  // Redrawn: replaced over the bytes read.
+  // (Without a description, the picture is not an img for the accessibility tree.)
+  const img = page.locator('.ProseMirror img').first();
+  await img.click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Edit the drawing' }).click();
+  await dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Ellipse', exact: true }).click();
+  await page.mouse.move(box.x + 150, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 220, box.y + 90, { steps: 4 });
+  await page.mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('dialog', { name: /“drawing\.svg”/ })).toBeVisible();
+  await answer(page);
+  await expect.poll(() => vault<string[]>(page, 'calls')).toEqual(['write drawing.svg new', 'write drawing.svg over']);
+  expect(new TextDecoder().decode(new Uint8Array(await vault<number[]>(page, `bytes('drawing.svg')`)))).toContain('ellipse');
+});
+
 const natural = (page: Page, name: string) => () =>
   page.getByRole('textbox', { name: 'Document' }).getByRole('img', { name }).evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0));
 

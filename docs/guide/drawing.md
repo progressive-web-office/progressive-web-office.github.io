@@ -24,6 +24,15 @@ lines, polygons, paths and texts become editable; what cannot be edited
 (groups with transforms, embedded pictures) is kept as it is and moves as a
 whole.
 
+In a **note of a folder** (or of the vault of a host application), a new
+drawing is saved as a file next to the note, `drawing.svg` (or
+`drawing (2).svg` when the name is taken), and the note links to it,
+`![](drawing.svg)`, instead of holding it; a new painting likewise becomes
+`painting.png`. When a drawing linked to a file is redrawn, PWO asks whether
+to **replace the file** (saying how many notes use it) or to **save a copy
+next to the note**, linked from this note only, as for a retouched picture.
+A document outside a folder keeps its drawings inside.
+
 An **`.inkml` file** (the W3C ink format that pens and tablets write) opens
 the same way: its **✏️ Edit the drawing** gives its strokes as freehand
 strokes, as wide as the pen pressed when the file has the pressure. It is
