@@ -1673,6 +1673,7 @@ export const en = {
   'atlas.cohesion': "Group cohesion",
   'atlas.anchor': "Projection anchoring",
   'atlas.shapeQuality': "Neighbourhood preservation {n}%",
+  'atlas.drawFailed': 'The graph could not be drawn.',
   'atlas.semanticEdges': "Semantic neighbours",
   'atlas.sizeBy': "Size by",
   'atlas.fixed': "Uniform size",

@@ -1675,6 +1675,7 @@ export const fr: Record<MessageKey, string> = {
   'atlas.cohesion': "Cohésion des groupes",
   'atlas.anchor': "Ancrage à la projection",
   'atlas.shapeQuality': "Voisinage préservé à {n} %",
+  'atlas.drawFailed': 'Le graphe n’a pas pu être dessiné.',
   'atlas.semanticEdges': "Voisins sémantiques",
   'atlas.sizeBy': "Taille selon",
   'atlas.fixed': "Taille uniforme",

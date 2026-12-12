@@ -1675,6 +1675,7 @@ export const zh: Record<MessageKey, string> = {
   'atlas.cohesion': "组内凝聚力",
   'atlas.anchor': "投影锚定",
   'atlas.shapeQuality': "邻域保留率 {n}%",
+  'atlas.drawFailed': '无法绘制图。',
   'atlas.semanticEdges': "语义邻居",
   'atlas.sizeBy': "大小依据",
   'atlas.fixed': "固定大小",

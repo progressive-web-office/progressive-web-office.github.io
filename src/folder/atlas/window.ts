@@ -199,7 +199,7 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       return h('div', { class: 'atlas-dims', role: 'group', 'aria-label': t('atlas.dims') }, choice('explorer', 'atlas.dim2'), choice('space', 'atlas.dim3'));
     };
     const busy = (key: MessageKey): HTMLElement => h('p', { class: 'hint atlas-busy' }, ...busyText(t(key)));
-    const failed = (): HTMLElement => h('p', { class: 'hint' }, t('code.dagFailed'));
+    const failed = (): HTMLElement => h('p', { class: 'hint' }, t('atlas.drawFailed'));
     const modeNote = (a: AnalysisResult): HTMLElement => h('p', { class: 'hint atlas-mode' }, t(a.mode === 'meaning' ? 'atlas.byMeaning' : 'atlas.byLinks'));
 
     async function show(k: Tab): Promise<void> {
