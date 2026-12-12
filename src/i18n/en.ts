@@ -3819,6 +3819,17 @@ export const en = {
   'linked.failed': '“{name}” could not be written.',
   'linked.deleteRefused': 'The vault refused to delete “{name}”.',
   'linked.deleteFailed': '“{name}” could not be deleted.',
+  'folder.graphFiles': 'Inserted files',
+  'folder.graphFilesTitle': 'Also show the files inserted in the notes or linked from them, each linked to the notes using it',
+  'folder.graphFile': 'File',
+  'host.renameExists': '“{name}” already exists in the vault.',
+  'host.renameInvalid': '“{name}” is not a valid name or place for this file in the vault.',
+  'host.renameMissing': '“{name}” is no longer in the vault.',
+  'host.renameRefused': 'The vault refused to rename or move “{name}”.',
+  'host.renameFailed': '“{name}” could not be renamed or moved.',
+  'host.linksChangedOnDisk': 'The vault changed the links of “{name}” to follow the file; your unsaved changes are kept, so the open note still shows the old links.',
+  'host.linksNotUpdated': 'The links of these notes could not follow the file: {notes}.',
+  'host.fileUnreadable': '“{name}” cannot be read from the vault: it gives PWO its pictures, sounds, videos and PDF files only.',
 } as const;
 
 export type MessageKey = keyof typeof en;

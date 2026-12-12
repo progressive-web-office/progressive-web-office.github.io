@@ -8,7 +8,7 @@
  */
 import {colourOf, supportsSpace, type ViewState} from '@semanticatlas/pwo';
 import { discovery, statistics, timeline } from './extras';
-import { linkDisplay } from './link-display';
+import { filesShown, linkDisplay } from './link-display';
 import type { RelationsElement } from '@semanticatlas/core';
 import { layoutControls } from './layout';
 import { submapControls, submapNotes } from './submap';
@@ -36,6 +36,11 @@ export interface AtlasWindowOptions {
   review?: ReviewHost;
   tags?(id: string): readonly string[];
   relations: RelationsData;
+  /**
+   * EMBED-019: the graph with the inserted files too, drawn when the user
+   * shows them (off by default, kept per folder); without it, no such choice.
+   */
+  withFiles?(): Promise<RelationsData>;
   /** Number of links of a note (for the size of its point). */
   linkCount(id: string): number;
   /** ATLAS-026: the title and hint of the window, the name of an item, and the views offered (documents rather than notes). */
@@ -249,11 +254,20 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
     }
 
     // FOLDER-034, FOLDER-035: the graph of the links, around the open note on request.
+    let drawing = 0;
     async function relations(): Promise<void> {
       if (!opts.relations.nodes.length) return void panel.replaceChildren(h('p', { class: 'hint' }, t('folder.noNotes')));
+      // EMBED-019: drawn again when the files are shown or hidden; only the last drawing is kept.
+      const run = ++drawing;
       panel.replaceChildren(busy('folder.graphDrawing'));
-      const [engine, a] = await Promise.all([(await atlas.core()).relations(), atlas.meaningOn() ? analyze().catch(() => undefined) : undefined]);
-      if (tab !== 'relations' || !dialog.isConnected) return;
+      // EMBED-019: with the inserted files when the user shows them.
+      const withFiles = opts.withFiles && filesShown(atlas.key) ? opts.withFiles().catch(() => opts.relations) : opts.relations;
+      const [engine, a, data] = await Promise.all([(await atlas.core()).relations(), atlas.meaningOn() ? analyze().catch(() => undefined) : undefined, withFiles]);
+      if (tab !== 'relations' || !dialog.isConnected || run !== drawing) return;
+      // A file counts the notes using it.
+      const fileLinks = new Map<string, number>();
+      for (const e of data.edges) if (e.kind === 'embed') fileLinks.set(e.to, (fileLinks.get(e.to) ?? 0) + 1);
+      const linkCount = (id: string): number => fileLinks.get(id) ?? opts.linkCount(id);
       const el = document.createElement('sa-relations') as RelationsElement;
       el.className = 'atlas-view';
       el.showUnresolved = true;
@@ -261,14 +275,14 @@ export function atlasWindow(host: HTMLElement, atlas: FolderAtlas, opts: AtlasWi
       el.atlas = engine;
       const groups = a?.result.clusters ?? [];
       el.labels = { ...relationsLabels(), group: t('atlas.by.group'), semantic:t('atlas.semanticEdges'), suggested:t('atlas.edge.suggested'), colour:t('atlas.colourBy'), size:t('atlas.sizeBy') };
-      el.data = { ...opts.relations, nodes: opts.relations.nodes.map(n => {
+      el.data = { ...data, nodes: data.nodes.map(n => {
         const group = a?.result.notes.get(n.id)?.cluster;
         return group === undefined ? n : { ...n, group };
       }), groups };
-      const appearance = linkDisplay(el, a, opts.linkCount, atlas.key, opts.tags);
+      const appearance = linkDisplay(el, a, linkCount, atlas.key, opts.tags, opts.withFiles ? { change: () => { remember(); void relations(); } } : undefined);
       const saved = states.get('relationsrelations');
-      const anchor = saved?.focus && opts.relations.nodes.some(n => n.id === saved.focus) ? saved.focus : opts.current;
-      const current = anchor && opts.relations.nodes.some(n => n.id === anchor) ? anchor : undefined;
+      const anchor = saved?.focus && data.nodes.some(n => n.id === saved.focus) ? saved.focus : opts.current;
+      const current = anchor && data.nodes.some(n => n.id === anchor) ? anchor : undefined;
       const around = h('input', { type: 'checkbox' });
       const depth = h('input', { type: 'number', min: '1', max: '9', value: '1', disabled: '', 'aria-label': t('folder.graphDepth') });
       const focus = (): void => {

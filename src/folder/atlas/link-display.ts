@@ -1,15 +1,35 @@
 import { categoricalColours, colourOf, numericColours, sizes, type RelationsElement } from '@semanticatlas/core';
 import { h } from '../../app/dom';
 import { t } from '../../i18n';
+import { isFileNode } from '../graph';
 import type { FolderAnalysis } from './service';
 
-/** Change visual encodings and edge overlays without restarting the force layout. */
+const storageKey = (key: string): string => 'pwo.atlas.links.' + key;
+
+/** EMBED-019: the colour of the files in the graph, apart from those of the notes. */
+export const FILE_COLOUR = '#b45309';
+
+/** EMBED-019: whether the inserted files are shown in the graph of this folder (off by default), kept with the other choices of the graph. */
+export function filesShown(key: string): boolean {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey(key)) ?? '{}')?.files === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Change visual encodings and edge overlays without restarting the force
+ * layout. EMBED-019: with `files`, a choice shows the inserted files too
+ * (`change` draws the graph again); they are drawn in a colour of their own.
+ */
 export function linkDisplay(
   el: RelationsElement,
   a: FolderAnalysis | undefined,
   degree: (id: string) => number,
   key: string,
-  tags?: (id: string) => readonly string[]
+  tags?: (id: string) => readonly string[],
+  files?: { change(shown: boolean): void }
 ) {
   const values = ['group', 'folder', 'tag', 'links'] as const;
   const colour = h(
@@ -25,11 +45,16 @@ export function linkDisplay(
   );
   const semantic = h('input', { type: 'checkbox', disabled: !a?.result.knn.k });
   const suggested = h('input', { type: 'checkbox', disabled: !a?.result.suggestions.items.length });
+  const showFiles = h('input', { type: 'checkbox' });
+  showFiles.checked = filesShown(key);
   const legend = h('ul', { class: 'atlas-space-legend', 'aria-label': t('atlas.legend') });
-  const nodes = el.data.nodes;
+  // EMBED-019: the files keep their own colour; the choices colour the notes.
+  const all = el.data.nodes;
+  const nodes = all.filter((n) => !isFileNode(n));
+  const fileCount = all.length - nodes.length;
   const noteById = new Map(a?.notes.map((n) => [n.id, n]));
   const names = new Map(a?.result.clusters.map((g) => [String(g.id), g.name]));
-  const storage = 'pwo.atlas.links.' + key;
+  const storage = storageKey(key);
   try {
     const saved = JSON.parse(localStorage.getItem(storage) ?? '{}');
     if (values.includes(saved.colour)) colour.value = saved.colour;
@@ -54,8 +79,10 @@ export function linkDisplay(
     });
     const colours = by === 'links' ? numericColours(counts).colours : enc.colours;
     const radii = sizes(counts);
-    el.setNodeStyles(
-      nodes.map((n, i) => ({
+    const files = all.filter(isFileNode);
+    const fileRadii = sizes(files.map((n) => degree(n.id)));
+    el.setNodeStyles([
+      ...nodes.map((n, i) => ({
         id: n.id,
         colour: colours[i]!,
         size: size.value === 'fixed' ? 0.5 : radii[i],
@@ -66,8 +93,15 @@ export function linkDisplay(
               ? (names.get(categories[i] ?? '') ?? t('atlas.missing'))
               : (categories[i] ?? t('atlas.missing')),
         sizeLabel: size.value === 'fixed' ? t('atlas.fixed') : String(counts[i]),
-      }))
-    );
+      })),
+      ...files.map((n, i) => ({
+        id: n.id,
+        colour: FILE_COLOUR,
+        size: size.value === 'fixed' ? 0.5 : fileRadii[i],
+        colourLabel: t('folder.graphFile'),
+        sizeLabel: size.value === 'fixed' ? t('atlas.fixed') : String(degree(n.id)),
+      })),
+    ]);
     const entries =
       by === 'links'
         ? [...new Set(counts)]
@@ -78,6 +112,7 @@ export function linkDisplay(
             colour: e.colour,
             label: `${(by === 'group' ? names.get(e.label) : undefined) ?? e.label} (${e.count})`,
           }));
+    if (fileCount) entries.push({ colour: FILE_COLOUR, label: `${t('folder.graphFiles')} (${fileCount})` });
     legend.replaceChildren(
       ...entries.map((e) =>
         h('li', {}, h('span', { class: 'atlas-swatch', style: `background-color:${e.colour}` }), ' ', e.label)
@@ -103,17 +138,18 @@ export function linkDisplay(
       for (const edge of a.result.suggestions.items) overlays.push({ from: edge.a, to: edge.b, kind: 'suggested' });
     el.setOverlays(overlays);
   }
-  for (const control of [colour, size, semantic, suggested])
+  for (const control of [colour, size, semantic, suggested, showFiles])
     control.onchange = () => {
       try {
         localStorage.setItem(
           storage,
-          JSON.stringify({ colour: colour.value, size: size.value, semantic: semantic.checked, suggested: suggested.checked })
+          JSON.stringify({ colour: colour.value, size: size.value, semantic: semantic.checked, suggested: suggested.checked, files: showFiles.checked })
         );
       } catch {
         /* optional */
       }
-      draw();
+      if (control === showFiles) files?.change(showFiles.checked);
+      else draw();
     };
   return {
     draw,
@@ -126,7 +162,8 @@ export function linkDisplay(
         h('label', {}, t('atlas.colourBy'), ' ', colour),
         h('label', {}, t('atlas.sizeBy'), ' ', size),
         h('label', {}, semantic, ' ', t('atlas.semanticEdges')),
-        h('label', {}, suggested, ' ', t('atlas.edge.suggested'))
+        h('label', {}, suggested, ' ', t('atlas.edge.suggested')),
+        ...(files ? [h('label', { title: t('folder.graphFilesTitle') }, showFiles, ' ', t('folder.graphFiles'))] : [])
       ),
       legend
     ),

@@ -10,6 +10,25 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The inserted files in the graph, and renamed or moved through the host**
+  (EMBED-019, EMBED-020): on request, with a new "Inserted files" choice of
+  the graph, off by default and kept per folder, the graph of the notes also
+  shows the pictures, documents and other files the notes insert or link to,
+  each linked to the notes using it, in a colour of its own and named "File"
+  in its table; a click opens the file as the explorer does. In a plain
+  folder PWO finds them from its own index of the notes, resolved as the
+  pictures are; in a host's vault it asks the host's index with
+  `graph({ attachments: true })`, keeping only the files the vault lists.
+  When the host gives `files.rename`, renaming (F2, the menu) and moving
+  (drag and drop, cut and paste) an inserted file in the explorer go
+  through it, and the links of the notes using it follow: the explorer
+  shows the stored path, the open note is read again when it has no unsaved
+  changes (otherwise the user is told its links changed in the vault), and
+  the notes whose links could not follow are named in the page. A document
+  of the vault the host does not give to read, such as a `.docx`, now says
+  so in the page instead of "not in the folder". The embedding API is now
+  1.4.0 (`NoteVault.attachments`, the stored path and the notes followed in
+  the explorer's changes).
 - **The files inserted in the notes of a host's vault** (EMBED-016 to
   EMBED-018, IMG-010): when the host application keeps them (`notes.files`),
   the pictures, sounds, videos and PDF files of its vault are listed beside

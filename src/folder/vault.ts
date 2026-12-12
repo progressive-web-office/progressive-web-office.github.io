@@ -136,6 +136,30 @@ export class NoteVault {
     return (await this.indexed()).notesUsing(path, files);
   }
 
+  /**
+   * EMBED-019: the files (not notes) the notes insert or link to, each linked
+   * from the notes using it, for the graph; `files` are the files of the
+   * folder. From the storage's graph with its files when it gives them, only
+   * those of `files` (an older host gives them as written); else from the
+   * notes read, resolved as their pictures are.
+   */
+  async attachments(files: readonly string[]): Promise<{ from: string; to: string }[]> {
+    const graph = await this.fromStorage('graph', { attachments: true });
+    if (!graph) return (await this.indexed()).fileLinks(files);
+    const held = new Set(files.filter((p) => !/\.(md|markdown|base|canvas)$/i.test(p)));
+    const seen = new Set<string>();
+    const out: { from: string; to: string }[] = [];
+    for (const [a, b] of graph.edges) {
+      const from = graph.nodes[a];
+      const to = graph.nodes[b];
+      const key = `${a} ${b}`;
+      if (from?.kind !== 'note' || to?.kind !== 'attachment' || !held.has(to.path) || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ from: from.path, to: to.path });
+    }
+    return out;
+  }
+
   /** The notes, in path order: EMBED-012, as listed when the storage gives the graph; else as indexed. */
   async notePaths(): Promise<string[]> {
     if (this.provider.noteIndex?.graph && this.listing)

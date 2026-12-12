@@ -2633,16 +2633,19 @@ export class App {
       }
       const from = doc.folderPath;
       const to = from.includes('/') ? `${from.slice(0, from.lastIndexOf('/'))}/${name}` : name;
+      let moved: void | import('../fs').StorageMoved;
       try {
         if ((await provider.list(from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '')).some((e) => e.name === name)) throw new Error(t('file.renameExists', { name }));
-        await provider.move(from, to);
+        moved = await provider.move(from, to);
       } catch (err) {
         this.showError((err as Error).message);
         return this.renderHeader();
       }
-      await this.folderChanged({ type: 'rename', path: from, to, kind: 'file' });
+      // EMBED-020: at the path the storage answered, the notes whose links it rewrote told.
+      const now = moved ? moved.path : to;
+      await this.folderChanged({ type: 'rename', path: from, to: now, kind: 'file', ...(moved ? { updated: moved.updated, failed: moved.failed } : {}) });
       await this.folder.refresh();
-      this.folder.setCurrent(to);
+      this.folder.setCurrent(now);
     } else {
       doc.name = name;
       this.renderHeader();
@@ -2663,6 +2666,8 @@ export class App {
   }
 
   private async followFolderChange(change: import('../fs').ExplorerChange): Promise<void> {
+    // EMBED-020: the storage rewrote the links of the notes using a file it renamed or moved.
+    if (change.updated || change.failed) await this.linksFollowed(change.updated ?? [], change.failed ?? []);
     const doc = this.current;
     const { isInside } = await import('../fs');
     // FOLDER-005: links to a renamed note follow it.
@@ -2690,6 +2695,31 @@ export class App {
     }
     this.folder?.setCurrent(doc.folderPath);
     this.renderHeader();
+  }
+
+  /**
+   * EMBED-020: after a file renamed or moved by the storage, which rewrote the
+   * links of `updated` and could not those of `failed`: the index reads them
+   * again; the open note is read again when it has no unsaved changes, else
+   * the user is told its links changed on disk; the notes not updated are
+   * named.
+   */
+  private async linksFollowed(updated: string[], failed: string[]): Promise<void> {
+    const folder = this.folder;
+    for (const path of updated) await folder?.vault.changed(path).catch(() => undefined);
+    const messages: string[] = [];
+    const doc = this.current;
+    const open = doc?.folderPath;
+    if (doc && open && updated.includes(open)) {
+      if (this.dirty) messages.push(t('host.linksChangedOnDisk', { name: basename(open) }));
+      else {
+        delete doc.folderPath;
+        await this.openFromFolder(open);
+      }
+    }
+    if (failed.length) messages.push(t('host.linksNotUpdated', { notes: failed.join(', ') }));
+    if (messages.length) this.showError(messages.join(' '));
+    else if (updated.length) this.showNotice(t('vault.linksUpdated', { n: updated.length }));
   }
 
   private toggleFolderPanel(): void {
@@ -2740,8 +2770,13 @@ export class App {
     await this.withBusy(async () => {
       const { readBytes } = await import('../fs');
       const { provider } = folder;
-      const bytes = await (provider.openForEditing ? provider.openForEditing(path).then(async (b) => new Uint8Array(await b.arrayBuffer())) : readBytes(provider, path)).catch(() => undefined);
-      if (!bytes) return this.showError(t('folder.missing', { path }));
+      let unreadable = false;
+      const bytes = await (provider.openForEditing ? provider.openForEditing(path).then(async (b) => new Uint8Array(await b.arrayBuffer())) : readBytes(provider, path)).catch((err: unknown) => {
+        unreadable = err instanceof FsError && err.code === 'Unreadable';
+        return undefined;
+      });
+      // EMBED-020: a file the host's vault keeps without giving it to read (a .docx) says so.
+      if (!bytes) return this.showError(unreadable ? t('host.fileUnreadable', { name: basename(path) }) : t('folder.missing', { path }));
       // FILE-021: an archive inside the folder opens in its turn; other files can be downloaded.
       if (isArchive(bytes)) return void (await this.openArchive(basename(path), bytes));
       if (!detectFormat(basename(path), bytes)) {

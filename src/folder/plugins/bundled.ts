@@ -14,7 +14,9 @@ export const bundledAtlas = {
     data: ReturnType<typeof notesGraphData>,
     links: readonly { from: string; to: string }[],
     review: ReviewHost,
-    tags: (id: string) => readonly string[]
+    tags: (id: string) => readonly string[],
+    /** EMBED-019: the graph with the inserted files too, when the user shows them. */
+    withFiles?: () => Promise<ReturnType<typeof notesGraphData>>
   ) {
     if (!atlasEnabled()) return null;
     const { atlasWindow } = await import('../atlas/window');
@@ -26,6 +28,7 @@ export const bundledAtlas = {
       review,
       tags,
       linkCount: (id) => degree.get(id) ?? 0,
+      ...(withFiles ? { withFiles } : {}),
     });
   },
 };
