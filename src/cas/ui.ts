@@ -5,7 +5,7 @@
  */
 import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
-import { cancelOnEscape, loadMathLive } from '../math/mathlive';
+import { cancelOnEscape, loadMathLive, submitOnEnter } from '../math/mathlive';
 import { CAS_OPS, wrapOp, type CasOpId, type OpArgs } from './ops';
 import { sympyCell } from './sympy';
 
@@ -121,6 +121,7 @@ export async function editMathCell(host: HTMLElement, initial?: MathCellValue, f
       finish(false);
     });
     cancelOnEscape(dialog, field);
+    submitOnEnter(dialog, field, source, () => finish(true));
     host.append(dialog);
     if (keyboard) keyboard.container = dialog;
     if (typeof dialog.showModal === 'function') dialog.showModal();

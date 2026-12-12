@@ -46,3 +46,24 @@ export function cancelOnEscape(dialog: HTMLDialogElement, field: HTMLElement): v
     true,
   );
 }
+
+/**
+ * Enter answers a dialog from its math field (outside LaTeX mode, where
+ * MathLive keeps Enter to accept the LaTeX) or from its LaTeX source; with a
+ * modifier, Enter is left to MathLive (a new row of an array).
+ */
+export function submitOnEnter(dialog: HTMLDialogElement, field: HTMLElement, source: HTMLInputElement, submit: () => void): void {
+  dialog.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+      const path = e.composedPath();
+      const fromField = path.includes(field) && (field as HTMLElement & { mode?: string }).mode !== 'latex';
+      if (!fromField && !path.includes(source)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      submit();
+    },
+    true,
+  );
+}
