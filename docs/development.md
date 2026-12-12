@@ -217,6 +217,44 @@ A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
 
+### The vault of the host
+
+A host application that runs PWO's own page sets `globalThis.pwoHost`, or a
+promise of it, before PWO's main module runs. PWO then opens the host's
+vault as its only folder (EMBED-004):
+
+```js
+globalThis.pwoHost = { label: 'My vault', notes }
+```
+
+`notes` is a `NotebookHost` (`src/host/vault-provider.ts`). Notes are named
+by opaque identifiers, and every change carries the revision it was based
+on:
+
+| Call | Answers (`kind`) |
+|---|---|
+| `list()`, `listFolders()` | `[{ noteId, path }]`, `[path]` |
+| `read(noteId)` | `opened` (`path`, `source`, `revision`) |
+| `statNote(noteId)` | `stat` (`path`, `revision`) |
+| `write({ noteId, baseRevision, source })` | `saved` (`revision`) |
+| `createAt(path)` | `created` (`noteId`, `path`, `revision`) |
+| `createFolder(path)` | `created` or `exists` |
+| `renameNote({ noteId, baseRevision, name })` | `renamed` (`path`, `revision`); `name` has no extension |
+| `deleteNote({ noteId, baseRevision })` | `deleted` |
+| `renameFolder(path, name)`, `deleteFolder(path)` | `renamed` (`path`), `deleted` |
+
+Any of them may also answer `conflict`, `refused`, `invalid`, `exists` or
+`failed`.
+
+- **Saving** (EMBED-005): the note being edited keeps the revision it was
+  opened with, whatever the index reads of it meanwhile. On `conflict`,
+  `refused` or `failed`, the draft stays and the user chooses.
+- **Dialogs**: the explorer asks for names and confirmations in the page,
+  not with `window.prompt` or `confirm`, which a Tauri window refuses.
+- **Limits**: the vault holds notes only (`.md`, `.base`, `.canvas`); other
+  files are refused. Notes and folders are renamed in place, not moved to
+  another folder, because the contract has no call for it.
+
 ## Hooks for a host application
 
 An application that embeds PWO's editor (Ardoisix, for example) gives it a

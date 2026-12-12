@@ -33,6 +33,13 @@ export interface StorageProvider {
   write(path: string, data: Blob): Promise<void>;
   /** Update an existing file while holding a writer lock. Reject on a competing write. */
   updateExisting?(path: string, transform: (current: Blob) => Promise<Blob>): Promise<void>;
+  /**
+   * Read a file to edit it, and save what was edited (EMBED-005): the save is
+   * refused (`Conflict`) when the file changed since it was opened, whatever
+   * was read of it meanwhile. Without them, `read` and `write` are used.
+   */
+  openForEditing?(path: string): Promise<Blob>;
+  saveEdited?(path: string, data: Blob): Promise<void>;
   mkdir(path: string): Promise<void>;
   /** Rename or move a file or directory; the target must not exist. */
   move(from: string, to: string): Promise<void>;

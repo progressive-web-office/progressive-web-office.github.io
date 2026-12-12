@@ -25,6 +25,8 @@ import { pickFile, readFileBytes, replaceExtension, saveFile } from '../storage/
 import { forgetPlace, forgetPlaces, loadPlaces } from '../storage/places';
 import { toolGroup } from './tool-groups';
 import { captureDrop, droppedFolder, isFolderDrop } from '../fs/drop';
+import { FsError } from '../fs/types';
+import { HOST_VAULT_ID } from '../host/vault-provider';
 import { atlasEnabled } from '../folder/plugins/registry';
 import { renamedKeepingExtension, splitExtension } from '../core/filename';
 import type { AssistantPanel } from '../ai/panel';
@@ -126,6 +128,8 @@ export class App {
   private collab: import('../collab/ui').Collaboration | null = null;
   /** The open folder and its side panel (FOLDER-001). */
   private folder: import('../folder/panel').FolderPanel | null = null;
+  /** EMBED-004: the folder is the vault of the host application, the only one. */
+  private hostVault = false;
   /** GIT-017: the open folder is a Git working copy the application commits to. */
   private localRepo: import('../git/local').LocalRepo | undefined;
 
@@ -1074,7 +1078,7 @@ export class App {
         resolve(value);
       };
       const ok = button(okLabel, () => finish(true), { className: 'primary' });
-      dialog.append(h('h2', { id: 'confirm-title' }, title), h('p', {}, message), h('div', { class: 'dialog-actions' }, button(t('common.cancel'), () => finish(false)), ok));
+      dialog.append(h('h2', { id: 'confirm-title' }, title), message ? h('p', {}, message) : '', h('div', { class: 'dialog-actions' }, button(t('common.cancel'), () => finish(false)), ok));
       dialog.addEventListener('cancel', (e) => {
         e.preventDefault();
         finish(false);
@@ -1356,9 +1360,10 @@ export class App {
           button(t('start.newDrawing'), () => void this.newPicture('drawing'), { className: 'card drawing', icon: '✏️', title: t('draw.insertTitle') }),
           button(t('start.newPainting'), () => void this.newPicture('painting'), { className: 'card painting', icon: '🎨', title: t('paint.newTitle') }),
           button(t('start.open'), () => void this.pickAndOpen(), { className: 'card open', icon: '📂' }),
-          button(t('folder.open'), () => void this.openFolder(), { className: 'card folder', icon: '📁', title: t('folder.openTitle') }),
+          // EMBED-004: in a host application, its vault is the only folder.
+          this.hostVault ? null : button(t('folder.open'), () => void this.openFolder(), { className: 'card folder', icon: '📁', title: t('folder.openTitle') }),
           // FILE-031: the documents saved in this browser, as a folder to look through.
-          button(t('start.browserDocs'), () => void this.openBrowserDocuments(), { className: 'card browser-docs', icon: '🗄️', title: t('start.browserDocsTitle') }),
+          this.hostVault ? null : button(t('start.browserDocs'), () => void this.openBrowserDocuments(), { className: 'card browser-docs', icon: '🗄️', title: t('start.browserDocsTitle') }),
           // CAL-002: the calendar of the events kept as notes.
           button(t('cal.title'), () => void this.openCalendarApp(), { className: 'card calendar', icon: '📅', title: t('cal.cardTitle') }),
           // CONTACT-002: the people kept as notes.
@@ -1379,7 +1384,7 @@ export class App {
     );
     this.renderStart?.(recent);
     void this.offerDraft(recent);
-    void this.offerLastFolder(recent);
+    if (!this.hostVault) void this.offerLastFolder(recent);
     void this.offerBackup(recent);
     this.offerMove(recent);
     void this.resumeDeviceSync();
@@ -1535,6 +1540,7 @@ export class App {
 
   /** DEVSYNC-011: the documents of this browser, their state on the paired devices, the trash and the history. */
   async openBrowserDocuments(): Promise<void> {
+    if (this.hostVault) return;
     const { privateStorage } = await import('../fs');
     const files = await privateStorage('Documents', t('folder.browserStorage')).catch(() => null);
     if (!files) return this.showError(t('devsync.noStorage'));
@@ -2134,6 +2140,7 @@ export class App {
 
   /** Open a local folder as a project: its documents in a side panel. */
   async openFolder(): Promise<void> {
+    if (this.hostVault) return;
     const { canPickDirectory, pickDirectory, pickFileList, privateStorage } = await import('../fs');
     const { loadDavAccounts, davClient, davLabel } = await import('../webdav/ui');
     // FOLDER-006: a local folder, the browser's own storage, or a Nextcloud / WebDAV account.
@@ -2327,7 +2334,7 @@ export class App {
     });
     this.folder = new FolderPanel(folder, index, {
       open: (path, query) => void this.openFromFolder(path, query),
-      close: () => void this.closeFolder(),
+      ...(this.hostVault ? {} : { close: () => void this.closeFolder() }),
       changed: (change) => this.folderChanged(change),
       // FOLDER-017: notes rewritten by the panel (a tag renamed): the open one follows when it has no unsaved changes.
       notesChanged: async (paths) => {
@@ -2443,7 +2450,21 @@ export class App {
     });
   }
 
+  /**
+   * EMBED-004: the vault of the host application (the Ardoisix desktop and
+   * mobile applications) as the only folder: no folder picker, no folders of
+   * the browser, and it is not closed.
+   */
+  async openHostVault(host: import('../host/vault-provider').NotebookHost, label: string): Promise<boolean> {
+    const { HostVaultProvider } = await import('../host/vault-provider');
+    this.hostVault = true;
+    const opened = await this.setFolder(new HostVaultProvider(host, label));
+    if (!this.current) this.showStart();
+    return opened;
+  }
+
   private async closeFolder(): Promise<void> {
+    if (this.hostVault) return;
     if (!(await this.confirmArchiveClose())) return;
     this.folder?.dispose();
     this.folder?.element.remove();
@@ -2616,7 +2637,8 @@ export class App {
     }
     await this.withBusy(async () => {
       const { readBytes } = await import('../fs');
-      const bytes = await readBytes(folder.provider, path).catch(() => undefined);
+      const { provider } = folder;
+      const bytes = await (provider.openForEditing ? provider.openForEditing(path).then(async (b) => new Uint8Array(await b.arrayBuffer())) : readBytes(provider, path)).catch(() => undefined);
       if (!bytes) return this.showError(t('folder.missing', { path }));
       // FILE-021: an archive inside the folder opens in its turn; other files can be downloaded.
       if (isArchive(bytes)) return void (await this.openArchive(basename(path), bytes));
@@ -2661,7 +2683,8 @@ export class App {
     const path = format ? replaceExtension(doc.folderPath, fileExtension(target)) : doc.folderPath;
     try {
       const bytes = await this.withBusy(async () => doc.view.save!(target));
-      await folder.provider.write(path, new Blob([bytes as BlobPart]));
+      const data = new Blob([bytes as BlobPart]);
+      await (folder.provider.saveEdited ? folder.provider.saveEdited(path, data) : folder.provider.write(path, data));
       if (this.archiveChanged()) this.showNotice(t('zip.savedInside'));
       doc.folderPath = path;
       doc.name = basename(path);
@@ -2678,8 +2701,38 @@ export class App {
       // GIT-017: in a Git working copy, the save is offered as a commit.
       if (this.localRepo && (await import('../git/local-ui')).asksToCommit(folder.provider.id)) await this.commitLocal([path], true);
     } catch (err) {
+      if (folder.provider.id === HOST_VAULT_ID) return this.notSavedInVault(err, path, format);
       this.showError(t('error.save', { message: (err as Error).message }));
     }
+  }
+
+  /**
+   * EMBED-005: a note the vault of the host application did not save. The
+   * draft stays, unsaved; the user keeps it, tries again, or opens the
+   * vault's version instead.
+   */
+  private async notSavedInVault(err: unknown, path: string, format?: DocumentFormat): Promise<void> {
+    const name = basename(path);
+    const code = err instanceof FsError ? err.code : undefined;
+    if (code === 'Permission' || code === 'ReadOnly') return this.showError(t('host.refused', { name }));
+    const keep = t('host.keepMine');
+    const reload = t('host.reload');
+    const retry = t('host.retry');
+    const conflict = code === 'Conflict';
+    const choice = conflict
+      ? await this.choose(t('host.conflictTitle'), t('host.conflictMessage', { name }), [keep, reload], keep, t('common.continue'), true)
+      : await this.choose(t('host.failedTitle'), t('host.failedMessage', { name }), [retry, keep, reload], retry, t('common.continue'), true);
+    if (choice === retry) return this.saveToFolder(format);
+    if (choice !== reload) return;
+    const doc = this.current;
+    if (!doc || doc.folderPath !== path) return;
+    // The draft is given up only once the vault's version can be read.
+    const there = await this.folder?.provider.read(path).catch(() => undefined);
+    if (!there) return this.showError(t('folder.missing', { path }));
+    this.dirty = false;
+    this.discardDraft();
+    delete doc.folderPath;
+    await this.openFromFolder(path);
   }
 
   /** GIT-014, GIT-017: what can be done in a Git working copy. */
@@ -3299,10 +3352,11 @@ export class App {
   }
 
   /** Modal choice dialog (MD-017). */
-  choose(title: string, message: string, options: string[], preselected: string, okLabel = t('common.open')): Promise<string | null> {
+  /** `prose`: the options are sentences, not names of files (shown in the text's font). */
+  choose(title: string, message: string, options: string[], preselected: string, okLabel = t('common.open'), prose = false): Promise<string | null> {
     return new Promise((resolve) => {
       const name = 'choice';
-      const list = h('div', { class: 'choices', role: 'radiogroup', 'aria-label': title });
+      const list = h('div', { class: prose ? 'choices prose' : 'choices', role: 'radiogroup', 'aria-label': title });
       for (const opt of options) {
         const input = h('input', { type: 'radio', name, value: opt, checked: opt === preselected });
         list.append(h('label', { class: 'choice' }, input, ` ${opt}`));

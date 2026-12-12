@@ -193,6 +193,7 @@ button.doc-name:hover { border-color: var(--border); background: var(--sel); }
 .dialog h2 { margin-top: 0; font-size: 1.2rem; }
 .choices { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 12px 0; }
 .choice { display: flex; gap: 8px; align-items: center; font-family: ui-monospace, monospace; }
+.choices.prose .choice { font-family: inherit; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* EMBED-013: questions asked in the page (src/app/dialogs.ts). */
 .ask-dialog { min-width: min(360px, calc(100vw - 32px)); }

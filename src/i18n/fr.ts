@@ -3792,4 +3792,14 @@ export const fr: Record<MessageKey, string> = {
   'calc.reuse': 'Reprendre',
   'calc.useResult': 'Utiliser le résultat',
   'calc.copy': 'Copier',
+  // EMBED-005: saving to the vault of a host application.
+  'host.vault': 'Coffre',
+  'host.conflictTitle': 'Modifiée dans le coffre',
+  'host.conflictMessage': '« {name} » a été modifiée ailleurs depuis son ouverture ici. Votre version est toujours là, non enregistrée.',
+  'host.keepMine': 'Garder ma version',
+  'host.reload': 'Ouvrir la version du coffre (la mienne est perdue)',
+  'host.refused': 'Le coffre a refusé d’enregistrer « {name} ». Votre version est toujours là, non enregistrée.',
+  'host.failedTitle': 'Non enregistrée',
+  'host.failedMessage': 'Le coffre n’a pas pu enregistrer « {name} ». Votre version est toujours là, non enregistrée.',
+  'host.retry': 'Réessayer',
 };
