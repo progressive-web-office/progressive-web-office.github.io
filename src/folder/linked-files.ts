@@ -2,7 +2,7 @@
  * EMBED-016, EMBED-018: the file of the folder a picture of a note links to —
  * deleted through the storage that asks the user (a host application's
  * vault), or given the picture as edited: the file replaced, or a copy made
- * next to the note.
+ * next to the note. EMBED-023: a new picture of a note, a file next to it.
  */
 import { extensionForType, mediaTypeForName } from '../document/model';
 import { basename, dirname, extname, findPath, FsError, join, normalize, relative, sha256Hex, type StorageProvider } from '../fs';
@@ -83,6 +83,39 @@ export async function saveEditedPicture(o: EditedPicture): Promise<string | null
       return relative(o.note, normalize(outcome.path));
     }
     await o.provider.write(target, new Blob([o.edited.bytes as BlobPart]));
+    return relative(o.note, target);
+  }
+  throw new Error(writeFailure('exists', name));
+}
+
+/**
+ * EMBED-023: a new picture of a note (a drawing, a painting) written as a file
+ * next to it, under `name` when it is free, else numbered ("drawing (2).svg"),
+ * with the extension of its type. Through the host application, a new file
+ * (no base): the host may store it elsewhere, and the link follows the path
+ * it answers. The link the note writes, relative to it. Rejects with a
+ * message to show when the file could not be written.
+ */
+export async function storeNewPicture(o: { provider: StorageProvider; note: string; bytes: Uint8Array; mediaType: string; name: string }): Promise<string> {
+  const ext = extensionForType(o.mediaType);
+  const stem = o.name.slice(0, o.name.length - extname(o.name).length) || 'picture';
+  const name = mediaTypeForName(o.name) === o.mediaType ? o.name : `${stem}.${ext}`;
+  const dir = dirname(o.note);
+  const host = o.provider.insertedFiles;
+  const taken = new Set((await o.provider.list(dir).catch(() => [])).map((e) => e.name.toLowerCase()));
+  const free = (): string => (taken.has(name.toLowerCase()) ? copyName(name, taken) : name);
+  for (let tries = 0; tries < 100; tries++) {
+    const target = join(dir, free());
+    if (host) {
+      const outcome = await host.write(target, o.bytes);
+      if (outcome.kind === 'exists') {
+        taken.add(basename(target).toLowerCase());
+        continue;
+      }
+      if (outcome.kind !== 'saved') throw new Error(writeFailure(outcome.kind, basename(target)));
+      return relative(o.note, normalize(outcome.path));
+    }
+    await o.provider.write(target, new Blob([o.bytes as BlobPart]));
     return relative(o.note, target);
   }
   throw new Error(writeFailure('exists', name));

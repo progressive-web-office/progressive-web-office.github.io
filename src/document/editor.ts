@@ -35,7 +35,7 @@ import { loadPaper, PAPERS, savePaper, type PaperPreference } from '../app/paper
 import { LENGTH_UNITS, loadLengthUnit, loadRulerSides, RULERS_EVENT, saveLengthUnit, saveRulerSides, UNIT_EVENT, type LengthUnit, type RulerSides } from './units';
 import { writeLatex } from './latex-writer';
 import { readLatex } from './latex-reader';
-import { addResource, allParagraphs, cleanPageSetup, defaultGeometry, isFillRun, isLandscape, paperName, textHeight, textWidth, type PageGeometry, FIELD_KINDS, INPUT_KINDS, type InputKind, fieldValue, newAnchor, wordCount, type CodeLang, type FieldContext, type FieldKind, type FieldFormat, type FieldRun, type Run, type Align, type Block, type ParagraphStyle, type RichDocument, type Revision } from './model';
+import { addResource, allParagraphs, extensionForType, cleanPageSetup, defaultGeometry, isFillRun, isLandscape, paperName, textHeight, textWidth, type PageGeometry, FIELD_KINDS, INPUT_KINDS, type InputKind, fieldValue, newAnchor, wordCount, type CodeLang, type FieldContext, type FieldKind, type FieldFormat, type FieldRun, type Run, type Align, type Block, type ParagraphStyle, type RichDocument, type Revision } from './model';
 import type { CodeRunner } from '../code/runner';
 import { blockToPm, blocksToPm, pmCiteRuns, pmCrossTargets, pmToBlocks, type PmCrossRefs } from './pm/convert';
 import { concealedDoc, livePlugin } from './pm/live';
@@ -3181,6 +3181,24 @@ export class DocumentEditor implements EditorView {
     return { attrs: { src: saved }, name };
   }
 
+  /**
+   * EMBED-023: a new picture of a note kept as a file next to it, through the
+   * folder or the host; the link, and the file's name. Without a folder (or
+   * when storing failed, told), the picture is kept in the note itself.
+   */
+  private async storeNewPicture(bytes: Uint8Array, mediaType: string, name: string): Promise<{ attrs: Record<string, unknown>; name?: string }> {
+    const store = this.ctx.linkedFiles?.()?.store;
+    let src: string | null | undefined;
+    try {
+      src = store ? await store(bytes, mediaType, name) : undefined;
+    } catch (err) {
+      this.ctx.notify?.((err as Error).message);
+      src = undefined;
+    }
+    if (!src) return { attrs: {} };
+    return { attrs: { src }, name: src.split('/').pop() ?? src };
+  }
+
   /** IMG-010: a picture out of the note; its file, if any, stays. */
   private removePicture(pos: number, node: PmNode): void {
     const at = this.findPicture(pos, node);
@@ -3250,8 +3268,13 @@ export class DocumentEditor implements EditorView {
     if (initial && !initial.alt && node?.attrs.alt) initial.alt = node.attrs.alt as string;
     const drawing = await editDrawing(this.element, initial);
     if (!drawing) return this.refocus();
-    const key = addResource(this.doc, new TextEncoder().encode(toSvg(drawing)), 'image/svg+xml', res?.name ?? 'drawing.svg');
-    const attrs = { image: key, alt: drawing.alt ?? null, width: drawing.width, height: drawing.height };
+    const bytes = new TextEncoder().encode(toSvg(drawing));
+    // EMBED-018: a drawing linked to a file: the file replaced, or a copy, as the user chooses.
+    // EMBED-023: a new drawing of a note: a file next to it.
+    const link = node && res ? await this.keepLinkedPicture(node, bytes, 'image/svg+xml', res.data) : await this.storeNewPicture(bytes, 'image/svg+xml', 'drawing.svg');
+    if (!link) return this.refocus();
+    const key = addResource(this.doc, bytes, 'image/svg+xml', link.name ?? res?.name ?? 'drawing.svg');
+    const attrs = { ...link.attrs, image: key, alt: drawing.alt ?? null, width: drawing.width, height: drawing.height };
     const current = pos !== undefined ? this.view.state.doc.nodeAt(pos) : null;
     if (pos !== undefined && current?.type === schema.nodes.image) this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
     else this.command(insertInline(schema.nodes.image!.create(attrs)));
@@ -3269,7 +3292,8 @@ export class DocumentEditor implements EditorView {
     const bytes = painted && res ? await (await import('../images/metadata-dialog')).afterReencoding(this.element, res.data, painted.bytes) : painted?.bytes;
     if (!painted || !bytes) return this.refocus();
     // EMBED-018: a picture linked to a file: the file replaced, or a copy, as the user chooses.
-    const link = node && res ? await this.keepLinkedPicture(node, bytes, painted.mediaType, res.data) : { attrs: {} };
+    // EMBED-023: a new painting of a note: a file next to it.
+    const link = node && res ? await this.keepLinkedPicture(node, bytes, painted.mediaType, res.data) : await this.storeNewPicture(bytes, painted.mediaType, `painting.${extensionForType(painted.mediaType)}`);
     if (!link) return this.refocus();
     const key = addResource(this.doc, bytes, painted.mediaType, link.name ?? res?.name ?? 'picture.png');
     const current = pos !== undefined ? this.view.state.doc.nodeAt(pos) : null;
@@ -3277,7 +3301,7 @@ export class DocumentEditor implements EditorView {
       // The shown width is kept (no wider than the picture), the height follows.
       const width = Math.min((current.attrs.width as number | null) ?? painted.width, painted.width);
       this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...link.attrs, image: key, width, height: Math.round((width * painted.height) / painted.width) }));
-    } else this.command(insertInline(schema.nodes.image!.create({ image: key, width: painted.width, height: painted.height })));
+    } else this.command(insertInline(schema.nodes.image!.create({ ...link.attrs, image: key, width: painted.width, height: painted.height })));
     this.refocus();
   }
 

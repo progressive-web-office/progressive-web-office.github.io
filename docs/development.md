@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.5.0",
+    "api": "1.6.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.5.0`. It follows
+The embedding API version is `1.6.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -187,7 +187,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 |---|---|
 | `EMBED_API` | The version of this API |
 | `BUILD` | PWO's version, commit, build date and open-source components |
-| `DocumentEditor` | The text and Markdown editor; its `ViewContext` may give `linkedFiles` (since 1.3.0) |
+| `DocumentEditor` | The text and Markdown editor; its `ViewContext` may give `linkedFiles` (since 1.3.0), whose `saveEdited` is also called for a drawing redrawn and whose `store` keeps a new drawing or painting as a file next to the note (since 1.6.0); see [Hooks for a host application](#hooks-for-a-host-application) |
 | `MemoryProvider` | A file system held in memory |
 | `allParagraphs` | Every paragraph of a document, tables and cells included |
 | `paragraphText` | The text of a paragraph |
@@ -413,9 +413,11 @@ of them may reject, and PWO shows the message in the page:
   unclean path, or a type other than picture, sound, video or PDF;
   `tooLarge` is over 64 MiB; `refused` a read-only vault. PWO uses the
   `path` answered. A picture opened from the explorer and saved, and a
-  picture of a note retouched or painted (EMBED-018), are written over the
-  bytes read; a copy is made next to the note under a free name such as
-  `photo (2).png`, the next name tried on `exists`.
+  picture of a note retouched, painted or redrawn (EMBED-018), are written
+  over the bytes read; a copy is made next to the note under a free name
+  such as `photo (2).png`, the next name tried on `exists`. A new drawing or
+  painting of a note (EMBED-023) is a new file next to the note,
+  `drawing.svg` or `painting.png` or the next free name.
 - A file listed whose `read` answers `null` (a document such as `.docx`)
   opens with a message in the page saying that it cannot be read from the
   vault, in the language of the interface.
@@ -456,21 +458,41 @@ other files and what becomes of them:
   `embedFile` is given, unless this is `false`. It does not start while a
   mouse button is held, and after a key (other than a modifier) it is
   hidden and none starts until the pointer moves.
-- `linkedFiles()` (EMBED-016, EMBED-018, since 1.3.0) gives the files the
-  pictures of the note link to (`![](photo.png)`, `![[photo.png]]`), or
-  `undefined` when the document is not a note of a folder. `src` is the
-  link as written in the note:
+- `linkedFiles()` (EMBED-016, EMBED-018, EMBED-023, since 1.3.0) gives the
+  files the pictures of the note link to (`![](photo.png)`, `![[photo.png]]`),
+  or `undefined` when the document is not a note of a folder. A host that
+  embeds the editor implements this `LinkedFiles` (`src/app/views.ts`)
+  itself; PWO's own application implements it for its folders and for a
+  host's vault. `src` is the link as written in the note, relative to it:
   - `delete(src)`, when the storage asks the user itself, adds "Delete the
     file…" to the menu of such a picture. It answers `'deleted'` (the
     picture then leaves the note) or `'cancelled'`, and rejects with a
     message the editor shows.
   - `saveEdited(src, { bytes, mediaType }, original)` is called once such a
-    picture was retouched or painted: ask the user, write, and answer the
+    picture was retouched, painted or, for an SVG drawing, redrawn (since
+    1.6.0): ask the user, write, and answer the
     link the note now writes (the same when the file was replaced, the
     copy's otherwise), `null` to keep the previous picture, or `undefined`
     when the link names no file. Without `linkedFiles`, or on `undefined`,
     the edited picture is kept in the note itself rather than lost behind
     its old link.
+  - `store(bytes, mediaType, name)` (optional, since 1.6.0) is called for a
+    new drawing (`'image/svg+xml'`, `name` `drawing.svg`) or painting
+    (`painting.png`) inserted in the note. Write it as a new file next to
+    the note, or where the host keeps the files of its notes, under a free
+    name (`drawing (2).svg` when `drawing.svg` is taken), and answer its
+    link relative to the note, unencoded, which the picture's `src` then
+    holds. Answer `undefined` when there is no file storage, and `null`
+    when storing failed and the user was told: in both cases the picture is
+    kept inside the note, as without `store`. A rejection is shown to the
+    user and keeps the picture inside the note too. PWO's application
+    writes through `files.write` without a base in a host's vault, and
+    through the folder's storage otherwise.
+- A host that reads notes itself with `readMarkdown(text, { resolveImage })`
+  must also pass `keepImageLinks: true`, so that each resolved picture keeps
+  the link it was written with. Without it, the pictures are read as data
+  only: they have no link for `linkedFiles()` to act on, and saving the note
+  writes every one of them into it as a `data:` URI.
 
 ## Markdown interoperability fixtures
 

@@ -116,3 +116,90 @@ test('on request, the graph of a plain folder shows the files the notes use, eac
   await expect(status).toHaveText('Notes: 2 · links: 1 · links to notes not written yet: 3', { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
+
+/** A rectangle drawn in the drawing editor, from one point of the drawing to another. */
+async function rectangle(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await dialog.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
+  const stage = dialog.locator('svg.draw-stage');
+  const box = (await stage.boundingBox())!;
+  const [, , w, h] = ((await stage.getAttribute('viewBox')) ?? '').split(' ').map(Number) as [number, number, number, number];
+  const at = ([x, y]: [number, number]): [number, number] => [box.x + (x * box.width) / w, box.y + (y * box.height) / h];
+  await page.mouse.move(...at(from));
+  await page.mouse.down();
+  await page.mouse.move(...at(to), { steps: 4 });
+  await page.mouse.up();
+}
+
+test('a new drawing or painting of a note is a file next to it, linked from the note (EMBED-023)', async ({ page }) => {
+  const errors = await openApp(page);
+  await fakeFolder(page, { 'notes/a.md': '# A\n\nText.\n', 'notes/drawing.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+  await openLocalFolder(page);
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await panel.getByRole('button', { name: 'notes', exact: true }).click();
+  await panel.getByRole('button', { name: 'a.md' }).click();
+  await page.locator('.doc-page p').last().click();
+  await page.keyboard.press('End');
+
+  // A drawing: "drawing.svg" is taken, the next free name is used.
+  await page.getByRole('button', { name: 'Drawing or schematic…' }).first().click();
+  await rectangle(page, [40, 40], [140, 100]);
+  await page.getByRole('dialog', { name: 'Drawing' }).getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => stored(page, 'notes/drawing (2).svg')).toContain('<metadata id="pwo-drawing">');
+  await expect(panel.getByRole('button', { name: 'drawing (2).svg' })).toBeVisible();
+
+  // A painting: a PNG file next to the note.
+  await page.getByRole('button', { name: 'Painting (new picture)…' }).first().click();
+  const painting = page.getByRole('dialog', { name: 'Painting' });
+  const box = (await painting.locator('canvas.paint-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5, { steps: 4 });
+  await page.mouse.up();
+  await painting.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => stored(page, 'notes/painting.png')).toEqual(expect.any(Array));
+
+  // The note links to them, it does not hold them.
+  await page.locator('.header-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => stored(page, 'notes/a.md')).toMatch(/!\[\]\(drawing%20\(2\)\.svg\).*!\[\]\(painting\.png\)/s);
+  expect(await stored(page, 'notes/a.md')).not.toContain('data:');
+  expect(errors).toEqual([]);
+});
+
+test('a drawing of a note redrawn replaces its file, or is saved as a copy next to the note (EMBED-018)', async ({ page }) => {
+  const errors = await openApp(page);
+  await fakeFolder(page, {
+    'Galerie/Dessin.md': '![Croquis](croquis.svg)\n',
+    'Galerie/croquis.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><circle cx="50" cy="50" r="30" fill="#ff0000"/></svg>',
+  });
+  await openLocalFolder(page);
+  const panel = page.getByRole('complementary', { name: 'Folder' });
+  await panel.getByRole('button', { name: 'Galerie', exact: true }).click();
+  await panel.getByRole('button', { name: 'Dessin.md' }).click();
+  const img = page.getByRole('textbox', { name: 'Document' }).getByRole('img', { name: 'Croquis' });
+  const redraw = async (): Promise<void> => {
+    await img.click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Edit the drawing' }).click();
+    await expect(page.getByRole('dialog', { name: 'Drawing' }).locator('.draw-objects button', { hasText: 'Ellipse' })).toHaveCount(1);
+    await rectangle(page, [100, 20], [180, 100]);
+    await page.getByRole('dialog', { name: 'Drawing' }).getByRole('button', { name: 'Done' }).click();
+  };
+
+  // Replaced: the file is the new drawing, the link stays.
+  await redraw();
+  const choice = page.getByRole('dialog', { name: /“croquis\.svg”/ });
+  await expect(choice.getByLabel('Replace the file (used by 1 note)')).toBeChecked();
+  await answer(page);
+  await expect.poll(() => stored(page, 'Galerie/croquis.svg')).toContain('<metadata id="pwo-drawing">');
+  await page.locator('.header-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => stored(page, 'Galerie/Dessin.md')).toBe('![Croquis](croquis.svg)\n');
+
+  // A copy next to the note, the note linked to it.
+  await redraw();
+  await page.getByRole('dialog', { name: /“croquis\.svg”/ }).getByLabel('Save a copy next to the note').check();
+  await answer(page);
+  await expect.poll(() => stored(page, 'Galerie/croquis (2).svg')).toContain('<metadata id="pwo-drawing">');
+  await page.locator('.header-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => stored(page, 'Galerie/Dessin.md')).toBe('![Croquis](croquis%20(2).svg)\n');
+  expect(errors).toEqual([]);
+});

@@ -1278,6 +1278,18 @@ export class App {
             if (saved) await folder.refresh();
             return saved;
           },
+          // EMBED-023: a new drawing or painting of the note, a file next to it.
+          store: async (bytes, mediaType, name) => {
+            const { storeNewPicture } = await import('../folder/linked-files');
+            try {
+              const src = await storeNewPicture({ provider: folder.provider, note, bytes, mediaType, name });
+              await folder.refresh();
+              return src;
+            } catch (err) {
+              this.showNotice((err as Error).message);
+              return null;
+            }
+          },
         };
       },
     };

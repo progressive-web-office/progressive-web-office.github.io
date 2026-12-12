@@ -10,6 +10,21 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **Drawings and paintings of a note kept as files next to it** (EMBED-023,
+  EMBED-018): in a note of a folder or of a host's vault, a new drawing
+  (*Drawing or schematic…*) or painting (*Painting (new picture)…*) is
+  written as a file next to the note, `drawing.svg` or `painting.png`, or
+  the next free name (`drawing (2).svg`), and the note links to it instead
+  of holding it. In a host's vault the host writes it as a new file (no
+  base) and may keep it where its settings say; the link follows the path
+  it answers. A drawing linked to a file and redrawn now asks, as a
+  retouched or painted picture does, whether to replace the file (saying
+  how many notes use it) or to save a copy next to the note, instead of
+  being put in the note and losing its link. A document outside a folder
+  keeps its pictures inside, as before. The `LinkedFiles` hook of the
+  editor's `ViewContext`, which a host embedding the editor implements,
+  gains an optional `store(bytes, mediaType, name)` answering the link, and
+  is documented in docs/development.md; the embedding API is now 1.6.0.
 - **Ink in InkML** (DRAW-025): the freehand and highlighter strokes of a
   drawing are also described in the W3C Ink Markup Language, in an `<ink>`
   element of the SVG's metadata: a trace format with the channels X, Y and F

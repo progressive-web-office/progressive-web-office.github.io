@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryProvider, listFiles, type StorageFiles, type StorageProvider } from '../src/fs';
 import { noteEntry } from '../src/folder/note-index';
 import { NoteVault } from '../src/folder/vault';
-import { copyName, deleteLinkedFile, saveEditedPicture, sha256Hex } from '../src/folder/linked-files';
+import { copyName, deleteLinkedFile, saveEditedPicture, sha256Hex, storeNewPicture } from '../src/folder/linked-files';
 
 // EMBED-016, EMBED-018: the file of the folder a picture of a note links to, deleted, replaced or copied.
 
@@ -154,5 +154,47 @@ describe('EMBED-016 EMBED-018 the files kept by the host application', () => {
     // A storage that does not ask: never deleted from here.
     await expect(deleteLinkedFile({ remove } as unknown as StorageProvider, ['a.md', 'img/photo.png'], 'a.md', 'img/photo.png')).rejects.toThrow();
     expect(remove).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('EMBED-023 a new picture of a note kept as a file next to it', () => {
+  it('writes it next to the note under a free name, and gives the link the note writes', async () => {
+    const provider = new MemoryProvider('m', 'M', { 'notes/a.md': '# A', 'notes/Drawing.svg': 'taken', 'other/drawing (2).svg': 'elsewhere' });
+    const svg = new TextEncoder().encode('<svg/>');
+    expect(await storeNewPicture({ provider, note: 'notes/a.md', bytes: svg, mediaType: 'image/svg+xml', name: 'drawing.svg' })).toBe('drawing (2).svg');
+    expect(new TextDecoder().decode(new Uint8Array(await (await provider.read('notes/drawing (2).svg')).arrayBuffer()))).toBe('<svg/>');
+    expect(await storeNewPicture({ provider, note: 'notes/a.md', bytes: svg, mediaType: 'image/svg+xml', name: 'drawing.svg' })).toBe('drawing (3).svg');
+    // At the root, under its own name when it is free; the extension of its type.
+    expect(await storeNewPicture({ provider, note: 'b.md', bytes: new Uint8Array([1]), mediaType: 'image/png', name: 'painting' })).toBe('painting.png');
+    expect(await bytes(provider, 'painting.png')).toEqual([1]);
+  });
+
+  it('writes it through the host as a new file, trying the next name when one is taken, and links the path stored', async () => {
+    const store = new Map<string, Uint8Array>();
+    const calls: string[] = [];
+    const files: StorageFiles = {
+      list: async () => [...store.keys()],
+      read: async (p) => store.get(p) ?? null,
+      uses: async () => null,
+      delete: async (p) => ({ kind: 'deleted', path: p }),
+      write: async (p, b, base) => {
+        calls.push(`write ${p} ${base ?? 'new'}`);
+        // The host puts it where its settings say.
+        const at = p.replace('notes/', 'notes/attachments/');
+        if (store.has(at)) return { kind: 'exists' };
+        store.set(at, b);
+        return { kind: 'saved', path: at };
+      },
+    };
+    const provider = new MemoryProvider('m', 'M', { 'notes/a.md': '# A' });
+    Object.assign(provider, { insertedFiles: files });
+    expect(await storeNewPicture({ provider, note: 'notes/a.md', bytes: new Uint8Array([1]), mediaType: 'image/svg+xml', name: 'drawing.svg' })).toBe('attachments/drawing.svg');
+    expect(calls).toEqual(['write notes/drawing.svg new']);
+    calls.length = 0;
+    expect(await storeNewPicture({ provider, note: 'notes/a.md', bytes: new Uint8Array([2]), mediaType: 'image/svg+xml', name: 'drawing.svg' })).toBe('attachments/drawing (2).svg');
+    expect(calls).toEqual(['write notes/drawing.svg new', 'write notes/drawing (2).svg new']);
+    // Refused by the host: a message to show.
+    files.write = async () => ({ kind: 'refused' });
+    await expect(storeNewPicture({ provider, note: 'notes/a.md', bytes: new Uint8Array([3]), mediaType: 'image/png', name: 'painting.png' })).rejects.toThrow(/painting/);
   });
 });
