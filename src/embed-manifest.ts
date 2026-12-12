@@ -41,7 +41,7 @@ const RUNTIME = {
 export type RuntimeKey = keyof typeof RUNTIME;
 
 /** Version of the embedding API (EMBED-003): a new export raises the minor number, a removed or changed one the major. */
-export const EMBED_API = '1.6.0';
+export const EMBED_API = '1.7.0';
 
 export const EMBED_ENTRY = 'embed';
 export const EMBED_FILE = 'embed.js';

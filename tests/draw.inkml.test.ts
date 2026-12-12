@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromInkml, INKML_NS, isInkml, toInkml } from '../src/draw/inkml';
+import { emptyDrawing as blank } from '../src/draw/model';
 import { emptyDrawing, type Drawing, type FreeShape } from '../src/draw/model';
 import { fromSvg, toSvg } from '../src/draw/svg';
 
@@ -142,5 +143,52 @@ describe('DRAW-025 the ink inside the SVG of a drawing', () => {
   it('opens the drawings saved before the ink, as they were', () => {
     const old = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50" font-family="sans-serif"><metadata id="pwo-drawing">{&quot;width&quot;:100,&quot;height&quot;:50,&quot;grid&quot;:10,&quot;showGrid&quot;:true,&quot;shapes&quot;:[{&quot;id&quot;:&quot;d&quot;,&quot;kind&quot;:&quot;free&quot;,&quot;points&quot;:[[0,0],[5,5]]}]}</metadata><path data-id="d" d="M0 0L5 5" stroke="#000000" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     expect(fromSvg(old)).toEqual({ width: 100, height: 50, grid: 10, showGrid: true, shapes: [{ id: 'd', kind: 'free', points: [[0, 0], [5, 5]] }] });
+  });
+});
+
+describe('EMBED-024 compact ink for a sketch kept in a note', () => {
+  const precise: FreeShape = {
+    id: 'q',
+    kind: 'free',
+    points: [[10.123, 20.456], [30.987, 40.04], [55.55, 60.06]],
+    pressure: [0.2345, 0.5, 0.9876],
+    time: [0, 16, 33],
+    tilt: [[10, -5], [12, -4], [15, 0]],
+    stroke: '#112233',
+    width: 3,
+  };
+
+  it('writes X, Y and F only, rounded, without declaration nor spaces between elements', () => {
+    const text = toInkml(drawing(precise), { compact: true });
+    expect(text.startsWith('<ink xmlns="http://www.w3.org/2003/InkML">')).toBe(true);
+    expect(text).not.toMatch(/<\?xml|>\s+<|\n/);
+    expect(text).not.toMatch(/name="(T|OTx|OTy)"/);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect([...doc.getElementsByTagNameNS(INKML_NS, 'channel')].map((c) => c.getAttribute('name'))).toEqual(['X', 'Y', 'F']);
+    expect(doc.getElementsByTagNameNS(INKML_NS, 'trace')[0]!.textContent).toBe('10.1 20.5 0.23,31 40 0.5,55.6 60.1 0.99');
+    // Read back: the same stroke, rounded, its colour and width kept, no time nor tilt.
+    const [back] = strokes(fromInkml(text));
+    expect(back).toEqual({ kind: 'free', points: [[10.1, 20.5], [31, 40], [55.6, 60.1]], pressure: [0.23, 0.5, 0.99], stroke: '#112233', width: 3 });
+  });
+
+  it('keeps strokes without pressure as they are, beside pen strokes', () => {
+    const text = toInkml(drawing(mouse, precise), { compact: true });
+    const back = strokes(fromInkml(text));
+    expect(back[0]).toEqual({ kind: 'free', points: [[10, 10], [20.5, 14], [30, 12.3]], stroke: '#000000', width: 2 });
+    expect(back[1]!.pressure).toEqual([0.23, 0.5, 0.99]);
+  });
+
+  it('is smaller than the full ink, which stays as it was', () => {
+    const d = drawing(full, precise);
+    expect(toInkml(d, { compact: true }).length).toBeLessThan(toInkml(d).length / 1.5);
+    expect(toInkml(d, { compact: false })).toBe(toInkml(d));
+    expect(toInkml(d).startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+  });
+
+  it('opens an empty ink as an empty sketch of the usual size', () => {
+    const d = fromInkml('<ink xmlns="http://www.w3.org/2003/InkML"/>');
+    expect(d.shapes).toEqual([]);
+    expect([d.width, d.height]).toEqual([blank().width, blank().height]);
   });
 });

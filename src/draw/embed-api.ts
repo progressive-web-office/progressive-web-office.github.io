@@ -7,7 +7,7 @@ import { drawingStatus } from './digest';
 import { fromInkml, INKML_NS, toInkml } from './inkml';
 import type { Drawing } from './model';
 import { drawingFromSvg } from './open';
-import { isDrawing, toSvg } from './svg';
+import { fromSvg, isDrawing, pictureSvg, toSvg } from './svg';
 
 export { drawingStatus, isDrawing };
 
@@ -19,6 +19,12 @@ export interface HostDrawOptions {
   full?: boolean;
   /** The title of the editor. */
   title?: string;
+  /**
+   * EMBED-024: how ink given back is written: 'full' (by default) with every
+   * channel the pen gave, or 'compact' for a sketch kept in a note: X, Y and
+   * F only, rounded, without declaration nor whitespace.
+   */
+  ink?: 'compact' | 'full';
 }
 
 /**
@@ -54,11 +60,59 @@ export async function editDrawing(host: HTMLElement, text: string | null, option
   // DRAW-026: a drawing changed elsewhere asks which one to edit; cancelled, nothing is edited.
   else initial = text?.trim() ? await drawingFromSvg(text) : undefined;
   if (initial === null) return null;
-  const { full, title } = options;
+  const { full, title, ink: inkForm } = options;
   const tool = options.tool ?? (ink ? 'free' : undefined);
   const { editDrawing: openEditor } = await import('./editor');
   const drawing = await openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}) });
   if (!drawing) return null;
   // As the application saves an .inkml file: ink while it is only strokes.
-  return ink && drawing.shapes.every((s) => s.kind === 'free') ? toInkml(drawing) : toSvg(drawing);
+  return ink && drawing.shapes.every((s) => s.kind === 'free') ? toInkml(drawing, { compact: inkForm === 'compact' }) : toSvg(drawing);
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Takes out what could run in an SVG shown inline: scripts, event handlers, javascript: links; whether there was any. */
+function harmless(root: Element): boolean {
+  let found = false;
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (el.localName === 'script') {
+      el.remove();
+      found = true;
+      continue;
+    }
+    for (const attr of [...el.attributes]) {
+      if (/^on/i.test(attr.name) || (/(^|:)href$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+        el.removeAttribute(attr.name);
+        found = true;
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * EMBED-024: the picture of a drawing for a host to show (as an image), drawn
+ * as the editor draws it, without opening the editor: a drawing made here
+ * drawn again from its editable drawing, InkML ink drawn with its pressure and
+ * brushes, an SVG made elsewhere, or a drawing whose visible part another
+ * program changed, as it shows. Without the editable drawing (smaller, and
+ * nothing to edit in a picture), scripts and event handlers; null for a text
+ * that is not a drawing.
+ */
+export async function drawingSvg(text: string): Promise<string | null> {
+  const format = drawingFormat(text);
+  if (format === 'inkml') return pictureSvg(fromInkml(text));
+  if (format !== 'svg') return null;
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (root.namespaceURI !== SVG_NS || doc.querySelector('parsererror')) return null;
+  if ((await drawingStatus(text)) === 'drawing') {
+    // Drawn again: a part kept as it was from another SVG may hold a script.
+    const picture = pictureSvg(fromSvg(text));
+    const drawn = new DOMParser().parseFromString(picture, 'image/svg+xml').documentElement;
+    return harmless(drawn) ? new XMLSerializer().serializeToString(drawn) : picture;
+  }
+  for (const meta of root.querySelectorAll(':scope > metadata[id^="pwo-"]')) meta.remove();
+  harmless(root);
+  return new XMLSerializer().serializeToString(root);
 }
