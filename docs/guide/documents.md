@@ -872,9 +872,13 @@ document and read back when it is opened again:
   HTML is shown as written; only `<u>…</u>` and `<br>` are interpreted.
 - **Lines broken by hand**: a paragraph, list item or quote written on
   several lines keeps its lines when the note is saved, as long as its text
-  is not changed; changed, it is written again on one line (MD-029). An
-  empty paragraph is saved as a blank line; a line holding only `<br>`, left
-  by earlier versions, is dropped.
+  is not changed; changed, it is written again on one line (MD-029). A line
+  holding only `<br>`, left by earlier versions, is dropped.
+- **Blank lines**: each blank line beyond the one that separates two blocks,
+  and each blank line at the end of the note, is an empty paragraph in the
+  visual editor; each empty paragraph is saved as one blank line (MD-031).
+  The last line break of the file and the blank lines inside a list, a quote
+  or a code block make no paragraph.
 - **Comments**: `%%hidden%%`, or a block between two `%%` lines, are shown
   faint while editing, hidden in **Reading** mode, kept when saved, and left
   out of Word, OpenDocument, LaTeX and PDF files.

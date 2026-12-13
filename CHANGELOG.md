@@ -571,6 +571,13 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- The blank lines of a Markdown note stay where they were written (MD-031).
+  Each blank line beyond the one that separates two blocks, and each blank
+  line after the last block, is an empty paragraph in the visual editor, and
+  is written back as one blank line. Before, the visual editor showed none of
+  them, and the empty paragraphs added with Enter were lost on saving. The
+  closing line break of a file, and blank lines inside lists, quotes and code
+  blocks, are unchanged.
 - The packages the widgets need (IPython among them) are loaded for sure. One
   that failed to load, as a fetch can under load, is asked for once more;
   until then, the code that used widgets stopped on a missing module. If it

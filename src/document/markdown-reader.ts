@@ -383,6 +383,9 @@ export function imageRefs(source: string): string[] {
   return [...refs.values()];
 }
 
+/** MD-031: what a blank line beyond the separator of two blocks reads as. */
+const emptyParagraph = (): Paragraph => ({ type: 'paragraph', style: 'normal', runs: [] });
+
 export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): RichDocument {
   const doc = emptyDocument();
   // DOC-017: document properties from the YAML front matter.
@@ -462,7 +465,17 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
   if (text !== source.replace(/^\uFEFF/, '') && text && !/^\r?\n/.test(text)) doc.extras = { ...doc.extras, frontMatterTight: true };
   const env: { footnotes?: { list?: { tokens?: Token[] }[] } } = {};
   // TEACH-001, DOC-049: fenced div lines (`::: solution`, `::: {.columns}`, `:::`) become paragraphs of their own.
-  const fenced = text.replace(/^(:{3,}[^\S\n]*(?:solution|\{\s*\.(?:solution|columns)\b[^}\n]*\})?[^\S\n]*)$/gm, '\n$1\n');
+  const FENCE_LINE = /^(:{3,}[^\S\n]*(?:solution|\{\s*\.(?:solution|columns)\b[^}\n]*\})?[^\S\n]*)$/;
+  const fenced = text.replace(new RegExp(FENCE_LINE.source, 'gm'), '\n$1\n');
+  // MD-031: the lines of the text as written, and the line of the text each line of `fenced` comes from.
+  const textLines = text.split('\n');
+  if (text.endsWith('\n')) textLines.pop();
+  const origin = textLines.flatMap((line, i) => (FENCE_LINE.test(line) ? [-1, i, -1] : [i]));
+  const blankBefore = (line: number): number => {
+    let n = 0;
+    while (line - n - 1 >= 0 && !textLines[line - n - 1]!.trim()) n++;
+    return n;
+  };
   const tokens = getParser().parse(fenced, env);
   // DOC-022: footnote contents, gathered before the text that refers to them.
   const notes = new Map<number, Run[]>();
@@ -508,11 +521,19 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
     return p;
   };
 
+  /** MD-031: the last top-level block read, whose blank lines follow it. */
+  let lastTop: Token | undefined;
   for (const tok of tokens) {
     if (tok.type === 'footnote_block_open') inNotes = true;
     if (inNotes) {
       if (tok.type === 'footnote_block_close') inNotes = false;
       continue;
+    }
+    if (tok.level === 0 && tok.nesting !== -1 && tok.map) {
+      // MD-031: each blank line beyond the one that separates two blocks is an empty paragraph.
+      const line = origin[tok.map[0]] ?? -1;
+      if (lastTop && line >= 0) for (let n = blankBefore(line); n > 1; n--) blocks.push(emptyParagraph());
+      lastTop = tok;
     }
     switch (tok.type) {
       case 'heading_open':
@@ -704,6 +725,10 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
       default:
         break;
     }
+  }
+  // MD-031: each blank line after the last block is an empty paragraph (not the end of an unclosed code fence).
+  if (lastTop && !(lastTop.type === 'fence' && lastTop.map![1] >= origin.length)) {
+    for (let n = blankBefore(textLines.length); n > 0; n--) blocks.push(emptyParagraph());
   }
   // DOC-021: `\newpage` / `\pagebreak` alone on a line, or an HTML page-break div.
   const PAGE = /^(?:\\newpage|\\pagebreak|\\clearpage|<div[^>]*page-break-(?:after|before)\s*:\s*always[^>]*>\s*<\/div>)$/;
