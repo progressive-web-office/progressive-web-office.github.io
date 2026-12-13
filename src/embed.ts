@@ -23,6 +23,8 @@ export { documentText, FolderIndex } from './folder/search';
 export { NoteVault } from './folder/vault';
 export { MemoryProvider } from './fs/providers/memory';
 export { Explorer } from './fs/ui/explorer';
+export { AppUpdateView, updateApp } from './host/update-view';
+export { SyncSettingsView, syncNow } from './host/sync-view';
 export { getLocale, setLocale, t } from './i18n';
 export { CalendarView } from './pim/calendar-view';
 // The editor's own ProseMirror: a host's plugins, decorations and selections must come from it.

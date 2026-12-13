@@ -2458,3 +2458,15 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .atlas-statistics { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
 .graph-plugins input[type=checkbox] { width: auto; }
 .atlas-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
+
+/* EMBED-027, EMBED-028: the synchronisation settings and the update of a host, compact and usable on a phone. */
+.host-sync, .host-update { display: grid; gap: 8px; max-width: 36rem; color: var(--text); }
+.host-sync-state, .host-sync-result, .host-update-result { margin: 0; overflow-wrap: anywhere; }
+.host-sync-result.error, .host-update-result.error { color: var(--danger); }
+.host-sync-form { display: grid; gap: 8px; }
+.host-sync-form label { display: grid; gap: 4px; font-weight: 600; }
+.host-sync-form input { width: 100%; box-sizing: border-box; min-height: 2.5rem; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; font-weight: normal; }
+.host-sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.host-sync-actions button, .host-update > button { min-height: 2.5rem; }
+.host-sync-conflicts { margin: 0; padding-left: 1.2rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+.host-update > button { justify-self: start; }
