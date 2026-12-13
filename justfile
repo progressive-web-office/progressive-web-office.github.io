@@ -43,8 +43,8 @@ e2e: build
 e2e-qrshare port='3100': build
     #!/usr/bin/env bash
     set -euo pipefail
-    dir=../QRShare-for-tests
-    if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only -q; else git clone -q --depth 1 https://github.com/s-celles/QRShare "$dir"; fi
+    dir=../QRSharix-for-tests
+    if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only -q; else git clone -q --depth 1 https://github.com/QRSharix/qrsharix.github.io "$dir"; fi
     (cd "$dir" && bun install --frozen-lockfile && bun run build)
     (cd "$dir" && PORT={{port}} bun run scripts/serve.ts) & server=$!
     trap 'kill $server' EXIT
