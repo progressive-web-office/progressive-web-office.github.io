@@ -571,6 +571,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- On a Mac, an iPad or an iPhone, the shortcuts are shown as Apple writes
+  them, with the key that really runs them (UI-025): *Find and replace
+  (⌘F, ⌘H)*, ⌘X, ⌘C and ⌘V in the context menu, ⇧⌘P for the command
+  palette, in tooltips, menus, the palette and help texts. They read
+  Ctrl+F, Ctrl+X… before, while ⌘ ran them. Elsewhere they stay Ctrl+,
+  Alt+ and Shift+.
 - The blank lines of a Markdown note stay where they were written (MD-031).
   Each blank line beyond the one that separates two blocks, and each blank
   line after the last block, is an empty paragraph in the visual editor, and

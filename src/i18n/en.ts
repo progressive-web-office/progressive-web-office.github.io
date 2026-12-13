@@ -2324,7 +2324,7 @@ export const en = {
   'link.click': 'Click on a link',
   'link.clickShow': 'Show the link',
   'link.clickFollow': 'Follow the link',
-  'link.clickHint': 'While editing. Ctrl+click (Cmd+click) always follows a link, and so does a click while reading.',
+  'link.clickHint': 'While editing. Ctrl+click always follows a link, and so does a click while reading.',
   'mode.sourceMarkdown': 'Markdown source',
   'mode.sourceLatex': 'LaTeX source',
   'mode.preview': 'Preview',

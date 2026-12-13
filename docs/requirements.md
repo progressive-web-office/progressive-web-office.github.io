@@ -458,6 +458,7 @@ equation.
 | UI-022 | S | 0.1.0 | The command palette shall list every action of the screen, including those folded in menus and those of the context menu, each with its category; with nothing typed it shall list them all by category; it shall be opened from a labelled button in the header, and on a phone from a floating button, full screen, kept above the on-screen keyboard. |
 | UI-023 | S | 0.2.0 | The system shall let the user choose the paper of text documents on screen — as the theme of the application, light, or dark (light text on dark paper) — from the View menu, the command palette and the settings; on dark paper the colours of the text shall stay recognisable and pictures keep their own colours; printing, PDF export and saved files shall keep the document's colours. |
 | UI-024 | S | 0.2.0 | The command palette shall offer to go back to the start screen (Home) while a document is open, the document closed as by Close, the user asked first when it has changes. |
+| UI-025 | S | 0.2.0 | Where the system runs on an Apple platform (macOS, iOS, iPadOS), the keyboard shortcuts shown in tooltips, menus, the command palette and help texts shall use the Apple notation of the key actually bound (⌘ Command, ⌥ Option, ⇧ Shift, ⌃ Control, written without `+`, e.g. ⌘F, ⇧⌘P); elsewhere they shall stay Ctrl+, Alt+, Shift+. |
 
 ## 9. Quality (QA)
 

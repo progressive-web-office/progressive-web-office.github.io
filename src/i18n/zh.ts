@@ -2326,7 +2326,7 @@ export const zh: Record<MessageKey, string> = {
   'link.click': '点击链接',
   'link.clickShow': '显示链接',
   'link.clickFollow': '跟随链接',
-  'link.clickHint': '编辑时生效。Ctrl+点击（Cmd+点击）始终跟随链接，阅读时点击也会跟随。',
+  'link.clickHint': '编辑时生效。Ctrl+点击始终跟随链接，阅读时点击也会跟随。',
   'mode.sourceMarkdown': 'Markdown 源码',
   'mode.sourceLatex': 'LaTeX 源码',
   'mode.preview': '预览',

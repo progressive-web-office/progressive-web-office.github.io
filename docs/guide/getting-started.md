@@ -181,6 +181,14 @@ Documents from a place that cannot be written, such as a folder opened
 read-only by the browser, always open read-only: only **Edit a copy** is
 offered.
 
+## Keyboard shortcuts on a Mac
+
+This guide writes the shortcuts as on Windows and Linux. On a Mac, an iPad
+or an iPhone, <kbd>⌘</kbd> does what <kbd>Ctrl</kbd> does, and the
+application shows its shortcuts as Apple does: <kbd>⌘</kbd> for Ctrl,
+<kbd>⌥</kbd> for Alt and <kbd>⇧</kbd> for Shift, so *Find and replace
+(⌘F, ⌘H)* and <kbd>⇧⌘P</kbd> for the command palette (UI-025).
+
 ## Command palette
 
 ![The command palette: every action, by category](/screenshots/palette.png)

@@ -2,6 +2,7 @@
 import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import { REVIEW_KEYS } from './keys';
+import { shortcuts } from '../app/shortcut-keys';
 
 /** The list of review shortcuts, in a dialog. */
 export function showReviewHelp(host: HTMLElement = document.body): HTMLDialogElement {
@@ -20,7 +21,7 @@ export function showReviewHelp(host: HTMLElement = document.body): HTMLDialogEle
         'tbody',
         {},
         ...REVIEW_KEYS.map(({ action, keys }) =>
-          h('tr', {}, h('td', {}, ...keys.flatMap((k, i) => [i ? ' ' : '', h('kbd', {}, k)])), h('td', {}, t(`review.action.${action}` as MessageKey))),
+          h('tr', {}, h('td', {}, ...keys.flatMap((k, i) => [i ? ' ' : '', h('kbd', {}, shortcuts(k))])), h('td', {}, t(`review.action.${action}` as MessageKey))),
         ),
       ),
     ),
