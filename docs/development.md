@@ -29,6 +29,11 @@ description: How to build, test and contribute to Progressive Web Office.
 | `just reuse` | Check that every file has its copyright and licence ([REUSE](https://reuse.software/): `REUSE.toml`, `LICENSES/`) |
 | `just check` | Everything a contributor must run before committing |
 
+On macOS 14.4 or newer with Xcode tools, the end-to-end suite also checks
+the drawing editor in a native WKWebView. It compares captures of its own
+window before and after a zoom cycle. Run this check on its own with
+`npx playwright test e2e/drawing-zoom-macos.spec.ts` after a production build.
+
 ## Workflow
 
 - Requirements are written with **EARS** (Easy Approach to Requirements
@@ -176,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.15.0`. It follows
+The embedding API version is `1.15.1`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.

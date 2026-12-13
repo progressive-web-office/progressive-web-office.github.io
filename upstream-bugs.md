@@ -58,3 +58,13 @@ handler completes leaves focus in the menu.
 
 The equation editor lets an open menu handle Enter and Escape, including
 when the field's input has regained focus (MATH-008).
+
+## macOS WebKit 21624.5.1.11.3 — shrinking a decorated SVG leaves old paper edges
+
+On macOS 26.6.2 (25G83), zoom an embedded PWO 1.13 drawing from 158% to
+213%, then back to 158% in small wheel steps. The WKWebView window surface
+retains lines along the previous right and bottom paper edges. A WebKit
+page snapshot repaints them. The DRAW-019 macOS regression test uses
+ScreenCaptureKit to capture the test process’s own window. Putting the
+shadow and keyboard focus outline on the surrounding HTML box restores the
+background as the SVG shrinks.

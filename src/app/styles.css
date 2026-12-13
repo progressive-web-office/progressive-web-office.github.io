@@ -547,9 +547,12 @@ textarea.pdf-field { resize: none; }
 .draw-italic { font-style: italic; }
 .draw-underline { text-decoration: underline; }
 .draw-look[aria-pressed="true"] { background: var(--accent, #2563eb); color: #fff; }
-.draw-stage { display: block; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); touch-action: none; cursor: crosshair; color: #000; }
+/* The HTML sheet repaints its shadow and focus ring when the SVG shrinks (DRAW-019). */
+.draw-sheet { width: max-content; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+.draw-stage { display: block; touch-action: none; cursor: crosshair; color: #000; }
 .draw-stage[data-tool="select"] { cursor: default; }
-.draw-stage:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+.draw-stage:focus-visible { outline: none; }
+.draw-sheet:has(> .draw-stage:focus-visible) { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 .draw-selection { fill: none; stroke: #2563eb; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
 .draw-handle { fill: #fff; stroke: #2563eb; stroke-width: 1.5; cursor: nwse-resize; }
 .draw-handle.draw-bend { fill: #2563eb; cursor: move; }

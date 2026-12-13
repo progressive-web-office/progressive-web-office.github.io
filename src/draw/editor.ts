@@ -138,7 +138,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     // PDF-021: the page under the drawing.
     const background = options.background ? svgEl('image', { href: options.background, x: 0, y: 0, preserveAspectRatio: 'none', 'pointer-events': 'none', class: 'draw-background' }) : undefined;
     svg.append(defs, paper, ...(background ? [background] : []), grid, content, overlay);
-    const stage = h('div', { class: 'draw-scroll' }, svg);
+    const sheet = h('div', { class: 'draw-sheet' }, svg);
+    const stage = h('div', { class: 'draw-scroll' }, sheet);
     // The text editor (PDF-021) lies over the drawing, in the scrolled area.
     const status = h('p', { class: 'draw-status', role: 'status' });
 

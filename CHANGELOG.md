@@ -593,6 +593,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - In the equation editor, Escape dismisses the MathLive menu and Enter runs its
   selected command. The dialog stays open and the menu can be opened again (MATH-008).
 
+- Zooming out in the SVG drawing editor on macOS clears the previous paper edges (DRAW-019).
+
 - Property suggestions open on focus or click and omit values already in the list (NOTE-010, embed API 1.12.1).
 
 - On a Mac, an iPad or an iPhone, the shortcuts are shown as Apple writes
