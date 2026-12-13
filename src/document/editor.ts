@@ -31,6 +31,7 @@ import { EMBED } from './wiki-links';
 import { bytesToBase64, writeMarkdown } from './markdown-writer';
 import { SourcePane, sourceLangOf, type SourceLang } from './source-mode';
 import { Rulers } from './rulers';
+import { linkNames } from './property-suggestions';
 import { loadShowProperties, PropertiesCard, saveShowProperties } from './properties-card';
 import { isDefaultOrder } from './note-properties';
 import { loadPaper, PAPERS, savePaper, type PaperPreference } from '../app/paper';
@@ -2281,7 +2282,8 @@ export class DocumentEditor implements EditorView {
       if (!this.ctx.openLink?.(href) && isSafeUrl(href)) window.open(href, '_blank', 'noopener');
     },
     tagColour: (tag) => this.ctx.tagColour?.(tag),
-    suggestions: async (kind) => (await this.ctx.completions?.(kind)) ?? [],
+    suggestions: async (kind) => kind === 'link' && this.ctx.notes ? linkNames(await this.ctx.notes()) : (await this.ctx.completions?.(kind)) ?? [],
+    propertyValues: async (name) => (await this.ctx.propertyValues?.(name)) ?? [],
   });
 
   /** Add a property to the note (and show its properties). */

@@ -137,6 +137,9 @@ export interface ViewContext {
   /** Documents of the open folder, relative to this document (DOC-028). */
   folderDocuments?(): Promise<string[]> | undefined;
   /** Notes to link to or tags of the open folder, for completion in a note (FOLDER-021). */
+  /** EMBED-015: optional sources for the note property editor. Paths are relative to the vault. */
+  notes?(): Promise<string[]> | string[];
+  propertyValues?(name: string): Promise<import('../document/property-suggestions').PropertyUsage[]>;
   completions?(kind: 'link' | 'tag'): Promise<string[]> | undefined;
   /** Colour of a tag of the open folder (FOLDER-023); null when the document is not a note of the folder. */
   tagColour?(tag: string): string | undefined | null;

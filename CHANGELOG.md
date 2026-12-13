@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Note properties suggest links from the whole vault and values by frequency. Hosts can supply each catalogue independently (NOTE-010, EMBED-015, embed API 1.11.0).
+
 - A localized calendar for date and date-time fields in the application and its embedded editors, with keyboard navigation (NOTE-012).
 
 - **The properties of a note in the order you choose** (NOTE-011): drag a

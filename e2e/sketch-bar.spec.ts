@@ -373,7 +373,7 @@ test('a host opens the editor with the sketch bar, asked or for ink (EMBED-026)'
   );
   await page.goto('./sketch-host.html');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
-  await expect(page.locator('body')).toHaveAttribute('data-api', '1.10.0');
+  await expect(page.locator('body')).toHaveAttribute('data-api', '1.11.0');
   const open = (text: string | null, options: object): Promise<void> =>
     page.evaluate(
       ([text, options]) => {

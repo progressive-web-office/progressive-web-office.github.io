@@ -673,3 +673,5 @@ and reviewing the replacement.
 ### Choosing dates
 
 Click a date field or press Alt+Down to open its month calendar. Use the arrow keys to move by day or week, Page Up or Page Down by month, and Shift with either page key by year. Enter chooses the day and Escape returns to the field. Choosing another day keeps the time in a date-and-time property. The calendar follows the application language.
+
+In a text or list property, type `[[` and part of a note name to search the whole vault. Other text matches previous values of the same property, most used first. Use the arrows and Enter or Tab to choose, or Escape to keep typing.
