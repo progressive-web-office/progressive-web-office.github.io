@@ -1,5 +1,16 @@
 /** English messages (reference catalog: every key must exist in all languages). */
 export const en = {
+  'ink.timeline': "Stroke timeline",
+  'ink.unsupported': "This timeline supports flat, untimed InkML with explicit XY coordinates. The source has been kept.",
+  'ink.preview': "Stroke preview",
+  'ink.ordinal': "No timestamps. Positions follow the order of the strokes in the file.",
+  'ink.position': 'Stroke position',
+  'ink.order': "Stroke order",
+  'ink.earlier': "Move earlier",
+  'ink.later': "Move later",
+  'ink.add': "Add stroke",
+  'ink.xy': "XY coordinates",
+  'ink.invalid': "Enter X Y pairs separated by commas.",
   'app.name': 'Progressive Web Office',
   'app.tagline': 'Documents, spreadsheets, presentations, PDF, drawings, notes and live code — in your browser. Your files stay on your device, unless you choose to share, sync or collaborate.',
   'app.ready': 'Ready',

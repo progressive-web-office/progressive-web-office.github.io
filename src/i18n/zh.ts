@@ -2,6 +2,17 @@
 import type { MessageKey } from './en';
 
 export const zh: Record<MessageKey, string> = {
+  'ink.timeline': "笔画时间线",
+  'ink.unsupported': "此时间线支持没有时间戳、使用显式 XY 坐标的平面 InkML。源文件已保留。",
+  'ink.preview': "笔画预览",
+  'ink.ordinal': "没有时间戳。位置按文件中的笔画顺序排列。",
+  'ink.position': '笔画位置',
+  'ink.order': "笔画顺序",
+  'ink.earlier': "向前移动",
+  'ink.later': "向后移动",
+  'ink.add': "添加笔画",
+  'ink.xy': "XY 坐标",
+  'ink.invalid': "请输入用逗号分隔的 X Y 坐标对。",
   'app.name': 'Progressive Web Office',
   'app.tagline': '文档、电子表格、演示文稿、PDF、绘图、笔记和可运行的代码——都在您的浏览器中。您的文件保留在您的设备上，除非您选择共享、同步或协作。',
   'app.ready': '就绪',

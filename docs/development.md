@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.12.1`. It follows
+The embedding API version is `1.13.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -206,10 +206,11 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `t` | A message of the interface in the language in use |
 | `CalendarView` | The calendar |
 | `CanvasView` | The canvas (JSON Canvas) |
-| `editDrawing` | `editDrawing(host, text, { tool, full, title, ink, sketch })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0). `ink: 'compact'` writes that InkML for a sketch kept in a note: the channels X, Y and F only, coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element without XML declaration nor whitespace; `ink: 'full'`, the default, keeps every channel the pen gave (since 1.7.0). `sketch: true` opens it with the sketch bar (DRAW-027) in place of the toolbar and the properties: pen, eraser, lasso, hand, eight colours and any colour, four widths, a pressure toggle, undo, redo, zoom, fit to the view, recentre, clear, *More tools* for the full rows, and ✕ to finish as Done does; InkML opens with it unless `sketch: false` is given (since 1.9.0) |
+| `editDrawing` | `editDrawing(host, text, { tool, full, title, ink, sketch })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0). `ink: 'compact'` writes that InkML for a sketch kept in a note: the channels X, Y and F only, coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element without XML declaration nor whitespace; `ink: 'full'`, the default, keeps every channel the pen gave (since 1.7.0). `sketch: true` opens it with the sketch bar (DRAW-027) in place of the toolbar and the properties: pen, eraser, lasso, hand, eight colours and any colour, four widths, a pressure toggle, undo, redo, zoom, fit to the view, recentre, clear, *More tools* for the full rows, and ✕ to finish as Done does; Ordinary InkML opens with it unless `sketch: false` is given (since 1.9.0) |
 | `drawingFormat` | `drawingFormat(text)`: `'svg'` or `'inkml'` by the root element of the text (an `ink` element of the InkML namespace), `null` for anything else; at once, without a promise (since 1.5.0) |
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
+| `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `DocumentEditor` property suggestions | The editor context accepts optional `notes() → string[]` (also async) and `propertyValues(name) → Promise<{value: string, notes: string[]}[]>`. A storage provider can supply the same catalogues on `noteIndex`. An empty result is authoritative. Each missing source uses the folder catalogue when available (EMBED-015, since 1.11.0). |
 | `TasksView` | `new TasksView(element, host)` mounts a full-width task list. See [Markdown tasks in a host tab](#markdown-tasks-in-a-host-tab) (EMBED-029, since 1.12.0). |
@@ -491,6 +492,24 @@ of them may reject, and PWO shows the message in the page:
   as for a note changed in the vault. The other notes of `updated` are read
   again and those of `failed` named in the page, with the messages of
   EMBED-020.
+
+### Untimed InkML stroke timeline (DRAW-033, embedding API 1.13.0)
+
+Check `canEditInkTimeline(inkText)` from `embed.js` before offering the timeline.
+Call `await editDrawing(host, inkText, { timeline: true })` on activation.
+The host provides the original XML. A successful edit returns InkML text;
+an unchanged document returns the original string and Cancel returns
+`null`. If the source is unsupported the promise rejects before any write.
+Check the active file and its revision when committing a changed result.
+The editor itself performs no file I/O. Use `drawingSvg(inkText)` for a
+read-only preview.
+
+The timeline edits the order and coordinates of direct XY traces, preserving
+the surviving XML nodes, including annotations, comments and trace IDs.
+Serialization after an edit may change XML formatting. Ordinals are not
+recorded times; the editor does not generate a T channel. The ordinary
+`editDrawing` entry also takes this protected path for ink with annotations
+or trace IDs. Other ink keeps the existing freehand editor by default.
 
 ## Hooks for a host application
 

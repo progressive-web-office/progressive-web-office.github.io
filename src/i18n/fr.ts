@@ -2,6 +2,17 @@
 import type { MessageKey } from './en';
 
 export const fr: Record<MessageKey, string> = {
+  'ink.timeline': "Chronologie des tracés",
+  'ink.unsupported': "Cette chronologie accepte les tracés InkML simples, sans horodatage, avec des coordonnées XY explicites. Le fichier source est conservé.",
+  'ink.preview': "Aperçu des tracés",
+  'ink.ordinal': "Aucun horodatage. Les positions suivent l’ordre des tracés dans le fichier.",
+  'ink.position': 'Position du tracé',
+  'ink.order': "Ordre des tracés",
+  'ink.earlier': "Avancer le tracé",
+  'ink.later': "Reculer le tracé",
+  'ink.add': "Ajouter un tracé",
+  'ink.xy': "Coordonnées XY",
+  'ink.invalid': "Saisissez des paires X Y séparées par des virgules.",
   'app.name': 'Progressive Web Office',
   'app.tagline': 'Documents, classeurs, présentations, PDF, dessins, notes et code exécutable — dans votre navigateur. Vos fichiers restent sur votre appareil, sauf si vous choisissez de les partager, de les synchroniser ou de collaborer.',
   'app.ready': 'Prêt',

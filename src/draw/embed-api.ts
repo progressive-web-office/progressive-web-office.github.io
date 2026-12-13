@@ -2,6 +2,7 @@
  * EMBED-022: the drawing editor for a host application, on the text of an SVG
  * or InkML file the host reads and writes itself.
  */
+import { t } from '../i18n';
 import type { Tool } from './editor';
 import { drawingStatus } from './digest';
 import { fromInkml, INKML_NS, toInkml } from './inkml';
@@ -13,6 +14,8 @@ export { drawingStatus, isDrawing };
 
 /** How the editor opens for the host. */
 export interface HostDrawOptions {
+  /** Open the source-preserving ordinal timeline for a flat, untimed XY InkML file. */
+  timeline?: boolean;
   /** The tool chosen when the editor opens ('free' to draw at once). */
   tool?: Tool;
   /** The whole window for the drawing, fitted to its width, the panels folded (DRAW-022). */
@@ -57,9 +60,24 @@ export function drawingFormat(text: string): 'svg' | 'inkml' | null {
  * its editable drawing in its metadata (`drawingFormat` tells which), or
  * `null` when the user cancels. Rejects what is neither an SVG picture nor
  * InkML.
+ * Ink with annotations or trace IDs uses the source-preserving timeline;
+ * unsupported protected sources reject before opening an editor.
  */
 export async function editDrawing(host: HTMLElement, text: string | null, options: HostDrawOptions = {}): Promise<string | null> {
   const ink = !!text?.trim() && drawingFormat(text!) === 'inkml';
+  if (ink) {
+    const xml = new DOMParser().parseFromString(text!, 'application/xml');
+    const ns = 'http://www.w3.org/XML/1998/namespace';
+    const protectedInk = xml.getElementsByTagNameNS(INKML_NS, 'annotation').length > 0 ||
+      xml.getElementsByTagNameNS(INKML_NS, 'annotationXML').length > 0 ||
+      [...xml.getElementsByTagNameNS(INKML_NS, 'trace')].some(trace => trace.hasAttributeNS(ns, 'id'));
+    if (protectedInk || options.timeline) {
+      const { editInkTimeline } = await import('./ink-timeline-editor');
+      return editInkTimeline(host, text!, options.title);
+    }
+  } else if (options.timeline) {
+    throw new Error(t('ink.unsupported'));
+  }
   let initial: Drawing | null | undefined;
   if (ink) initial = fromInkml(text!);
   // DRAW-026: a drawing changed elsewhere asks which one to edit; cancelled, nothing is edited.

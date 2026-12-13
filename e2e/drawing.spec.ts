@@ -489,3 +489,26 @@ test('an InkML file opens as freehand strokes, is saved as InkML, and the ink of
   expect(svg.text).toContain('<metadata id="pwo-ink"><ink xmlns="http://www.w3.org/2003/InkML">');
   expect(errors).toEqual([]);
 });
+
+test('DRAW-033 opens a native InkML file, draws another stroke and saves the annotated original traces', async ({ page }) => {
+  await openApp(page);
+  const source =
+    '<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="title">Moon</annotation><trace xml:id="arc">10 10, 25 25</trace></ink>';
+  await openFile(page, 'moon.inkml', source, 'application/inkml+xml');
+  await page.getByRole('button', { name: 'Stroke timeline' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
+  await dialog.getByRole('button', { name: 'Add stroke' }).click();
+  const box = (await dialog.locator('svg').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const file = await saved(page);
+  expect(file.name).toBe('moon.inkml');
+  const xml = file.text;
+  expect(xml).toContain('<annotation type="title">Moon</annotation>');
+  expect(xml).toContain('<trace xml:id="arc">10 10, 25 25</trace>');
+  expect(xml.match(/<trace[ >]/g)).toHaveLength(2);
+  expect(xml).not.toContain('name="T"');
+});

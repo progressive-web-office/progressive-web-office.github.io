@@ -273,3 +273,17 @@ describe('EMBED-024 the picture of a drawing, without the editor', () => {
     for (const text of ['', 'not a picture', '<html/>', '<ink xmlns="urn:other"/>', '<svg']) expect(await drawingSvg(text)).toBeNull();
   });
 });
+
+describe('DRAW-033 refusal before opening a lossy editor', () => {
+  const timed =
+    '<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="title">Measured</annotation><traceFormat><channel name="X"/><channel name="Y"/><channel name="T"/></traceFormat><trace xml:id="measured">2 3 10, 4 5 20</trace></ink>';
+  it('refuses annotated timed ink before opening the legacy editor or returning replacement text', async () => {
+    await expect(editDrawing(document.body, timed)).rejects.toThrow();
+    expect(opened).toHaveLength(0);
+    expect(document.querySelector('dialog')).toBeNull();
+  });
+  it('refuses SVG when the host specifically requests an InkML timeline', async () => {
+    await expect(editDrawing(document.body, '<svg xmlns="http://www.w3.org/2000/svg"/>', { timeline: true })).rejects.toThrow();
+    expect(opened).toHaveLength(0);
+  });
+});

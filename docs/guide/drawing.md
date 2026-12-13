@@ -420,3 +420,19 @@ for everything else. A picture with one opaque layer stays in its own format
 The shapes of a vector layer are kept for this application inside the
 `.ora` file; other applications see that layer as pixels.
 
+
+## Edit a stroke timeline
+
+Open an InkML file and choose **Stroke timeline**. For flat ink with a title,
+description or trace identifiers, **Edit drawing** also opens this editor.
+Select a stroke by position or by its XML identifier. The solid blue stroke
+is selected, earlier strokes are dark, and later strokes are dashed. Drag a
+blue point or enter its XY coordinates. Choose **Add stroke** to draw a new
+stroke on the canvas or enter its coordinates. **Move earlier** and **Move
+later** change its position in the file. The editor assigns no timestamps.
+
+**Done** applies the edit. **Cancel** or Escape discards the session.
+The timeline accepts explicit decimal XY pairs with no timing channels,
+groups, context or brush references. Unsupported annotated ink can still be
+previewed. Keep its original file for use with another editor.
+
