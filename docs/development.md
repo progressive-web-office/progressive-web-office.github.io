@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.11.0`. It follows
+The embedding API version is `1.12.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -212,6 +212,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `DocumentEditor` property suggestions | The editor context accepts optional `notes() → string[]` (also async) and `propertyValues(name) → Promise<{value: string, notes: string[]}[]>`. A storage provider can supply the same catalogues on `noteIndex`. An empty result is authoritative. Each missing source uses the folder catalogue when available (EMBED-015, since 1.11.0). |
+| `TasksView` | `new TasksView(element, host)` mounts a full-width task list. See [Markdown tasks in a host tab](#markdown-tasks-in-a-host-tab) (EMBED-029, since 1.12.0). |
 | `SyncSettingsView` | `new SyncSettingsView(host)`: the WebDAV synchronisation settings of the host's vault, to mount from its `element` (EMBED-027): the state, the address, user name and password fields, *Save*, *Forget* and *Synchronise now*, and the result with the conflicts; `refresh()` reads the state again and resolves once it is drawn; see [Synchronisation and update by the host](#synchronisation-and-update-by-the-host) (since 1.10.0) |
 | `syncNow` | `syncNow(host)`, a promise of `{ ok, message, lines }`: a synchronisation for a command of the host's palette, its message and its conflict lines to show in a notice; never rejects (since 1.10.0) |
 | `AppUpdateView` | `new AppUpdateView(host)`: an *Update the app* button and its result, to mount from its `element` (EMBED-028) (since 1.10.0) |
@@ -617,3 +618,18 @@ input larger than 8 MiB. A UTF-8 note of exactly 8 MiB is accepted.
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
 `ARDOISIX_BIN` is unset.
+
+### Markdown tasks in a host tab
+
+Mount the view with `const view = new TasksView(container, host)`. The host supplies the following methods and enforces access when each one runs.
+
+| Method | Contract |
+| --- | --- |
+| `notes()` | Resolve to the paths in the current scope. The host chooses the whole vault or one folder. |
+| `read(path)` | Resolve to `{text, revision?}` or reject if unavailable. |
+| `write(path, text, revision?)` | Check the opaque revision atomically and return `{ok:true, revision?}` or `{ok:false, code}`. Use `conflict` for a stale revision and `refused` for a denied write. |
+| `open(path, line?)` | Open the note with a one-based line hint. |
+| `changed?(listener)` | Subscribe the view to scope or content changes and return an unsubscribe function. |
+
+`await view.refresh()` rereads the host scope. Call `view.destroy()` when closing the tab.
+A toggle rereads the selected item, replaces its single state character and passes back the revision from that read. A conflict refreshes the list. Hosts that omit revisions cannot detect edits made between that read and the write.
