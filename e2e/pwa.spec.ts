@@ -54,3 +54,20 @@ test('starts a new document from an app shortcut (PLT-009)', async ({ page }) =>
   await expect(page.getByRole('grid', { name: 'Spreadsheet' })).toBeVisible();
   await expect(page).not.toHaveURL(/new=/);
 });
+
+test('a failed startup module leaves an accessible retry and the next load opens the application (PLT-010)', async ({ page }) => {
+  const pattern = '**/assets/i18n-*.js';
+  const emptyModule = (route: import('@playwright/test').Route) => route.fulfill({ contentType: 'text/javascript', body: '' });
+  await page.route(pattern, emptyModule);
+  await page.goto('./?retry-proof=1#keep');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  await page.getByText('Technical details').click();
+  await expect(page.locator('#startup details')).toContainText('export');
+  await page.evaluate(() => localStorage.setItem('pwo.start-test', 'keep'));
+  await page.unroute(pattern, emptyModule);
+  await retry.click();
+  await expect(page.getByRole('button', { name: 'New document', exact: true })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#keep');
+  expect(await page.evaluate(() => localStorage.getItem('pwo.start-test'))).toBe('keep');
+});

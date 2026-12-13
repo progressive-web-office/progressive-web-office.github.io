@@ -127,6 +127,10 @@ const fileTypes = {
  * EMBED-001, EMBED-002: `embed.js`, the components of PWO for a host
  * application, under a name without hash, and its manifest.
  */
+// Pages may cache an incomplete module under a successful HTTP response.
+const pagesRelease = process.env.PWO_PAGES_RELEASE;
+if (pagesRelease && !/^[0-9a-f]{40}$/.test(pagesRelease)) throw new Error('Invalid Pages release revision');
+const scriptName = pagesRelease ? `assets/[name]-${pagesRelease}-[hash].js` : 'assets/[name]-[hash].js';
 const embedEntry = (): Plugin => ({
   name: 'embed-entry',
   apply: 'build',
@@ -137,7 +141,10 @@ const embedEntry = (): Plugin => ({
         input: { index: resolve(import.meta.dirname, 'index.html'), [EMBED_ENTRY]: resolve(import.meta.dirname, 'src/embed.ts') },
         // Keep the exports of embed.js (an application build drops those of its entries).
         preserveEntrySignatures: 'exports-only',
-        output: { entryFileNames: (chunk) => (chunk.name === EMBED_ENTRY ? EMBED_FILE : 'assets/[name]-[hash].js') },
+        output: {
+          entryFileNames: (chunk) => (chunk.name === EMBED_ENTRY ? EMBED_FILE : scriptName),
+          chunkFileNames: scriptName,
+        },
       },
     },
   }),
