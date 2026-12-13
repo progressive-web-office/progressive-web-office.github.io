@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- A localized calendar for date and date-time fields in the application and its embedded editors, with keyboard navigation (NOTE-012).
+
 - **The properties of a note in the order you choose** (NOTE-011): drag a
   property by its name, with the mouse, a pen or a finger, onto another (a
   line shows where it goes), or press Alt+↑ or Alt+↓ in its field. The

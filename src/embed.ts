@@ -8,6 +8,10 @@
  */
 import './app/styles.css';
 import './fs/ui/explorer.css';
+import { installDatePicker } from './app/date-picker';
+
+// NOTE-012: the month calendar of the date fields, in the host's pages too.
+if (typeof document !== 'undefined') installDatePicker();
 
 export { EMBED_API } from './embed-manifest';
 export { BUILD } from './app/build-info';

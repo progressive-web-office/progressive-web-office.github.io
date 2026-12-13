@@ -794,6 +794,7 @@ place, so that the eyes do not move.
 | NOTE-008 | S | 0.2.0 | When a property of the front matter is written as a single `[[link]]` without quotes (`project: [[Alpha]]`, which YAML reads as a nested list), the system shall read it as a link to the note, keep it as written while it is unchanged, and write it quoted once changed. |
 | NOTE-009 | S | 0.2.0 | When the user presses Backspace in the empty field of a list property, the system shall mark its last item and say that a second Backspace removes it, remove it at the second Backspace, and unmark it at any other key or when the field loses the focus; neither Backspace shall act on the page itself (such as going back in the history). |
 | NOTE-011 | S | 0.2.0 | The user shall reorder a note's properties by dragging a property's name (mouse, pen or finger) onto another, or with Alt+↑ / Alt+↓ in its field; the front matter shall be written in the new order, each property with all its lines. |
+| NOTE-012 | S | 0.2.0 | When the user clicks a date or local date-time field or presses Alt+Down in it, the system shall show a month calendar in the interface language, navigable by keyboard or touch, preserve the time when changing the day, and return focus to the field on selection or Escape. |
 
 ## 9v2. Canvases (CANVAS)
 
