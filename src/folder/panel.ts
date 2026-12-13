@@ -2,6 +2,7 @@
  * The folder side panel (FOLDER-001, FOLDER-002, FOLDER-004): the file
  * explorer of `src/fs` over the open folder, and a search across its documents.
  */
+import { linkNames } from '../document/property-suggestions';
 import { busyText, button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import { basename, dirname, Explorer, readText, walk, type Entry, type ExplorerChange, type SortKey, type StorageProvider } from '../fs';
@@ -266,11 +267,9 @@ export class FolderPanel {
 
   /** Names of the notes to link to (but `from`) or tags used in the folder, for completion (FOLDER-021). */
   async completions(kind: 'link' | 'tag', from?: string): Promise<string[]> {
-    const notes = this.notes();
     if (kind === 'tag') return [...(await this.vault.tags()).keys()];
-    // A note by its name; by its path without extension when the name is not unique.
-    const names = notes.map((n) => noteName(n));
-    return notes.flatMap((n, i) => (n === from ? [] : [names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ? names[i]! : n.replace(/\.(md|markdown)$/i, '')]));
+    const paths = await this.vault.notePaths(this.notes());
+    return linkNames(paths).filter((_, i) => paths[i] !== from);
   }
 
   /** FOLDER-023: the colour of a tag (CSS), if it has one. */

@@ -1193,6 +1193,7 @@ export class App {
         await folder.refresh();
       },
       tagColour: (tag) => (this.folder && /\.(md|markdown)$/i.test(this.current?.folderPath ?? '') ? this.folder.tagColour(tag) : null),
+      propertyValues: async (name) => this.folder && /\.(md|markdown)$/i.test(this.current?.folderPath ?? '') ? this.folder.vault.propertyValues(name) : [],
       completions: (kind) => (this.folder && /\.(md|markdown)$/i.test(this.current?.folderPath ?? '') ? this.folder.completions(kind, this.current?.folderPath) : undefined),
       noteStore: () => {
         const folder = this.folder;

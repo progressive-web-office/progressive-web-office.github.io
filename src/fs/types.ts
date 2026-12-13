@@ -28,6 +28,8 @@ export interface ProviderCapabilities {
  * open), and the application's own index is used instead.
  */
 export interface StorageNoteIndex {
+  notes?(): Promise<string[] | null>;
+  propertyValues?(name: string): Promise<{ value: string; notes: string[] }[] | null>;
   /** The notes linking to `path`, with the words around each link. */
   backlinks?(path: string): Promise<{ path: string; contexts: string[] }[] | null>;
   /** The notes naming `path` without a link. */

@@ -4,6 +4,7 @@
  * — each changed in place, the front matter written back in its order; or
  * read only, the values drawn; or the whole front matter as YAML source.
  */
+import { installPropertySuggestions, type PropertyUsage } from './property-suggestions';
 import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import type { DocumentMeta } from './model';
@@ -19,6 +20,7 @@ export interface PropertiesHooks {
   open(href: string): void;
   tagColour?(tag: string): string | undefined | null;
   /** Names of the notes, or the tags, of the folder (suggestions). */
+  propertyValues?(name: string): Promise<PropertyUsage[]>;
   suggestions?(kind: 'link' | 'tag'): Promise<string[]>;
 }
 
@@ -310,7 +312,7 @@ export class PropertiesCard {
       case 'list': {
         const chips = v.items.map((item, k) => this.chip(item, tags, () => set({ ...v, items: v.items.filter((_, j) => j !== k) })));
         const input = h('input', { type: 'text', id, class: 'note-chip-input', placeholder: t('props.addItem'), 'aria-label': t('props.addTo', { key: p.key }) });
-        void this.suggest(input, tags ? 'tag' : /alias/i.test(p.key) ? undefined : 'link');
+        this.suggest(input, p.key, tags);
         const add = (): void => {
           const typed = input.value;
           // Emptied first: the card is drawn again, and the field losing the focus must not add it twice.
@@ -369,7 +371,7 @@ export class PropertiesCard {
           this.editing = undefined;
           this.render();
         });
-        void this.suggest(input, /alias|title/i.test(p.key) ? undefined : 'link');
+        this.suggest(input, p.key, tags);
         return input;
       }
     }
@@ -389,13 +391,14 @@ export class PropertiesCard {
     );
   }
 
-  private async suggest(input: HTMLInputElement, kind: 'link' | 'tag' | undefined): Promise<void> {
-    if (!kind || !this.hooks.suggestions) return;
-    const names = await this.hooks.suggestions(kind).catch(() => []);
-    if (!names.length) return;
-    const list = h('datalist', { id: `prop-list-${++uid}` }, ...names.slice(0, 500).map((n) => h('option', { value: kind === 'link' ? `[[${n}]]` : n })));
-    input.setAttribute('list', list.id);
-    input.after(list);
+  private suggest(input: HTMLInputElement, key: string, tags: boolean): void {
+    installPropertySuggestions(input, () => this.hooks.suggestions?.('link') ?? Promise.resolve([]), async () => {
+      const values = await this.hooks.propertyValues?.(key) ?? [];
+      if (!tags) return values;
+      const used = new Set(values.map(v => v.value.toLowerCase()));
+      const other = (await this.hooks.suggestions?.('tag') ?? []).filter(tag => !used.has(tag.toLowerCase()));
+      return [...values, ...other.map(value => ({ value, notes: [] }))];
+    });
   }
 
   private adder(props: Property[]): HTMLElement {

@@ -98,6 +98,22 @@ export class NoteVault {
     return (target, from) => index.resolve(target, from);
   }
 
+  async propertyValues(name: string): Promise<{ value: string; notes: string[] }[]> {
+    const supplied = await this.fromStorage('propertyValues', name);
+    if (supplied) return supplied;
+    const index = await this.indexed();
+    const values = new Map<string, Set<string>>();
+    for (const path of index.notes()) {
+      for (const [key, , raw] of index.entry(path)?.props ?? []) {
+        if (key !== name || raw === null || raw === '') continue;
+        const value = String(raw);
+        if (!values.has(value)) values.set(value, new Set());
+        values.get(value)!.add(path);
+      }
+    }
+    return [...values].map(([value, paths]) => ({ value, notes: [...paths] }));
+  }
+
   /** The tags of each note: EMBED-012, from the storage's graph when it gives them, else from the notes read. */
   async tagsByNote(): Promise<(path: string) => string[]> {
     const graph = await this.fromStorage('graph');
@@ -161,7 +177,9 @@ export class NoteVault {
   }
 
   /** The notes, in path order: EMBED-012, as listed when the storage gives the graph; else as indexed. */
-  async notePaths(): Promise<string[]> {
+  async notePaths(listed?: string[]): Promise<string[]> {
+    const supplied = await this.fromStorage('notes');
+    if (supplied || listed) return supplied ?? listed!;
     if (this.provider.noteIndex?.graph && this.listing)
       return this.listing.filter((e) => e.kind === 'file' && isNote(e.path)).map((e) => e.path).sort((a, b) => a.localeCompare(b));
     return (await this.indexed()).notes();
