@@ -60,6 +60,17 @@ export class ImageView implements EditorView {
       zoom.textContent = t(fit ? 'picture.actualSize' : 'picture.fit');
     });
     const tools: HTMLElement[] = [zoom];
+    if (this.type === INKML_TYPE || this.type === 'image/svg+xml') {
+      tools.push(button(t('ink.recordedReplay'), async () => {
+        const bytes = this.bytes;
+        const {prepareInkReplay} = await import('../draw/ink-replay');
+        const replay = await prepareInkReplay(new TextDecoder().decode(bytes));
+        if (bytes !== this.bytes || !this.element.isConnected) return;
+        if (!replay) { this.ctx.notify?.(t('ink.noRecording')); return; }
+        const {openInkReplay} = await import('../draw/ink-replay-player');
+        if (bytes === this.bytes && this.element.isConnected && !this.element.querySelector('dialog[open]')) openInkReplay(this.element,replay);
+      }));
+    }
     if (this.type === 'image/svg+xml' || this.type === INKML_TYPE) tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
     else if (PAINTABLE.includes(this.type)) {
       if (this.type === INKML_TYPE) tools.push(button(t('ink.timeline'), () => void this.edit(true)));

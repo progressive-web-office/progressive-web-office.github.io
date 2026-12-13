@@ -766,6 +766,7 @@ place, so that the eyes do not move.
 | DRAW-032 | S | 0.2.0 | When the drawing editor opens for a sketch, the system shall keep the symbols panel and the objects panel folded, as for a PDF page; More tools shall give the buttons that unfold them. A drawing that is not a sketch opens with its panels. |
 | DRAW-033 | M | 0.2.0 | When a user edits a flat XY InkML sketch in the stroke timeline, the editor shall show trace order, select and edit strokes and move them earlier or later without assigning timestamps. It shall return the original text for unchanged ink, retain document annotations and surviving trace identifiers on edit, and refuse unsupported source structures in this mode. |
 | DRAW-034 | S | 0.2.0 | When editing supported untimed InkML, the user shall be able to select a stroke from its visual thumbnail, zoom the drawing and play or pause a cumulative preview in stroke order. Preview cadence and zoom shall not change the source or acquire timestamps. |
+| DRAW-036 | M | 0.2.0 | When a host reopens a captured InkML sketch or the ink layer of a PWO diagram, the system shall provide the measured sample times and the pauses recorded against a common session reference. It shall distinguish unknown gaps and return no timed sequence for untimed ink. |
 
 ## 9u. Plugins (PLUG) — proposal
 

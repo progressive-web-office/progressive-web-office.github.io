@@ -443,3 +443,16 @@ to position its points, or type precise XY pairs. Use **Move earlier** and
 **Move later** to change its place. Play shows successive strokes at the chosen
 preview pace. Pause to inspect a step. Playback and zoom leave the InkML
 unchanged. An untimed sketch has no recorded stroke durations.
+
+### Replay a recorded sketch
+
+Open the saved InkML attachment and choose **Replay recorded ink**. Play,
+pause or seek to a position in milliseconds. Drawing two strokes with a pause
+in between plays that pause when both strokes share the same recording clock.
+Opening a diagram that combines ink with labels or shapes lets you replay its
+ink layer while keeping the complete drawing editable.
+
+For example, sketch an outline, add a labelled rectangle inside it and connect
+it to a second object with an arrow. Keep that composition as SVG. A link to
+an independent subdiagram with its own file lifetime and permissions would be
+a separate feature.

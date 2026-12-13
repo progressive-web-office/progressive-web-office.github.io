@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Replay measured ink samples in a reopened sketch or the ink layer of a diagram (DRAW-036, embedding API 1.16.0).
+
 - Show a bounded text or image preview on request for a hosted canvas file card, with synchronous revocation (CANVAS-008, embedding API 1.15.0).
 
 - Preview untimed InkML in stroke order with selectable thumbnails, playback and zoom (DRAW-034).

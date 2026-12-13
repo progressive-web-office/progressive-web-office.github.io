@@ -181,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.15.1`. It follows
+The embedding API version is `1.16.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -215,6 +215,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `drawingFormat` | `drawingFormat(text)`: `'svg'` or `'inkml'` by the root element of the text (an `ink` element of the InkML namespace), `null` for anything else; at once, without a promise (since 1.5.0) |
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
+| `prepareInkReplay` | Read measured ink samples from InkML or the ink layer of a PWO diagram, without changing the source (1.16.0). |
 | `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `DocumentEditor` property suggestions | The editor context accepts optional `notes() → string[]` (also async) and `propertyValues(name) → Promise<{value: string, notes: string[]}[]>`. A storage provider can supply the same catalogues on `noteIndex`. An empty result is authoritative. Each missing source uses the folder catalogue when available (EMBED-015, since 1.11.0). |
@@ -571,6 +572,28 @@ are ignored even if the provider continues. Call `view.revokeFilePreviews()`
 previews and permanently disable requests in that view. Create a new view for
 the next authorised session. This controls the view and its owned canvas
 pixel buffers. The host manages its own copies and the preceding file reads.
+
+### Recording and replay in a note (embedding API 1.16.0)
+
+To create a handwriting attachment, open the editor with an empty InkML root:
+`editDrawing(host, '<ink xmlns="http://www.w3.org/2003/InkML"/>', {tool:'free',sketch:true,ink:'full'})`.
+Cancel returns null. Inspect `drawingFormat(result)`: ink alone can be stored as
+an .inkml attachment. If the author adds a rectangle, text or another diagram
+object, store the complete .svg returned by the editor. It holds the editable
+composition and an InkML layer. Insert the acknowledged attachment's relative
+path into the note. Recheck permissions, destination and revision on write.
+
+Call `await prepareInkReplay(source)` on opening the recorded attachment. It
+returns null for untimed ink or an unsupported timing profile. Otherwise
+`{width,height,durationMs,timing,strokes}` describes the ink layer: each
+stroke carries `points` (XY pairs), `timesMs` on the playback clock, `color`,
+`width` and optional `pressure` and `opacity`. Reveal each point when its
+time is reached. A common capture clock preserves pen-up gaps. For
+`timing: 'stroke-local'` the measured sequences from unrelated clocks play
+back to back; their intervals are unknown. This reader accepts explicit
+samples and local format references, up to 4 million text units, 4,096 strokes
+and 50,000 samples. It performs no file I/O. Playback of a mixed diagram shows
+the ink layer; its shapes, labels and connectors remain in the original SVG.
 
 ## Hooks for a host application
 

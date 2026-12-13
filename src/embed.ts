@@ -19,6 +19,7 @@ export { collectCommands, openPalette } from './app/palette';
 export { CanvasView, type CanvasFileReference, type CanvasFileHost, type CanvasFilePreview } from './canvas/view';
 export { DocumentEditor } from './document/editor';
 export { blocksToDom } from './document/html';
+export { prepareInkReplay, type InkReplay, type ReplayStroke } from './draw/ink-replay';
 export { canEditInkTimeline } from './draw/ink-timeline';
 export { drawingFormat, drawingStatus, drawingSvg, editDrawing, isDrawing } from './draw/embed-api';
 export { readMarkdown } from './document/markdown-reader';
