@@ -6,6 +6,8 @@
  * folder of thousands of notes stays light, and its links are found by name
  * at once instead of searching every note for each link.
  */
+import { markdownTasks } from './markdown-tasks';
+import { taskDone } from '../document/model';
 import { basename, findPath, nearestPath, readText, resolve as resolvePath, type StorageProvider } from '../fs';
 import { frontMatterAliases, frontMatterId, noteId, noteName, parseWikiLinks } from '../document/wiki-links';
 import { noteTags } from './tags';
@@ -114,17 +116,7 @@ function noteProps(text: string): NoteEntry['props'] {
 
 /** NOTE-002: the tasks of a note, out of its code blocks. */
 function noteTasks(text: string): NoteEntry['tasks'] {
-  const out: NoteEntry['tasks'] = [];
-  let fence: string | undefined;
-  text.split('\n').forEach((line, i) => {
-    const f = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (f && (!fence || f.startsWith(fence))) fence = fence ? undefined : f;
-    if (fence || f) return;
-    // MD-020: every one-character state (`[ ]`, `[x]`, `[/]`, `[-]`…); only `x` is done.
-    const m = /^\s*(?:[-*+]|\d+[.)])\s+\[([^\]\n])\]\s+(.*?)\s*$/.exec(line);
-    if (m) out.push([i + 1, m[2]!, m[1] === 'x' || m[1] === 'X']);
-  });
-  return out;
+  return markdownTasks(text).map(({ line, text, state }) => [line, text, taskDone(state)]);
 }
 
 const stemOf = (path: string): string => path.replace(/\.(md|markdown)$/i, '').toLowerCase();

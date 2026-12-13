@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Hosts can mount a filterable list of Markdown tasks across their notes, open an item by line and toggle it with a revision-checked write (EMBED-029, embed API 1.12.0).
+
 - Note properties suggest links from the whole vault and values by frequency. Hosts can supply each catalogue independently (NOTE-010, EMBED-015, embed API 1.11.0).
 
 - A localized calendar for date and date-time fields in the application and its embedded editors, with keyboard navigation (NOTE-012).
