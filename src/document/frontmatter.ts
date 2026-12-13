@@ -12,6 +12,41 @@ export interface FrontMatter {
   extra: string;
   /** The Markdown after the front matter. */
   body: string;
+  /** NOTE-011: the keys in the order written, when it is not the order PWO writes them in. */
+  order?: string[];
+}
+
+const KEY_LINE = /^([\p{L}_][\p{L}\p{M}\p{N}_-]*):(?:\s|$)/u;
+
+/** NOTE-011: the top-level keys of a YAML text, in order. */
+export function frontMatterKeys(yaml: string): string[] {
+  return yaml.split(/\r?\n/).flatMap((l) => KEY_LINE.exec(l)?.[1] ?? []);
+}
+
+/**
+ * NOTE-011: the top-level keys of a YAML text in `order`, each with its
+ * lines and the comments just before it; the keys `order` does not name
+ * follow, in their order.
+ */
+export function orderFrontMatter(yaml: string, order: readonly string[]): string {
+  const head: string[] = [];
+  const groups: { key: string; lines: string[] }[] = [];
+  let pending: string[] = [];
+  for (const line of yaml.split('\n')) {
+    const key = KEY_LINE.exec(line)?.[1];
+    if (key !== undefined) {
+      groups.push({ key, lines: [...pending, line] });
+      pending = [];
+    } else if (/^(#|\s*$)/.test(line) && !/^\s+\S/.test(line)) pending.push(line);
+    else if (groups.length) groups[groups.length - 1]!.lines.push(...pending.splice(0), line);
+    else head.push(...pending.splice(0), line);
+  }
+  const rank = (key: string): number => {
+    const i = order.indexOf(key);
+    return i < 0 ? order.length : i;
+  };
+  const sorted = groups.map((g, i) => ({ ...g, i })).sort((a, b) => rank(a.key) - rank(b.key) || a.i - b.i);
+  return [...head, ...sorted.flatMap((g) => g.lines), ...pending].join('\n');
 }
 
 /** Front matter key → property (pandoc and Jekyll/Hugo spellings). */
@@ -107,7 +142,11 @@ export function parseFrontMatter(text: string): FrontMatter {
     }
     if (!ok && group.some((l) => l.trim())) extra.push(...group);
   }
-  return { meta: cleanMeta(meta), extra: extra.join('\n'), body: src.slice(m[0].length) };
+  const out: FrontMatter = { meta: cleanMeta(meta), extra: extra.join('\n'), body: src.slice(m[0].length) };
+  // NOTE-011: the order of the keys, kept when PWO would write them in another one.
+  const order = frontMatterKeys(lines.join('\n'));
+  if (order.join('\n') !== frontMatterKeys(writeFrontMatter(out.meta, out.extra)).join('\n')) out.order = order;
+  return out;
 }
 
 /**
@@ -120,7 +159,7 @@ export function scalar(value: string): string {
 }
 
 /** Front matter for `meta` and the verbatim `extra` lines; empty when there is nothing to write. */
-export function writeFrontMatter(meta: DocumentMeta, extra = ''): string {
+export function writeFrontMatter(meta: DocumentMeta, extra = '', order?: readonly string[]): string {
   const m = cleanMeta(meta);
   const lines: string[] = [];
   const put = (key: string, value: string | undefined): void => {
@@ -137,5 +176,8 @@ export function writeFrontMatter(meta: DocumentMeta, extra = ''): string {
   put('identifier', m.identifier);
   put('source', m.source);
   if (extra.trim()) lines.push(extra.replace(/\s+$/, ''));
-  return lines.length ? `---\n${lines.join('\n')}\n---\n\n` : '';
+  if (!lines.length) return '';
+  // NOTE-011: in the order the user gave.
+  const yaml = order?.length ? orderFrontMatter(lines.join('\n'), order) : lines.join('\n');
+  return `---\n${yaml}\n---\n\n`;
 }

@@ -183,6 +183,12 @@ written until changed, then quoted (NOTE-008).
 - In the field of a list (tags, aliases, links), <kbd>Backspace</kbd> when
   it is empty marks the last item, and a second <kbd>Backspace</kbd>
   removes it; any other key leaves it (NOTE-009).
+- To **reorder** the properties, drag one by its name (mouse, pen or
+  finger) onto another: a line shows where it goes. Or press
+  <kbd>Alt</kbd>+<kbd>↑</kbd> or <kbd>Alt</kbd>+<kbd>↓</kbd> in its field.
+  The front matter is written in that order, each property with all its
+  lines, the title and the other document properties among the others; the
+  order of a note read is kept (NOTE-011).
 - **Read** shows the values only, drawn: links, chips, dates in words.
 - **YAML** shows the whole front matter as text, to change at once — taken
   back when you leave the field.

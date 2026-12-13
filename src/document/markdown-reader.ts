@@ -461,6 +461,8 @@ export function readMarkdown(source: string, opts: MarkdownReadOptions = {}): Ri
   const setup = cleanPageSetup(page);
   if (setup) doc.page = setup;
   if (kept.join('\n').trim()) doc.extras = { ...doc.extras, frontMatter: kept.join('\n') };
+  // NOTE-011: the order of the keys, when it is not the one PWO writes.
+  if (front.order) doc.extras = { ...doc.extras, frontMatterOrder: front.order };
   // Written back as it was: the front matter directly followed by the text.
   if (text !== source.replace(/^\uFEFF/, '') && text && !/^\r?\n/.test(text)) doc.extras = { ...doc.extras, frontMatterTight: true };
   const env: { footnotes?: { list?: { tokens?: Token[] }[] } } = {};
