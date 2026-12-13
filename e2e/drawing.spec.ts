@@ -498,7 +498,7 @@ test('DRAW-033 opens a native InkML file, draws another stroke and saves the ann
   await page.getByRole('button', { name: 'Stroke timeline' }).click();
   const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
   await dialog.getByRole('button', { name: 'Add stroke' }).click();
-  const box = (await dialog.locator('svg').boundingBox())!;
+  const box = (await dialog.getByRole('img', { name: 'Stroke preview' }).boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 5 });

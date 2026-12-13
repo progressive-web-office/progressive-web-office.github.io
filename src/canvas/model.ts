@@ -123,7 +123,7 @@ export function parseCanvas(text: string): CanvasDoc {
 
 /** Write a canvas: the fields kept in their order, `nodes` and `edges` updated. */
 export function serializeCanvas(doc: CanvasDoc): string {
-  const out: Record<string, unknown> = {};
+  const out: Record<string, unknown> = Object.create(null);
   for (const [k, v] of Object.entries(doc.rest)) out[k] = k === 'nodes' ? doc.nodes : k === 'edges' ? doc.edges : v;
   if (!('nodes' in out)) out.nodes = doc.nodes;
   if (!('edges' in out)) out.edges = doc.edges;

@@ -10,6 +10,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Preview untimed InkML in stroke order with selectable thumbnails, playback and zoom (DRAW-034).
+- Add host-authorised files to a canvas at a drop position and open or edit linked drawings on request (CANVAS-007, embedding API 1.14.0).
+
 - Edit and reorder untimed XY InkML strokes while keeping their annotations and identifiers (DRAW-033, embedding API 1.13.0).
 
 - Hosts can mount a filterable list of Markdown tasks across their notes, open an item by line and toggle it with a revision-checked write (EMBED-029, embed API 1.12.0).

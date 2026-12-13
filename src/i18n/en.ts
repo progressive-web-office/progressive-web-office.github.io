@@ -1,5 +1,12 @@
 /** English messages (reference catalog: every key must exist in all languages). */
 export const en = {
+  'canvas.openReference': "Open file",
+  'canvas.editDrawing': "Edit drawing",
+  'canvas.fileActionFailed': "The file action could not be completed.",
+  'ink.thumbnails': "Stroke thumbnails",
+  'ink.playSequence': "Play sequence",
+  'ink.pauseSequence': "Pause sequence",
+  'ink.pace': "Preview pace (strokes per second)",
   'ink.timeline': "Stroke timeline",
   'ink.unsupported': "This timeline supports flat, untimed InkML with explicit XY coordinates. The source has been kept.",
   'ink.preview': "Stroke preview",

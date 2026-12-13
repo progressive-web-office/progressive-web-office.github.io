@@ -206,3 +206,71 @@ describe('CANVAS-004 saving', () => {
     expect(back.meta).toEqual({ version: '1.0' });
   });
 });
+
+describe('CANVAS-007 hosted file references', () => {
+  it('never obtains the project and edits only the chosen drawing on request', async () => {
+    const source = '{ "nodes": [], "edges": [], "extra": 7 }';
+    const ctx = { ...context(), folderProject: vi.fn(() => folder({})) };
+    const editDrawing = vi.fn();
+    const openFile = vi.fn();
+    const view = new CanvasView(enc(source), ctx, 'plan.canvas', { editDrawing, openFile });
+    const id = view.addFileReference('Ink/Ciel.inkml');
+    const card = () => view.element.querySelector<HTMLElement>('.canvas-file')!;
+    const action = (label: string) => [...card().querySelectorAll('button')].find(b => b.textContent === label);
+    expect(editDrawing).not.toHaveBeenCalled();
+    action('Edit drawing')!.click();
+    expect(editDrawing).toHaveBeenCalledWith({ nodeId: id, path: 'Ink/Ciel.inkml' });
+    await Promise.resolve();
+    view.setReadOnly(true);
+    expect(action('Edit drawing')).toBeUndefined();
+    action('Open file')!.click();
+    expect(openFile).toHaveBeenCalledWith({ nodeId: id, path: 'Ink/Ciel.inkml' });
+    expect(view.addFileReference('Daily/Monday.md')).toBeNull();
+    view.setReadOnly(false);
+    view.undo();
+    expect(new TextDecoder().decode(view.save())).toBe(source);
+    expect(ctx.folderProject).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid paths, stale pickers and additions after disposal', async () => {
+    let finish!: (path: string) => void;
+    const view = new CanvasView(enc('{}'), context(), 'plan.canvas', { pickFile: () => new Promise(resolve => { finish = resolve; }) });
+    for (const path of ['../p.md', '/Users/p.md', 'a//b', 'https://example.org/a']) expect(view.addFileReference(path)).toBeNull();
+    const picking = view.addFile();
+    view.setReadOnly(true);
+    view.setReadOnly(false);
+    finish('a.md');
+    await picking;
+    expect(view.canvas.nodes).toEqual([]);
+    view.destroy();
+    expect(view.addFileReference('a.md')).toBeNull();
+  });
+});
+
+
+it('CANVAS-007 does not dispatch invalid saved references or open concurrent editors for a card', async () => {
+  const shape = { type: 'file', x: 0, y: 0, width: 300, height: 200 };
+  const ctx = { ...context(), folderProject: vi.fn(() => folder({})) };
+  const source = JSON.stringify({ nodes: [
+    { ...shape, id: 'outside', file: '../other/drawing.svg' },
+    { ...shape, id: 'good', file: 'Ink/Sky.inkml', subpath: '#star' },
+    { ...shape, id: 'group', type: 'group', background: 'Sky.png' },
+  ], edges: [] });
+  let finish!: () => void;
+  const editDrawing = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+  const view = new CanvasView(enc(source), ctx, 'Studio.canvas', { editDrawing });
+  expect(view.element.querySelector('[data-id="outside"] button')).toBeNull();
+  const action = view.element.querySelector<HTMLButtonElement>('[data-id="good"] .canvas-file-body button')!;
+  action.click();
+  action.click();
+  expect(editDrawing).toHaveBeenCalledTimes(1);
+  expect(editDrawing).toHaveBeenCalledWith({ nodeId: 'good', path: 'Ink/Sky.inkml', subpath: '#star' });
+  finish();
+  await Promise.resolve();
+  action.click();
+  expect(editDrawing).toHaveBeenCalledTimes(2);
+  finish();
+  expect(ctx.folderProject).not.toHaveBeenCalled();
+  expect(ctx.changed).not.toHaveBeenCalled();
+  view.destroy();
+});

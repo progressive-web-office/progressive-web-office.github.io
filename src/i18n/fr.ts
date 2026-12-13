@@ -2,6 +2,13 @@
 import type { MessageKey } from './en';
 
 export const fr: Record<MessageKey, string> = {
+  'canvas.openReference': "Ouvrir le fichier",
+  'canvas.editDrawing': "Modifier le dessin",
+  'canvas.fileActionFailed': "L’action sur le fichier a échoué.",
+  'ink.thumbnails': "Vignettes des tracés",
+  'ink.playSequence': "Lire la séquence",
+  'ink.pauseSequence': "Mettre en pause",
+  'ink.pace': "Cadence de prévisualisation (tracés par seconde)",
   'ink.timeline': "Chronologie des tracés",
   'ink.unsupported': "Cette chronologie accepte les tracés InkML simples, sans horodatage, avec des coordonnées XY explicites. Le fichier source est conservé.",
   'ink.preview': "Aperçu des tracés",

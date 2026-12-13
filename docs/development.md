@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.13.0`. It follows
+The embedding API version is `1.14.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -510,6 +510,38 @@ Serialization after an edit may change XML formatting. Ordinals are not
 recorded times; the editor does not generate a T channel. The ordinary
 `editDrawing` entry also takes this protected path for ink with annotations
 or trace IDs. Other ink keeps the existing freehand editor by default.
+
+### Editing untimed strokes from a canvas (embedding API 1.14.0)
+
+The thumbnail strip selects an original trace. Play and Pause step through
+the sequence at the chosen preview pace. Zoom centres on the selected stroke.
+These controls do not add timing data or change the drawing. Moving a stroke
+earlier or later edits its XML document order. Moving a sample edits its XY
+position. An author-defined duration, an overlapping track, and a recorded
+device timestamp have different meanings. This editor persists none of them.
+
+Pass an optional fourth argument to `new CanvasView(bytes, ctx, fileName, fileHost)`.
+Even an empty object selects reference-only file cards and group backgrounds.
+The canvas never calls `ctx.folderProject` in this mode. Its JSON holds paths
+and board layout. For an unchanged hosted board, save returns the original bytes.
+
+| Host action | Contract |
+| --- | --- |
+| `pickFile()` | Optional. Return a promise of a literal path relative to the active vault root, or null to cancel. A cancelled or obsolete picker adds nothing. |
+| `openFile(ref)` | Optional. A user requests a file with `{nodeId, path, subpath?}`. Check current vault and permissions before reading. |
+| `editDrawing(ref)` | Optional. A user requests editing a linked SVG or InkML. The host resolves the reference and checks format, read/write access and revision. Read-only boards offer opening only. |
+
+For a drop from the host's tree, look up the item in the authorised catalogue,
+then call `view.addFileReference(path, {clientX: event.clientX, clientY: event.clientY})`.
+It returns the new card ID, or null for a rejected addition. Omit the position
+to add at the viewport centre. Use ordinary canvas edges to connect these cards.
+The API treats path segments literally, without URL decoding. Check identity
+and permissions again when the user opens a saved board reference.
+
+For supported XY InkML use the timeline contract above. Check the original file
+and revision again before writing changed XML. For external SVG or a different
+InkML profile, offer an explicit conversion to a new file if supported.
+The host owns storage, conflict handling and full-screen presentation.
 
 ## Hooks for a host application
 

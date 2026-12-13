@@ -764,6 +764,7 @@ place, so that the eyes do not move.
 | DRAW-031 | S | 0.2.0 | While the drawing editor is open, the command palette shall list every command of the editor with its key: every tool; rotate both ways and both mirrors; front and back; grid and snap, as commands that switch them; zoom in, zoom out and fit to the view; the search of the symbols; the exports, netlist and bill of materials — those a sketch keeps behind *More tools* too. The tooltip of each button shall name its key. |
 | DRAW-032 | S | 0.2.0 | When the drawing editor opens for a sketch, the system shall keep the symbols panel and the objects panel folded, as for a PDF page; More tools shall give the buttons that unfold them. A drawing that is not a sketch opens with its panels. |
 | DRAW-033 | M | 0.2.0 | When a user edits a flat XY InkML sketch in the stroke timeline, the editor shall show trace order, select and edit strokes and move them earlier or later without assigning timestamps. It shall return the original text for unchanged ink, retain document annotations and surviving trace identifiers on edit, and refuse unsupported source structures in this mode. |
+| DRAW-034 | S | 0.2.0 | When editing supported untimed InkML, the user shall be able to select a stroke from its visual thumbnail, zoom the drawing and play or pause a cumulative preview in stroke order. Preview cadence and zoom shall not change the source or acquire timestamps. |
 
 ## 9u. Plugins (PLUG) — proposal
 
@@ -809,6 +810,7 @@ Canvases in the open JSON Canvas 1.0 format (`.canvas`).
 | CANVAS-003 | S | 0.2.0 | The user shall add text, file, link and group nodes, move and resize nodes (a group moving the nodes inside it), edit the text of a text node and the label of a group or edge, connect two nodes by dragging from a side of one to another, change colours, and delete nodes and edges; every change shall be undoable. |
 | CANVAS-004 | S | 0.2.0 | A canvas shall be saved in the JSON Canvas 1.0 format, keeping the fields and node types the system does not know, and a new canvas shall be made from the folder panel. |
 | CANVAS-006 | S | 0.2.0 | When the user clicks a connection of a canvas, the system shall select it and show a bar beside it, within the visible part of the canvas, to change its label, its direction (no arrow, an arrow at its end, at its start, at both: `fromEnd`/`toEnd`) and its colour, and to delete it; Escape shall let the connection go; dragging an end of the connection selected onto a card shall attach it to the side of that card nearest the pointer. |
+| CANVAS-007 | S | 0.2.0 | When a host supplies file actions, the canvas shall accept explicit vault-relative references at the centre or drop position without listing or reading the vault, and shall delegate opening a file or editing a linked drawing only on request. |
 
 ## 9y. Databases (DB)
 

@@ -2,6 +2,13 @@
 import type { MessageKey } from './en';
 
 export const zh: Record<MessageKey, string> = {
+  'canvas.openReference': "打开文件",
+  'canvas.editDrawing': "编辑绘图",
+  'canvas.fileActionFailed': "文件操作未能完成。",
+  'ink.thumbnails': "笔画缩略图",
+  'ink.playSequence': "播放序列",
+  'ink.pauseSequence': "暂停序列",
+  'ink.pace': "预览速度（笔画/秒）",
   'ink.timeline': "笔画时间线",
   'ink.unsupported': "此时间线支持没有时间戳、使用显式 XY 坐标的平面 InkML。源文件已保留。",
   'ink.preview': "笔画预览",

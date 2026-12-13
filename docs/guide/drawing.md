@@ -436,3 +436,10 @@ The timeline accepts explicit decimal XY pairs with no timing channels,
 groups, context or brush references. Unsupported annotated ink can still be
 previewed. Keep its original file for use with another editor.
 
+### Previewing the order of ink strokes
+
+In the stroke timeline, select a thumbnail to edit that stroke. Zoom in
+to position its points, or type precise XY pairs. Use **Move earlier** and
+**Move later** to change its place. Play shows successive strokes at the chosen
+preview pace. Pause to inspect a step. Playback and zoom leave the InkML
+unchanged. An untimed sketch has no recorded stroke durations.

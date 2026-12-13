@@ -282,3 +282,73 @@ test('DRAW-033 an untimed InkML sketch edits by trace order, with keyboard, meta
   await dialog.press('Escape');
   expect(await result()).toBe('null');
 });
+
+test('DRAW-034 thumbnail selection, zoom and ordinal playback preserve the untimed source', async ({ page }) => {
+  const { open, result } = await drawHost(page);
+  const ink = '<ink xmlns="http://www.w3.org/2003/InkML"><!-- keep --><annotation type="title">Sky</annotation>' +
+    '<trace xml:id="moon">10 10, 30 30</trace><trace xml:id="sky">50 50, 80 70</trace></ink>';
+  await open(ink, { timeline: true });
+  const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
+  const strip = dialog.getByRole('group', { name: 'Stroke thumbnails' });
+  await expect(strip.getByRole('button')).toHaveCount(2, { timeout: 2000 });
+  await strip.getByRole('button', { name: '2 · sky' }).press('Enter');
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('1');
+  const stage = dialog.getByRole('img');
+  const fit = await stage.getAttribute('viewBox');
+  await dialog.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(stage).not.toHaveAttribute('viewBox', fit!);
+  await page.clock.install();
+  await dialog.getByRole('button', { name: 'Play sequence' }).click();
+  await expect(stage.locator('polyline:visible')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Pause sequence' }).click();
+  await page.clock.fastForward(3000);
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('0');
+  await dialog.getByRole('button', { name: 'Play sequence' }).click();
+  await page.clock.runFor(2500);
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('1');
+  await expect(dialog.getByRole('button', { name: 'Play sequence' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  expect(await result()).toBe(ink);
+});
+
+
+test('CANVAS-007 drop a daily note from the authorised tree and edit a linked drawing explicitly', async ({ page }) => {
+  await drawHost(page);
+  await page.evaluate(() => {
+    const { CanvasView } = (window as unknown as { pwo: typeof import('../src/embed') }).pwo;
+    const daily = 'Daily/2026-12-13.md';
+    const tree = document.createElement('button');
+    tree.textContent = daily;
+    tree.draggable = true;
+    tree.ondragstart = e => e.dataTransfer!.setData('application/x-demo-note', 'daily');
+    const ctx = {
+      changed() {}, statusChanged() {},
+      folderProject() { document.body.dataset.unexpectedRead = 'yes'; },
+    } as unknown as import('../src/app/views').ViewContext;
+    const view = new CanvasView(new TextEncoder().encode('{}'), ctx, 'Studio.canvas', {
+      pickFile: async () => 'Ink/Sky.inkml',
+      editDrawing: ({ path }) => { document.body.dataset.drawing = path; },
+    });
+    view.element.style.height = '540px';
+    document.body.replaceChildren(tree, view.element);
+    view.mounted();
+    const stage = view.element.querySelector<HTMLElement>('.canvas-scroller')!;
+    stage.ondragover = e => e.preventDefault();
+    stage.ondrop = e => {
+      e.preventDefault();
+      if (e.dataTransfer!.getData('application/x-demo-note') !== 'daily') return;
+      const id = view.addFileReference(daily, e)!;
+      const card = view.element.querySelector<HTMLElement>('[data-id="' + id + '"]')!.getBoundingClientRect();
+      document.body.dataset.displacement = String(Math.hypot(card.x + card.width / 2 - e.clientX, card.y + card.height / 2 - e.clientY));
+    };
+  });
+  const button = page.getByRole('button', { name: 'Daily/2026-12-13.md' });
+  await page.locator('.canvas-scroller').press('+');
+  await button.dragTo(page.locator('.canvas-scroller'), { targetPosition: { x: 290, y: 180 } });
+  await expect(page.locator('.canvas-file')).toContainText('Daily/2026-12-13.md');
+  expect(Number(await page.locator('body').getAttribute('data-displacement'))).toBeLessThan(3);
+  await page.locator('.canvas-toolbar button[data-icon="📄"]').press('Enter');
+  await page.getByRole('button', { name: 'Edit drawing' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-drawing', 'Ink/Sky.inkml');
+  await expect(page.locator('body')).not.toHaveAttribute('data-unexpected-read', 'yes');
+});
