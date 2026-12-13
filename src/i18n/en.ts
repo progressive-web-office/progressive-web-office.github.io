@@ -1,5 +1,9 @@
 /** English messages (reference catalog: every key must exist in all languages). */
 export const en = {
+  'canvas.showPreview': "Show preview",
+  'canvas.hidePreview': "Hide preview",
+  'canvas.previewLimit': "Four previews are already open or loading.",
+  'canvas.previewUnavailable': "Preview unavailable.",
   'canvas.openReference': "Open file",
   'canvas.editDrawing': "Edit drawing",
   'canvas.fileActionFailed': "The file action could not be completed.",

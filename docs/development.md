@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.14.0`. It follows
+The embedding API version is `1.15.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -542,6 +542,30 @@ For supported XY InkML use the timeline contract above. Check the original file
 and revision again before writing changed XML. For external SVG or a different
 InkML profile, offer an explicit conversion to a new file if supported.
 The host owns storage, conflict handling and full-screen presentation.
+
+### On-demand file previews (embedding API 1.15.0)
+
+Supply `fileHost.readPreview(ref, {signal})` to offer **Show preview** on
+individual file cards. Authorise the literal path and current vault generation on
+every request. Read a bounded excerpt or decode a thumbnail locally, checking
+the signal, generation and file revision again before returning. Reject or return
+null on refusal. The canvas displays a generic failure message.
+
+Return `{kind:'text', text}` (at most 16,384 UTF-16 code units) or
+`{kind:'bitmap', pixels: ImageData}` (at most 1,024 × 1,024 pixels).
+The canvas inserts plain text or copies decoded pixels. It loads no URL and
+writes no preview to storage. The host chooses how to safely produce a preview
+from a supported file, including any treatment of SVG or InkML. The canvas does
+not enforce limits on host file reads or decoding. At most four requests may
+remain unresolved, and at most four previews may be open or loading.
+
+**Hide preview**, a structural redraw (including undo), and disposal discard
+the preview and abort outstanding reads for the affected cards. Late answers
+are ignored even if the provider continues. Call `view.revokeFilePreviews()`
+**synchronously before locking or switching vaults** to clear all displayed
+previews and permanently disable requests in that view. Create a new view for
+the next authorised session. This controls the view and its owned canvas
+pixel buffers. The host manages its own copies and the preceding file reads.
 
 ## Hooks for a host application
 

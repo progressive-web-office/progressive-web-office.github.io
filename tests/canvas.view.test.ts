@@ -274,3 +274,89 @@ it('CANVAS-007 does not dispatch invalid saved references or open concurrent edi
   expect(ctx.changed).not.toHaveBeenCalled();
   view.destroy();
 });
+
+describe('CANVAS-008 explicit, revocable card previews', () => {
+  const shape = { type: 'file', file: 'Daily/Monday.md', x: 0, y: 0, width: 300, height: 200 };
+  const make = (host: import('../src/canvas/view').CanvasFileHost, n = 1) => {
+    const ctx = { ...context(), folderProject: vi.fn(() => folder({})) };
+    const source = JSON.stringify({ nodes: Array.from({ length:n }, (_, i) => ({...shape, id: String(i)})), edges: [] });
+    const view = new CanvasView(enc(source), ctx, 'Board.canvas', host);
+    const card = (i = 0) => view.element.querySelector<HTMLElement>('[data-id="' + i + '"]')!;
+    const toggle = (i = 0) => card(i).querySelector<HTMLButtonElement>('.canvas-preview-toggle')!.click();
+    return { view, ctx, card, toggle, source };
+  };
+  it('only reads on activation and clears a ready preview synchronously when revoked', async () => {
+    const readPreview = vi.fn(async () => ({kind:'text' as const, text:'<img src="forbidden">'}));
+    const {view,ctx,toggle,card,source} = make({readPreview});
+    expect(readPreview).not.toHaveBeenCalled();
+    toggle(); await Promise.resolve();
+    expect(card().querySelector('pre')?.textContent).toBe('<img src="forbidden">');
+    expect(card().querySelector('img')).toBeNull();
+    view.revokeFilePreviews();
+    expect(view.element.textContent).not.toContain('forbidden');
+    expect(card().querySelector('.canvas-preview-toggle')).toBeNull();
+    view.render();
+    expect(card().querySelector('.canvas-preview-toggle')).toBeNull();
+    expect(ctx.folderProject).not.toHaveBeenCalled();
+    expect(ctx.changed).not.toHaveBeenCalled();
+    expect(new TextDecoder().decode(view.save())).toBe(source);
+  });
+  it.each(['hide','revoke','replace','destroy'])('ignores a response after %s including an identically named card', async (action) => {
+    let finish!: (value: {kind:'text';text:string}) => void;
+    let signal!: AbortSignal;
+    const {view, toggle, card} = make({readPreview: (_ref, options) => {
+      signal = options.signal;
+      return new Promise(resolve => {finish = resolve;});
+    }});
+    const old = card();
+    toggle();
+    if (action === 'hide') toggle();
+    if (action === 'revoke') view.revokeFilePreviews();
+    if (action === 'replace') view.render();
+    if (action === 'destroy') view.destroy();
+    expect(signal.aborted).toBe(true);
+    finish({kind:'text',text:'revoked excerpt'});
+    await Promise.resolve();
+    expect(old.textContent).not.toContain('revoked excerpt');
+    expect(view.element.textContent).not.toContain('revoked excerpt');
+  });
+  it('limits unresolved reads even if a provider ignores cancellation, and refuses oversize text', async () => {
+    let finish!: (value:{kind:'text';text:string}) => void;
+    const readPreview = vi.fn(() => new Promise<{kind:'text';text:string}>(resolve => {finish = resolve;}));
+    const {toggle,view} = make({readPreview}, 5);
+    for (let i = 0; i < 4; i++) { toggle(i); toggle(i); }
+    toggle(4);
+    expect(readPreview).toHaveBeenCalledTimes(4);
+    finish({kind:'text',text:'old'});
+    await Promise.resolve();
+    toggle(4);
+    expect(readPreview).toHaveBeenCalledTimes(5);
+    finish({kind:'text', text:'Z'.repeat(16385)});
+    await Promise.resolve();
+    expect(view.element.textContent).not.toContain('ZZZ');
+    view.destroy();
+  });
+});
+
+it('CANVAS-008 an old vault response cannot overwrite a new preview at the same path', async () => {
+  const shape = { id:'same', type:'file', file:'Daily/Monday.md', x:0, y:0, width:300, height:200 };
+  const board = enc(JSON.stringify({nodes:[shape],edges:[]}));
+  let finish!: (value: {kind:'text';text:string}) => void;
+  const old = new CanvasView(board, context(), 'Board.canvas', {
+    readPreview: () => new Promise(resolve => {finish = resolve;}),
+  });
+  const click = (v: CanvasView) => v.element.querySelector<HTMLButtonElement>('.canvas-preview-toggle')!.click();
+  click(old);
+  old.revokeFilePreviews();
+  const next = new CanvasView(board, context(), 'Board.canvas', {
+    readPreview: async () => ({kind:'text',text:'Current vault'}),
+  });
+  click(next);
+  await Promise.resolve();
+  finish({kind:'text',text:'Old vault'});
+  await Promise.resolve();
+  expect(next.element.querySelector('pre')?.textContent).toBe('Current vault');
+  expect(old.element.textContent).not.toContain('Old vault');
+  old.destroy();
+  next.destroy();
+});

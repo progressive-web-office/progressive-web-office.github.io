@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Show a bounded text or image preview on request for a hosted canvas file card, with synchronous revocation (CANVAS-008, embedding API 1.15.0).
+
 - Preview untimed InkML in stroke order with selectable thumbnails, playback and zoom (DRAW-034).
 - Add host-authorised files to a canvas at a drop position and open or edit linked drawings on request (CANVAS-007, embedding API 1.14.0).
 

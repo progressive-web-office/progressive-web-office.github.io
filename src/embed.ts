@@ -16,7 +16,7 @@ if (typeof document !== 'undefined') installDatePicker();
 export { EMBED_API } from './embed-manifest';
 export { BUILD } from './app/build-info';
 export { collectCommands, openPalette } from './app/palette';
-export { CanvasView, type CanvasFileReference, type CanvasFileHost } from './canvas/view';
+export { CanvasView, type CanvasFileReference, type CanvasFileHost, type CanvasFilePreview } from './canvas/view';
 export { DocumentEditor } from './document/editor';
 export { blocksToDom } from './document/html';
 export { canEditInkTimeline } from './draw/ink-timeline';

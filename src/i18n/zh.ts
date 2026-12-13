@@ -2,6 +2,10 @@
 import type { MessageKey } from './en';
 
 export const zh: Record<MessageKey, string> = {
+  'canvas.showPreview': "显示预览",
+  'canvas.hidePreview': "隐藏预览",
+  'canvas.previewLimit': "已有四个预览已打开或正在加载。",
+  'canvas.previewUnavailable': "预览不可用。",
   'canvas.openReference': "打开文件",
   'canvas.editDrawing': "编辑绘图",
   'canvas.fileActionFailed': "文件操作未能完成。",

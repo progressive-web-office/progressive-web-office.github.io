@@ -2,6 +2,10 @@
 import type { MessageKey } from './en';
 
 export const fr: Record<MessageKey, string> = {
+  'canvas.showPreview': "Afficher l’aperçu",
+  'canvas.hidePreview': "Masquer l’aperçu",
+  'canvas.previewLimit': "Quatre aperçus sont déjà ouverts ou en cours de chargement.",
+  'canvas.previewUnavailable': "Aperçu indisponible.",
   'canvas.openReference': "Ouvrir le fichier",
   'canvas.editDrawing': "Modifier le dessin",
   'canvas.fileActionFailed': "L’action sur le fichier a échoué.",

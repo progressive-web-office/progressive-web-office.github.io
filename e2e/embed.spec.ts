@@ -352,3 +352,32 @@ test('CANVAS-007 drop a daily note from the authorised tree and edit a linked dr
   await expect(page.locator('body')).toHaveAttribute('data-drawing', 'Ink/Sky.inkml');
   await expect(page.locator('body')).not.toHaveAttribute('data-unexpected-read', 'yes');
 });
+
+test('CANVAS-008 hosts reveal a raster preview explicitly and erase its pixels at lock', async ({page}) => {
+  await drawHost(page);
+  await page.evaluate(() => {
+    const { CanvasView } = (window as unknown as { pwo: typeof import('../src/embed') }).pwo;
+    const ctx = {changed() {}, statusChanged() {}} as import('../src/app/views').ViewContext;
+    const view = new CanvasView(new TextEncoder().encode('{}'), ctx, 'Studio.canvas', {
+      readPreview: async () => {
+        document.body.dataset.read = 'yes';
+        return {kind:'bitmap',pixels:new ImageData(new Uint8ClampedArray([10,20,30,255]),1,1)};
+      },
+    });
+    view.addFileReference('Ink/Diagram.svg');
+    const lock = document.createElement('button');
+    lock.textContent = 'Lock demo';
+    lock.onclick = () => view.revokeFilePreviews();
+    document.body.replaceChildren(view.element,lock);
+  });
+  const requests:string[] = [];
+  page.on('request', r => requests.push(r.url()));
+  await expect(page.locator('body')).not.toHaveAttribute('data-read','yes');
+  await page.getByRole('button',{name:'Show preview'}).press('Enter');
+  const bitmap = await page.locator('.canvas-file canvas').elementHandle();
+  expect(await bitmap!.evaluate(el => Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(0,0,1,1).data))).toEqual([10,20,30,255]);
+  await page.getByRole('button',{name:'Lock demo'}).click();
+  await expect(page.locator('.canvas-file canvas')).toHaveCount(0);
+  expect(await bitmap!.evaluate(el => (el as HTMLCanvasElement).width)).toBe(0);
+  expect(requests).toEqual([]);
+});

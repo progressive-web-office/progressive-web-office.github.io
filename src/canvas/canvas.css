@@ -81,3 +81,7 @@
 .canvas-reference-actions { display: flex; flex-wrap: wrap; align-content: start; align-items: start; gap: .4rem; padding: .5rem; }
 .canvas-reference-actions small { flex-basis: 100%; overflow-wrap: anywhere; }
 .canvas-reference-actions button { min-height: 44px; }
+
+.canvas-preview-controls { flex-basis: 100%; min-width: 0; }
+.canvas-preview-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.canvas-preview-content canvas { max-width: 100%; height: auto; }

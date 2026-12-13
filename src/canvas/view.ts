@@ -90,7 +90,9 @@ export interface CanvasFileReference {
   path: string;
   subpath?: string;
 }
+export type CanvasFilePreview = { kind: 'text'; text: string } | { kind: 'bitmap'; pixels: ImageData };
 export interface CanvasFileHost {
+  readPreview?(ref: CanvasFileReference, options: { signal: AbortSignal }): Promise<CanvasFilePreview | null>;
   pickFile?(): Promise<string | null>;
   openFile?(ref: CanvasFileReference): void | Promise<void>;
   editDrawing?(ref: CanvasFileReference): void | Promise<void>;
@@ -115,6 +117,9 @@ export class CanvasView implements EditorView {
   private readOnly = false;
   private disposed = false;
   private pickerGeneration = 0;
+  private previewsRevoked = false;
+  private previewReads = 0;
+  private readonly previews = new Map<HTMLElement, AbortController>();
   private readonly activeFileActions = new Set<string>();
   private original?: { bytes: Uint8Array; serialized: string };
   private drag: Drag | undefined;
@@ -234,6 +239,7 @@ export class CanvasView implements EditorView {
 
   /** Draw everything again (after a change of structure). */
   render(): void {
+    this.clearPreviews();
     const b = bounds(this.doc.nodes);
     const next = { x: Math.floor(b.x - MARGIN), y: Math.floor(b.y - MARGIN) };
     let right = b.x + b.width + MARGIN;
@@ -363,6 +369,79 @@ export class CanvasView implements EditorView {
     return [box];
   }
 
+  private clearPreview(output: HTMLElement): void {
+    const controller = this.previews.get(output);
+    this.previews.delete(output);
+    const bitmap = output.querySelector('canvas');
+    if (bitmap) bitmap.width = bitmap.height = 0;
+    output.replaceChildren();
+    controller?.abort();
+  }
+
+  private clearPreviews(): void {
+    for (const output of this.previews.keys()) this.clearPreview(output);
+  }
+
+  /** Permanently withdraw preview permission for this view, including reads still in flight. */
+  revokeFilePreviews(): void {
+    this.previewsRevoked = true;
+    this.clearPreviews();
+    for (const control of this.layer.querySelectorAll('.canvas-preview-controls')) control.remove();
+  }
+
+  private previewControl(ref: CanvasFileReference): HTMLElement {
+    const output = h('div', { class: 'canvas-preview-content', role: 'status' });
+    const toggle = button(t('canvas.showPreview'), () => void request(), { className: 'canvas-preview-toggle' });
+    const label = (shown: boolean) => {
+      toggle.textContent = toggle.title = t(shown ? 'canvas.hidePreview' : 'canvas.showPreview');
+      toggle.setAttribute('aria-expanded', String(shown));
+    };
+    label(false);
+    const request = async (): Promise<void> => {
+      if (this.previewsRevoked || this.disposed || !this.layer.contains(toggle)) return;
+      if (this.previews.has(output)) {
+        this.clearPreview(output);
+        label(false);
+        return;
+      }
+      // Count pending providers even if they ignore abort. Also limit retained thumbnails.
+      if (this.previewReads >= 4 || this.previews.size >= 4) {
+        this.ctx.notify?.(t('canvas.previewLimit'));
+        return;
+      }
+      const controller = new AbortController();
+      this.previews.set(output, controller);
+      this.previewReads++;
+      label(true);
+      try {
+        const result = await this.fileHost!.readPreview!(ref, { signal: controller.signal });
+        if (controller.signal.aborted || this.previews.get(output) !== controller) return;
+        if (result?.kind === 'text' && typeof result.text === 'string' && result.text.length <= 16384) {
+          output.replaceChildren(h('pre', {}, result.text));
+        } else if (result?.kind === 'bitmap') {
+          const pixels = result.pixels;
+          if (!Number.isInteger(pixels.width) || !Number.isInteger(pixels.height) ||
+              pixels.width < 1 || pixels.height < 1 || pixels.width > 1024 || pixels.height > 1024)
+            throw new RangeError();
+          const canvas = h('canvas', { width: pixels.width, height: pixels.height, role: 'img', 'aria-label': ref.path });
+          canvas.getContext('2d')!.putImageData(pixels, 0, 0);
+          output.replaceChildren(canvas);
+        } else {
+          throw new RangeError();
+        }
+      } catch {
+        if (!controller.signal.aborted && this.previews.get(output) === controller) {
+          this.clearPreview(output);
+          label(false);
+          this.ctx.notify?.(t('canvas.previewUnavailable'));
+        }
+      } finally {
+        this.previewReads--;
+      }
+    };
+    return h('div', { class: 'canvas-preview-controls' }, toggle, output);
+  }
+
   private fileContent(node: CanvasNode): Node[] {
     const path = typeof node.file === 'string' ? node.file : '';
     const subpath = typeof node.subpath === 'string' ? node.subpath : '';
@@ -372,6 +451,8 @@ export class CanvasView implements EditorView {
       body.classList.add('canvas-reference-actions');
       body.append(h('small', {}, path));
       if (validReference(path)) {
+        if (this.fileHost.readPreview && !this.previewsRevoked)
+          body.append(this.previewControl({ nodeId: node.id, path, ...(subpath ? { subpath } : {}) }));
         if (this.fileHost.openFile) body.append(button(t('canvas.openReference'), () => this.openFile(node)));
         if (!this.readOnly && this.fileHost.editDrawing && /\.(svg|inkml)$/i.test(path))
           body.append(button(t('canvas.editDrawing'), () => void this.runFileAction(node, 'editDrawing')));
@@ -1241,6 +1322,7 @@ export class CanvasView implements EditorView {
 
   destroy(): void {
     this.disposed = true;
+    this.revokeFilePreviews();
     this.pickerGeneration++;
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);

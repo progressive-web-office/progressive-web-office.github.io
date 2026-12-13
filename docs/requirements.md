@@ -811,6 +811,7 @@ Canvases in the open JSON Canvas 1.0 format (`.canvas`).
 | CANVAS-004 | S | 0.2.0 | A canvas shall be saved in the JSON Canvas 1.0 format, keeping the fields and node types the system does not know, and a new canvas shall be made from the folder panel. |
 | CANVAS-006 | S | 0.2.0 | When the user clicks a connection of a canvas, the system shall select it and show a bar beside it, within the visible part of the canvas, to change its label, its direction (no arrow, an arrow at its end, at its start, at both: `fromEnd`/`toEnd`) and its colour, and to delete it; Escape shall let the connection go; dragging an end of the connection selected onto a card shall attach it to the side of that card nearest the pointer. |
 | CANVAS-007 | S | 0.2.0 | When a host supplies file actions, the canvas shall accept explicit vault-relative references at the centre or drop position without listing or reading the vault, and shall delegate opening a file or editing a linked drawing only on request. |
+| CANVAS-008 | S | 0.2.0 | When the user requests a file-card preview, the hosted canvas shall show only a bounded plain-text excerpt or raster thumbnail supplied for that card. When the card is replaced, its preview is hidden, the host revokes previews or the view closes, the canvas shall clear the preview and ignore late results. |
 
 ## 9y. Databases (DB)
 
