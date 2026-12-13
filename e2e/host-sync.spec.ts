@@ -67,7 +67,7 @@ const mount = (page: Page, view: 'SyncSettingsView' | 'AppUpdateView'): Promise<
 test('a host mounts the sync settings view: address checked, saved, synchronised, forgotten, errors told (EMBED-027)', async ({ page }) => {
   const problems: string[] = [];
   await hostPage(page, problems);
-  await expect(page.locator('body')).toHaveAttribute('data-api', '1.12.0');
+  await expect(page.locator('body')).toHaveAttribute('data-api', '1.12.1');
   await mount(page, 'SyncSettingsView');
   const out = page.locator('#out');
   const state = out.locator('.host-sync-state');

@@ -903,6 +903,7 @@ export const zh: Record<MessageKey, string> = {
   'props.removeItem': '移除 {item}',
   'props.removeAgain': '再按退格键移除 {item}',
   'props.addItem': '添加…',
+  'props.valuesOf': '“{key}”的值',
   'props.addTo': '添加到 {key}',
   'props.openLink': '打开 {target}',
   'props.mode': '属性显示方式',

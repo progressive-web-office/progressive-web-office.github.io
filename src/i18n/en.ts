@@ -901,6 +901,7 @@ export const en = {
   'props.removeItem': 'Remove {item}',
   'props.addItem': 'Add…',
   'props.removeAgain': 'Backspace again removes {item}',
+  'props.valuesOf': 'Values of “{key}”',
   'props.addTo': 'Add to {key}',
   'props.openLink': 'Open {target}',
   'props.mode': 'How the properties are shown',

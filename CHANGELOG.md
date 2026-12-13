@@ -583,6 +583,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Property suggestions open on focus or click and omit values already in the list (NOTE-010, embed API 1.12.1).
+
 - On a Mac, an iPad or an iPhone, the shortcuts are shown as Apple writes
   them, with the key that really runs them (UI-025): *Find and replace
   (⌘F, ⌘H)*, ⌘X, ⌘C and ⌘V in the context menu, ⇧⌘P for the command
