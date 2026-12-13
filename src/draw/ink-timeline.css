@@ -1,0 +1,68 @@
+.ink-timeline {
+  box-sizing: border-box;
+  width: min(44rem, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.ink-timeline h2,
+.ink-timeline p {
+  margin: 0.4rem 0 0.7rem;
+}
+.ink-timeline > svg {
+  display: block;
+  width: 100%;
+  height: clamp(9rem, 30vh, 18rem);
+  background: white;
+  border: 1px solid #8797a2;
+  touch-action: none;
+}
+.ink-timeline polyline {
+  fill: none;
+  stroke: #38454c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ink-timeline polyline.current {
+  stroke: #075e9c;
+  stroke-width: 3;
+}
+.ink-timeline polyline.later {
+  stroke: #9aa8b2;
+  stroke-dasharray: 4 3;
+}
+.ink-timeline circle {
+  fill: #075e9c;
+  cursor: grab;
+}
+.ink-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.4rem;
+  margin: 0.7rem 0;
+}
+.ink-timeline label {
+  display: grid;
+  gap: 0.25rem;
+}
+.ink-timeline textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+.ink-timeline [role='alert']:empty {
+  display: none;
+}
+
+.ink-scrub {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 0.6rem;
+}
+.ink-scrub input {
+  flex: 1;
+}
+.ink-scrub output {
+  font-variant-numeric: tabular-nums;
+}

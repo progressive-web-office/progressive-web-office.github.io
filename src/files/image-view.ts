@@ -62,9 +62,11 @@ export class ImageView implements EditorView {
     const tools: HTMLElement[] = [zoom];
     if (this.type === 'image/svg+xml' || this.type === INKML_TYPE) tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
     else if (PAINTABLE.includes(this.type)) {
-      if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
+      if (this.type === INKML_TYPE) tools.push(button(t('ink.timeline'), () => void this.edit(true)));
+    if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
       tools.push(button(t('paint.edit'), () => void this.edit(), { icon: '🎨', className: PHOTO.includes(this.type) ? '' : 'primary' }));
     }
+    if (this.type === INKML_TYPE) tools.push(button(t('ink.timeline'), () => void this.edit(true)));
     if (PHOTO.includes(this.type)) tools.push(button(t('picmeta.open'), () => void this.properties(), { icon: 'ℹ️' }));
     this.element = h(
       'div',
@@ -99,7 +101,7 @@ export class ImageView implements EditorView {
   }
 
   /** The drawing or painting editor, the picture replaced when done. */
-  async edit(): Promise<boolean> {
+  async edit(timeline = false): Promise<boolean> {
     let out: Uint8Array | undefined;
     if (this.type === 'image/svg+xml') {
       const [{ editDrawing }, { toSvg }, { drawingFromSvg }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/open')]);
@@ -114,20 +116,18 @@ export class ImageView implements EditorView {
       const drawing = await editDrawing(this.element, initial);
       if (drawing) out = new TextEncoder().encode(toSvg(drawing));
     } else if (this.type === INKML_TYPE) {
-      // DRAW-025: ink edited as freehand strokes; it stays InkML while it holds only strokes, else becomes an SVG drawing.
-      const [{ editDrawing }, { toSvg }, { fromInkml, toInkml }] = await Promise.all([import('../draw/editor'), import('../draw/svg'), import('../draw/inkml')]);
-      let initial;
+      const { editDrawing, drawingFormat } = await import('../draw/embed-api');
+      const original = new TextDecoder().decode(this.bytes);
+      let result: string | null;
       try {
-        initial = fromInkml(new TextDecoder().decode(this.bytes));
-      } catch {
-        initial = undefined;
+        result = await editDrawing(this.element, original, { timeline });
+      } catch (error) {
+        this.ctx.notify?.(error instanceof Error ? error.message : String(error));
+        return false;
       }
-      // EMBED-026: with the sketch bar (DRAW-027).
-      const drawing = await editDrawing(this.element, initial, { tool: 'free', sketch: true });
-      if (!drawing) return false;
-      if (drawing.shapes.every((s) => s.kind === 'free')) out = new TextEncoder().encode(toInkml(drawing));
-      else {
-        out = new TextEncoder().encode(toSvg(drawing));
+      if (result === null || result === original) return false;
+      out = new TextEncoder().encode(result);
+      if (drawingFormat(result) === 'svg') {
         this.type = 'image/svg+xml';
         this.ctx.rename?.(this.fileName.replace(/\.[^.]+$/, '') + '.svg');
         this.ctx.headerChanged?.();

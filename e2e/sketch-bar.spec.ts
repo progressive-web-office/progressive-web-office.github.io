@@ -66,12 +66,13 @@ test('an ink file opens with the sketch bar: named icon buttons, large enough to
   await expect(dialog.getByRole('group', { name: 'Properties' })).toBeHidden();
   await expect(dialog.getByRole('button', { name: 'Download the ink (InkML)' })).toBeHidden();
   // In order: tools, colours, widths, pressure, history, zoom, clear, more tools, done.
+  const apple = await page.evaluate(() => /Mac|iP(hone|ad|od)/.test(navigator.platform));
   const names = await sketch.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
   expect(names).toEqual([
     'Pen', 'Eraser', 'Lasso', 'Hand',
     'White', 'Light grey', 'Yellow', 'Red', 'Green', 'Blue', 'Purple', 'Black', 'Other colour',
     'Thickness 2', 'Thickness 4', 'Thickness 8', 'Thickness 16',
-    'Pressure', 'Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Zoom in', 'Zoom out', 'Fit to the view', 'Recentre', 'Clear', 'More tools', 'Close, keeping the drawing',
+    'Pressure', apple ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)', apple ? 'Redo (⌘Y)' : 'Redo (Ctrl+Y)', 'Zoom in', 'Zoom out', 'Fit to the view', 'Recentre', 'Clear', 'More tools', 'Close, keeping the drawing',
   ]);
   for (const b of await sketch.getByRole('button').all()) {
     expect(await b.getAttribute('title')).toBeTruthy();
@@ -130,10 +131,10 @@ test('a colour and a width go to new strokes and to the selection in one step; C
   await expect(drawn).toHaveAttribute('stroke', '#1e88e5');
   await tool(dialog, 'Thickness 16').click();
   await expect(drawn).toHaveAttribute('stroke-width', '16');
-  await tool(dialog, 'Undo (Ctrl+Z)').click();
+  await dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: /^Undo \(.*Z\)$/ }).click();
   await expect(drawn).toHaveAttribute('stroke-width', '8');
   await expect(drawn).toHaveAttribute('stroke', '#1e88e5');
-  await tool(dialog, 'Undo (Ctrl+Z)').click();
+  await dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: /^Undo \(.*Z\)$/ }).click();
   await expect(drawn).toHaveAttribute('stroke', '#e53935');
   // Any colour, from the system picker.
   await expect(tool(dialog, 'Other colour')).toBeVisible();
@@ -149,7 +150,7 @@ test('a colour and a width go to new strokes and to the selection in one step; C
   await tool(dialog, 'Clear').click();
   await expect(objects).toHaveCount(0);
   await expect(page.locator('dialog.ask-dialog')).toHaveCount(0);
-  await tool(dialog, 'Undo (Ctrl+Z)').click();
+  await dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: /^Undo \(.*Z\)$/ }).click();
   await expect(objects).toHaveCount(5);
 
   // More tools: the toolbar and the properties, then hidden again.
@@ -281,7 +282,7 @@ test('the hand moves the view and draws nothing; fit and recentre the view (DRAW
   const [left4] = await scroll();
   expect(left4).toBeGreaterThan(left3 + 50);
   await expect(objects).toHaveCount(3);
-  await expect(tool(dialog, 'Undo (Ctrl+Z)')).toBeDisabled();
+  await expect(dialog.getByRole('toolbar', { name: 'Sketch tools' }).getByRole('button', { name: /^Undo \(.*Z\)$/ })).toBeDisabled();
 
   // The view of the drawing: its whole within the visible area, filled in one direction.
   const view = async (): Promise<{ left: number; top: number; width: number; height: number }> =>
@@ -373,7 +374,7 @@ test('a host opens the editor with the sketch bar, asked or for ink (EMBED-026)'
   );
   await page.goto('./sketch-host.html');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
-  await expect(page.locator('body')).toHaveAttribute('data-api', '1.12.1');
+  await expect(page.locator('body')).toHaveAttribute('data-api', '1.13.0');
   const open = (text: string | null, options: object): Promise<void> =>
     page.evaluate(
       ([text, options]) => {

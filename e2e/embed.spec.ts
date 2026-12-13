@@ -246,3 +246,39 @@ test('a host application shows a sketch of a note as a picture, and keeps its in
   expect(await pictureOf(compact)).toContain('stroke="none"');
   expect(problems).toEqual([]);
 });
+
+test('DRAW-033 an untimed InkML sketch edits by trace order, with keyboard, metadata and cancellation', async ({ page }) => {
+  const { open, result } = await drawHost(page);
+  const ink =
+    '<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="title">Moon</annotation><trace xml:id="moon">10 10, 030.00 30</trace><trace xml:id="sky">50 50, 80 70</trace></ink>';
+  await open(ink, {});
+  const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
+  await expect(dialog).toContainText('No timestamps');
+  const order = dialog.getByLabel('Stroke order');
+  await dialog.getByRole('slider', { name: 'Stroke position' }).press('ArrowRight');
+  await expect(order).toHaveValue('1');
+  await dialog.getByRole('button', { name: 'Move earlier' }).press('Enter');
+  await expect(order).toHaveValue('0');
+  await dialog.getByLabel('XY coordinates').fill('bad');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByLabel('XY coordinates').fill('55 51, 82 73');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const out = await result();
+  expect(out).toContain('<annotation type="title">Moon</annotation>');
+  expect(out).toMatch(/xml:id="sky">55 51, 82 73<\/trace>.*xml:id="moon">10 10, 030.00 30/);
+  await open(ink, {});
+  await dialog.locator('circle[data-point="0"]').click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  expect(await result()).toBe(ink);
+  await open(ink, {});
+  const dot = (await dialog.locator('circle[data-point="0"]').boundingBox())!;
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dot.x + 18, dot.y + 8, { steps: 4 });
+  await page.mouse.up();
+  await expect(dialog.getByLabel('XY coordinates')).not.toHaveValue('10 10, 030.00 30');
+  await expect(dialog.getByLabel('XY coordinates')).toHaveValue(/, 030\.00 30$/);
+  await dialog.press('Escape');
+  expect(await result()).toBe('null');
+});
