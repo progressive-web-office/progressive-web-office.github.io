@@ -312,7 +312,7 @@ export class PropertiesCard {
       case 'list': {
         const chips = v.items.map((item, k) => this.chip(item, tags, () => set({ ...v, items: v.items.filter((_, j) => j !== k) })));
         const input = h('input', { type: 'text', id, class: 'note-chip-input', placeholder: t('props.addItem'), 'aria-label': t('props.addTo', { key: p.key }) });
-        this.suggest(input, p.key, tags);
+        this.suggest(input, p.key, tags, v.items);
         const add = (): void => {
           const typed = input.value;
           // Emptied first: the card is drawn again, and the field losing the focus must not add it twice.
@@ -391,14 +391,14 @@ export class PropertiesCard {
     );
   }
 
-  private suggest(input: HTMLInputElement, key: string, tags: boolean): void {
+  private suggest(input: HTMLInputElement, key: string, tags: boolean, items?: readonly string[]): void {
     installPropertySuggestions(input, () => this.hooks.suggestions?.('link') ?? Promise.resolve([]), async () => {
       const values = await this.hooks.propertyValues?.(key) ?? [];
       if (!tags) return values;
       const used = new Set(values.map(v => v.value.toLowerCase()));
       const other = (await this.hooks.suggestions?.('tag') ?? []).filter(tag => !used.has(tag.toLowerCase()));
       return [...values, ...other.map(value => ({ value, notes: [] }))];
-    });
+    }, { key, items, tags });
   }
 
   private adder(props: Property[]): HTMLElement {

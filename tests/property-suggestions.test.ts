@@ -42,6 +42,23 @@ describe('NOTE-010 / EMBED-015 property suggestions', () => {
     expect(document.querySelector('[role=listbox]')).toBeNull();
   });
 
+  it('browses once per focus/click and cancels a late catalogue on Escape', async () => {
+    const input = document.createElement('input');
+    document.body.replaceChildren(input);
+    let resolve!: (rows: { value: string; notes: string[] }[]) => void;
+    const values = vi.fn(() => new Promise<{ value: string; notes: string[] }[]>(done => { resolve = done; }));
+    installPropertySuggestions(input, async () => [], values);
+    input.focus();
+    input.click();
+    expect(values).toHaveBeenCalledTimes(1);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    resolve([{ value: 'Obsolete', notes: [] }]);
+    await Promise.resolve();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    input.click();
+    expect(values).toHaveBeenCalledTimes(2);
+  });
+
   it('uses each host catalogue independently and honours an empty answer', async () => {
     const provider = Object.assign(new MemoryProvider(), {
       noteIndex: { notes: async () => ['Hosted.md'], propertyValues: async () => [] },

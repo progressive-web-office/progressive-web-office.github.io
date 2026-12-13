@@ -903,6 +903,7 @@ export const fr: Record<MessageKey, string> = {
   'props.removeItem': 'Retirer {item}',
   'props.removeAgain': 'Retour arrière encore : retire {item}',
   'props.addItem': 'Ajouter…',
+  'props.valuesOf': 'Valeurs de « {key} »',
   'props.addTo': 'Ajouter à {key}',
   'props.openLink': 'Ouvrir {target}',
   'props.mode': 'Affichage des propriétés',
