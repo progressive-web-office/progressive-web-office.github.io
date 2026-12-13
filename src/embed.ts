@@ -20,7 +20,7 @@ export { CanvasView, type CanvasFileReference, type CanvasFileHost, type CanvasF
 export { DocumentEditor } from './document/editor';
 export { blocksToDom } from './document/html';
 export { flattenInkTiming } from './draw/flatten-ink';
-export { prepareInkReplay, type InkReplay, type ReplayStroke } from './draw/ink-replay';
+export { inkPressurePath, prepareInkReplay, type InkReplay, type ReplayStroke } from './draw/ink-replay';
 export { canEditInkTimeline } from './draw/ink-timeline';
 export { drawingFormat, drawingStatus, drawingSvg, editDrawing, isDrawing } from './draw/embed-api';
 export { readMarkdown } from './document/markdown-reader';

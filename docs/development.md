@@ -181,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.16.0`. It follows
+The embedding API version is `1.17.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -216,6 +216,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `prepareInkReplay` | Read measured ink samples from InkML or the ink layer of a PWO diagram, without changing the source (1.16.0). |
+| `inkPressurePath` | Generate the filled SVG outline for a pressure-sensitive stroke or its visible prefix (1.17.0). |
 | `flattenInkTiming` | Produce a separate editable copy without the recorded ink timing (1.16.0). |
 | `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
@@ -595,6 +596,16 @@ back to back; their intervals are unknown. This reader accepts explicit
 samples and local format references, up to 4 million text units, 4,096 strokes
 and 50,000 samples. It performs no file I/O. Playback of a mixed diagram shows
 the ink layer; its shapes, labels and connectors remain in the original SVG.
+
+For pressure-sensitive strokes, pass the visible prefix of the point and
+pressure arrays and the nominal width to `inkPressurePath(points, pressure, width)`.
+Set the returned string as the SVG path's `d`, use the stroke colour as its
+fill, disable its stroke and apply the original opacity. A single sample is a
+dot. Two empty arrays give an empty string. The maximum prefix length is 4,096.
+Provide one pressure from 0 to 1 per XY pair, finite coordinates from
+−1,000,000 to 1,000,000 and a finite width from 0 to 10,000 drawing units.
+Invalid input returns null. A host should identify unsupported paths explicitly
+and retain the original drawing for display.
 
 Call `await flattenInkTiming(source)` only after explaining that sample times,
 durations and recorded pauses cannot be recovered from the flattened copy.

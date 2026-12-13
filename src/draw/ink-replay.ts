@@ -1,5 +1,6 @@
 import { drawingStatus } from './digest';
 import { fromInkml, INKML_NS } from './inkml';
+import { outlinePath } from './pressure';
 import type { Pt } from './model';
 
 export interface ReplayStroke {
@@ -11,6 +12,23 @@ export interface ReplayStroke {
   pressure?: number[];
   opacity?: number;
 }
+/**
+ * Filled SVG path for a bounded stroke or a playback prefix in drawing coordinates.
+ * Empty input produces an empty path. Invalid input produces null before rendering.
+ */
+export function inkPressurePath(points: Pt[], pressure: number[], width: number): string | null {
+  if (!Array.isArray(points) || !Array.isArray(pressure) || points.length !== pressure.length ||
+      points.length > 4096 || !Number.isFinite(width) || width < 0 || width > 10000) return null;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const force = pressure[i];
+    if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) ||
+        Math.abs(p[0]) > 1_000_000 || Math.abs(p[1]) > 1_000_000 ||
+        typeof force !== 'number' || !Number.isFinite(force) || force < 0 || force > 1) return null;
+  }
+  return outlinePath(points, pressure, width);
+}
+
 export interface InkReplay {
   width: number;
   height: number;

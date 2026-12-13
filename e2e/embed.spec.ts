@@ -124,11 +124,12 @@ test('a host application opens its SVG files in the drawing editor and gets the 
     svg,
   );
   expect(meta.shapes).toHaveLength(1);
-  expect(meta.shapes[0]!.points).toHaveLength(6);
-  expect(meta.shapes[0]!.pressure).toEqual([0.2, 0.4, 0.7, 1, 0.6, 0.3]);
+  expect(meta.shapes[0]!.points).toHaveLength(7);
+  expect(meta.shapes[0]!.points.at(-1)).toEqual(meta.shapes[0]!.points.at(-2));
+  expect(meta.shapes[0]!.pressure).toEqual([0.2, 0.4, 0.7, 1, 0.6, 0.3, 0]);
   // DRAW-025: the time and the tilt of each point, and the strokes in InkML.
-  expect(meta.shapes[0]!.time).toHaveLength(6);
-  expect(meta.shapes[0]!.tilt).toEqual([[4, -5], [6, -5], [8, -5], [10, -5], [12, -5], [14, -5]]);
+  expect(meta.shapes[0]!.time).toHaveLength(7);
+  expect(meta.shapes[0]!.tilt).toEqual([[4, -5], [6, -5], [8, -5], [10, -5], [12, -5], [14, -5], [14, -5]]);
   expect(svg).toContain('<metadata id="pwo-ink"><ink xmlns="http://www.w3.org/2003/InkML">');
   expect(svg).toContain('<channel name="OTx"');
   expect(svg).toContain('stroke="none"');

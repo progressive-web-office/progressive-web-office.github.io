@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {prepareInkReplay} from '../src/draw/ink-replay';
+import {prepareInkReplay, inkPressurePath} from '../src/draw/ink-replay';
 import {toSvg} from '../src/draw/svg';
 import {emptyDrawing} from '../src/draw/model';
 
@@ -40,5 +40,26 @@ describe('DRAW-036 recorded samples in a reopened sketch', () => {
     expect(replay?.durationMs).toBe(80);
     expect(svg).toContain('id="pwo-drawing"');
     expect(await prepareInkReplay(svg.replace('</svg>','<circle r="5"/></svg>'))).toBeNull();
+  });
+});
+
+describe('drawing a pressure-sensitive replay frame (DRAW-036)', () => {
+  it('uses the same filled path as the saved SVG, including one-point frames', () => {
+    const points: [number, number][] = [[4,7], [5,11], [14,19]];
+    const pressure = [0.2,0.9,0];
+    for (let n = 1; n <= 3; n++) {
+      const drawing = emptyDrawing();
+      drawing.shapes.push({id:'s',kind:'free',points:points.slice(0,n),pressure:pressure.slice(0,n),width:3.5});
+      const doc = new DOMParser().parseFromString(toSvg(drawing),'image/svg+xml');
+      expect(inkPressurePath(points.slice(0,n), pressure.slice(0,n), 3.5)).toBe(doc.querySelector('path[stroke="none"]')!.getAttribute('d'));
+    }
+    expect(inkPressurePath([],[],3)).toBe('');
+  });
+  it('refuses mismatches, sparse arrays, non-finite numbers and out-of-range data', () => {
+    for (const [points, pressure, width] of [
+      [[[1,2]],[],2], [Array(2),[0,1],2], [[[1,2]],Array(1),2], [[[0,1,2]],[1],2], [[[NaN,2]],[1],2],
+      [[[1,2]],[1.2],2], [[[1,2]],[-1],2], [[[1,2]],[0],Infinity], [[[1,2]],[0],-2],
+      [[[1000001,2]],[0],2], [[[1,2]],[1],10001], [Array(4097).fill([0,0]),Array(4097).fill(1),2],
+    ] as [Array<[number,number]>, number[], number][]) expect(inkPressurePath(points,pressure,width)).toBeNull();
   });
 });

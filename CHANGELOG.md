@@ -10,6 +10,7 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Expose the pressure outline of a replay frame for host applications (embedding API 1.17.0).
 - Record freehand sample times and pauses in full InkML for a mouse, drawing touch or pen, including with pressure disabled (DRAW-035).
 - Replay measured ink samples in a reopened sketch or the ink layer of a diagram (DRAW-036, embedding API 1.16.0).
 - Save a separate copy of an InkML drawing without recorded timing after confirmation. Hosts can also flatten both timing representations in a verified PWO SVG (DRAW-037).
