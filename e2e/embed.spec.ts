@@ -107,8 +107,12 @@ test('a host application opens its SVG files in the drawing editor and gets the 
     const svg = document.querySelector('svg.draw-stage')!;
     const r = svg.getBoundingClientRect();
     const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
-    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent =>
-      new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, tiltX: Math.round(x / 10), tiltY: -5, ...init });
+    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent => {
+      const event = new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, ...init });
+      // Synthetic pointer events do not expose the supplied pen tilt on every engine.
+      Object.defineProperties(event, { tiltX: {value: Math.round(x / 10)}, tiltY: {value: -5} });
+      return event;
+    };
     svg.dispatchEvent(at(40, 40, 0.2, 'pointerdown', { button: 0, buttons: 1 }));
     const moves = [[60, 60, 0.4], [80, 40, 0.7], [100, 60, 1], [120, 40, 0.6], [140, 60, 0.3]].map(([x, y, p]) => at(x!, y!, p!, 'pointermove', { button: -1, buttons: 1 }));
     svg.dispatchEvent(at(140, 60, 0.3, 'pointermove', { button: -1, buttons: 1, coalescedEvents: moves } as PointerEventInit));
