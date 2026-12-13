@@ -284,6 +284,7 @@ keyboard. Equations are stored as LaTeX in the document model.
 | MATH-005 | M | 0.0.7 | When a document is saved as DOCX, the system shall write equations as Office Math (OMML) for the supported subset (fractions, scripts, roots, sums/integrals, matrices, Greek letters, operators) and read OMML back into LaTeX. |
 | MATH-006 | C | — | Equation support in presentations and spreadsheet cell comments. |
 | MATH-007 | W | — | Plotting from equations (computer algebra: see CAS). |
+| MATH-008 | M | — | When the user opens the virtual keyboard or the math-field menu in the modal equation editor, the system shall show the chosen accessory on the first activation and let the user operate its controls while the editor remains open. |
 
 ### Computer algebra (CAS)
 

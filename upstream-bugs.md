@@ -47,3 +47,14 @@ Granite. Calling `project('umap', {dims:3})` rejects the neighbourhood size
 used to evaluate projection quality. The note map itself computes successfully.
 Reported to the maintainer with the real-model browser regression in
 `e2e/atlas.spec.ts`. Fixed in core 0.21.1, web 0.6.1 and PWO adapter 0.7.1.
+
+## MathLive 0.111.0 can return focus to the input after opening its menu
+
+On macOS 26.6.2 arm64 with Playwright WebKit 26.6, focus an editable
+math field, then open its menu immediately. The menu takes focus, then
+the deferred focus handler in MathLive moves it back to the field's
+keyboard input. The menu remains visible. The same check after the focus
+handler completes leaves focus in the menu.
+
+The equation editor lets an open menu handle Enter and Escape, including
+when the field's input has regained focus (MATH-008).
