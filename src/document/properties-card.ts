@@ -180,10 +180,14 @@ export class PropertiesCard {
       : mode === 'source'
         ? [this.source(readOnly)]
         : [h('div', { class: 'note-properties-rows', role: 'list' }, ...props.flatMap((p, i) => (p.key ? [this.row(props, p, i, mode === 'read')] : []))), mode === 'read' ? '' : this.adder(props)];
+    // The field of a property that had the focus has it again once drawn (a date chosen in the calendar, NOTE-012).
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && this.element.contains(active) && active.closest('.note-property-value') ? active.getAttribute('aria-label') : null;
     this.element.replaceChildren(
       h('div', { class: 'note-properties-head' }, toggle, this.open ? '' : h('span', { class: 'hint' }, ` ${t('props.count', { n: shown.length })}`), this.open ? modes : ''),
       ...body,
     );
+    if (focused) this.element.querySelector<HTMLElement>(`.note-property-value [aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
   /** The whole front matter as YAML, taken back when it is left. */

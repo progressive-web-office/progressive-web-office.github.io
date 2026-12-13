@@ -12,6 +12,7 @@ import { loadLock, lockSet } from './lock/session';
 import { wrapPrivateStorage } from './fs';
 import { sealed } from './lock/sealed-provider';
 import { hostApplication } from './host';
+import { installDatePicker } from './app/date-picker';
 
 // TEACH-005: in exam mode, the guards come before anything can reach the network.
 let sayRefused: (kind: ExamEventKind) => void = () => {};
@@ -21,6 +22,8 @@ applyPaper(loadPaper());
 // UI-022: the floating buttons stay above the on-screen keyboard.
 followKeyboard();
 initLocale();
+// NOTE-012: the month calendar of the date fields.
+installDatePicker();
 const root = document.getElementById('app');
 if (!root) throw new Error('Missing #app element');
 // GIT-020, GIT-021: the window a forge sent back hands its code to the application, and closes.

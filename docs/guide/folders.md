@@ -669,3 +669,7 @@ and reviewing the replacement.
 - **Indexing model** offers a larger Qwen3 model on desktop. PWO verifies
   the selected model's files and keeps its folder index separate. Parallel
   indexing is available in browsers that expose shared memory to this page.
+
+### Choosing dates
+
+Click a date field or press Alt+Down to open its month calendar. Use the arrow keys to move by day or week, Page Up or Page Down by month, and Shift with either page key by year. Enter chooses the day and Escape returns to the field. Choosing another day keeps the time in a date-and-time property. The calendar follows the application language.

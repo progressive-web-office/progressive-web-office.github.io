@@ -2475,3 +2475,18 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .host-sync-actions button, .host-update > button { min-height: 2.5rem; }
 .host-sync-conflicts { margin: 0; padding-left: 1.2rem; font-size: 0.9rem; overflow-wrap: anywhere; }
 .host-update > button { justify-self: start; }
+
+/* NOTE-012: the month calendar of the date fields. */
+.date-picker { position: fixed; z-index: 1000; box-sizing: border-box; width: min(22rem, calc(100vw - 16px)); padding: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); font-size: 1rem; }
+.date-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.date-picker-title { font-weight: 600; text-transform: capitalize; }
+.date-picker-nav, .date-picker-today { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.date-picker-weekdays, .date-picker-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.date-picker-weekdays { color: var(--muted); font-size: 0.8rem; margin-bottom: 2px; }
+.date-picker-day { min-height: 40px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.date-picker-day.other { color: var(--muted); opacity: 0.7; }
+.date-picker-day:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.date-picker-day[aria-current='date'] { outline: 1px solid var(--accent); }
+.date-picker-day[aria-pressed='true'] { background: var(--accent); color: var(--accent-text, #fff); font-weight: 600; }
+.date-picker-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.date-picker-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
