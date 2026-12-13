@@ -102,8 +102,21 @@ function valueOf(lines: string[]): PropertyValue {
   return { kind: 'raw', text: rest.join('\n') };
 }
 
-/** The properties of a note: the document properties, then the other keys, in order. */
-export function readProperties(meta: DocumentMeta, extra = ''): Property[] {
+/**
+ * The properties of a note: the document properties, then the other keys, in
+ * order; in the order given (NOTE-011) when there is one.
+ */
+export function readProperties(meta: DocumentMeta, extra = '', order?: readonly string[]): Property[] {
+  const props = defaultProperties(meta, extra);
+  if (!order?.length) return props;
+  const rank = (p: Property): number => {
+    const i = order.indexOf(p.key);
+    return i < 0 ? order.length : i;
+  };
+  return props.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
+}
+
+function defaultProperties(meta: DocumentMeta, extra: string): Property[] {
   const out: Property[] = [];
   const m = cleanMeta(meta);
   for (const [key, written] of META_KEYS) {
@@ -138,7 +151,7 @@ function writeValue(key: string, value: PropertyValue): string[] {
 }
 
 /** Back to `doc.meta` and the verbatim lines; a property unchanged keeps its lines. */
-export function writeProperties(props: Property[]): { meta: DocumentMeta; extra: string } {
+export function writeProperties(props: Property[]): { meta: DocumentMeta; extra: string; order: string[] } {
   const meta: DocumentMeta = {};
   const lines: string[] = [];
   for (const p of props) {
@@ -154,7 +167,21 @@ export function writeProperties(props: Property[]): { meta: DocumentMeta; extra:
     }
     lines.push(...(p.lines ?? writeValue(p.key, p.value)));
   }
-  return { meta: cleanMeta(meta), extra: lines.join('\n') };
+  // NOTE-011: the order of the properties, as listed.
+  return { meta: cleanMeta(meta), extra: lines.join('\n'), order: props.flatMap((p) => (p.key ? [p.key] : [])) };
+}
+
+/** NOTE-011: the property at `from` moved to `to`, the others in order. */
+export function moveProperty(props: Property[], from: number, to: number): Property[] {
+  const out = [...props];
+  const [moved] = out.splice(from, 1);
+  if (moved) out.splice(to, 0, moved);
+  return out;
+}
+
+/** NOTE-011: whether `order` is the order the properties are read in anyway. */
+export function isDefaultOrder(meta: DocumentMeta, extra: string, order: readonly string[]): boolean {
+  return defaultProperties(meta, extra).flatMap((p) => (p.key ? [p.key] : [])).join('\n') === order.join('\n');
 }
 
 /** A property changed: its lines are written again from its value. */

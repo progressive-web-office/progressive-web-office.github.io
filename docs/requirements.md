@@ -793,6 +793,7 @@ place, so that the eyes do not move.
 | NOTE-007 | W | — | Themes and CSS classes of notes (`cssclasses`), query blocks of third-party extensions, slides made from a note. |
 | NOTE-008 | S | 0.2.0 | When a property of the front matter is written as a single `[[link]]` without quotes (`project: [[Alpha]]`, which YAML reads as a nested list), the system shall read it as a link to the note, keep it as written while it is unchanged, and write it quoted once changed. |
 | NOTE-009 | S | 0.2.0 | When the user presses Backspace in the empty field of a list property, the system shall mark its last item and say that a second Backspace removes it, remove it at the second Backspace, and unmark it at any other key or when the field loses the focus; neither Backspace shall act on the page itself (such as going back in the history). |
+| NOTE-011 | S | 0.2.0 | The user shall reorder a note's properties by dragging a property's name (mouse, pen or finger) onto another, or with Alt+↑ / Alt+↓ in its field; the front matter shall be written in the new order, each property with all its lines. |
 
 ## 9v2. Canvases (CANVAS)
 

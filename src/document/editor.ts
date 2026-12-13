@@ -32,6 +32,7 @@ import { bytesToBase64, writeMarkdown } from './markdown-writer';
 import { SourcePane, sourceLangOf, type SourceLang } from './source-mode';
 import { Rulers } from './rulers';
 import { loadShowProperties, PropertiesCard, saveShowProperties } from './properties-card';
+import { isDefaultOrder } from './note-properties';
 import { loadPaper, PAPERS, savePaper, type PaperPreference } from '../app/paper';
 import { LENGTH_UNITS, loadLengthUnit, loadRulerSides, RULERS_EVENT, saveLengthUnit, saveRulerSides, UNIT_EVENT, type LengthUnit, type RulerSides } from './units';
 import { writeLatex } from './latex-writer';
@@ -2263,11 +2264,16 @@ export class DocumentEditor implements EditorView {
   }
 
   private readonly propertiesCard = new PropertiesCard({
-    get: () => ({ meta: this.doc.meta, extra: typeof this.doc.extras?.frontMatter === 'string' ? this.doc.extras.frontMatter : '' }),
-    set: (meta, extra) => {
+    get: () => {
+      const order = this.doc.extras?.frontMatterOrder;
+      return { meta: this.doc.meta, extra: typeof this.doc.extras?.frontMatter === 'string' ? this.doc.extras.frontMatter : '', ...(Array.isArray(order) ? { order: order as string[] } : {}) };
+    },
+    set: (meta, extra, order) => {
       this.doc.meta = meta;
-      const { frontMatter: _old, ...extras } = this.doc.extras ?? {};
-      this.doc.extras = extra.trim() ? { ...extras, frontMatter: extra } : extras;
+      const { frontMatter: _old, frontMatterOrder: _order, ...extras } = this.doc.extras ?? {};
+      // NOTE-011: the order of the properties, kept when it is not the one they are written in anyway.
+      const ordered = order && !isDefaultOrder(meta, extra, order) ? { frontMatterOrder: order } : {};
+      this.doc.extras = { ...(extra.trim() ? { ...extras, frontMatter: extra } : extras), ...ordered };
       this.changed();
     },
     readOnly: () => this.readOnly,

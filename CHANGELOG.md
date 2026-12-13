@@ -10,6 +10,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The properties of a note in the order you choose** (NOTE-011): drag a
+  property by its name, with the mouse, a pen or a finger, onto another (a
+  line shows where it goes), or press Alt+↑ or Alt+↓ in its field. The
+  front matter is written in that order, each property with all its lines,
+  the title and the other document properties among the others; the order
+  of a note read is kept when it is saved again.
 - **The synchronisation and the update of a host, drawn by PWO** (EMBED-027,
   EMBED-028): a host application mounts `SyncSettingsView` in its own
   settings for the WebDAV synchronisation of its vault: the state, the

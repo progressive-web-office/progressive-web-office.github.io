@@ -895,6 +895,7 @@ export const zh: Record<MessageKey, string> = {
   'props.kind.bool': '是 / 否',
   'props.kind.raw': 'YAML',
   'props.remove': '删除属性 {key}',
+  'props.reorder': '拖动以移动（Alt+↑、Alt+↓）',
   'props.removeItem': '移除 {item}',
   'props.removeAgain': '再按退格键移除 {item}',
   'props.addItem': '添加…',

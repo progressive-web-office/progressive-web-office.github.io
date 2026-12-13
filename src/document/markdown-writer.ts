@@ -528,7 +528,8 @@ function markdownFrontMatter(doc: RichDocument): string {
   const onlyHeadingTitle = Object.keys(meta).length === 1 && meta.title !== undefined && firstHeading !== undefined && paragraphText(firstHeading) === meta.title;
   const onlyHeadingAndSource = source !== undefined && Object.keys(others).length === 1 && others.title !== undefined && firstHeading !== undefined && paragraphText(firstHeading) === others.title;
   if (!extra && (Object.keys(meta).length === 0 || onlyHeadingTitle || onlySource || onlyHeadingAndSource)) return '';
-  const head = writeFrontMatter(meta, extra);
+  const order = doc.extras?.frontMatterOrder;
+  const head = writeFrontMatter(meta, extra, Array.isArray(order) ? (order as string[]) : undefined);
   return doc.extras?.frontMatterTight ? head.replace(/\n\n$/, '\n') : head;
 }
 

@@ -893,6 +893,7 @@ export const en = {
   'props.kind.bool': 'Yes / no',
   'props.kind.raw': 'YAML',
   'props.remove': 'Remove the property {key}',
+  'props.reorder': 'Drag to move it (Alt+↑, Alt+↓)',
   'props.removeItem': 'Remove {item}',
   'props.addItem': 'Add…',
   'props.removeAgain': 'Backspace again removes {item}',

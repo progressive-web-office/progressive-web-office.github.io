@@ -8,11 +8,12 @@ import { button, h } from '../app/dom';
 import { t, type MessageKey } from '../i18n';
 import type { DocumentMeta } from './model';
 import { parseFrontMatter, writeFrontMatter } from './frontmatter';
-import { changed, isPropertyKey, LINK, newProperty, readProperties, TAG_KEYS, writeProperties, type Property, type PropertyValue } from './note-properties';
+import { changed, isPropertyKey, LINK, moveProperty, newProperty, readProperties, TAG_KEYS, writeProperties, type Property, type PropertyValue } from './note-properties';
 
 export interface PropertiesHooks {
-  get(): { meta: DocumentMeta; extra: string };
-  set(meta: DocumentMeta, extra: string): void;
+  /** The properties, and (NOTE-011) the order of their keys when the user gave one. */
+  get(): { meta: DocumentMeta; extra: string; order?: readonly string[] };
+  set(meta: DocumentMeta, extra: string, order?: string[]): void;
   readOnly(): boolean;
   /** Open a link: `wiki:Note` for a note of the folder, or a web address. */
   open(href: string): void;
@@ -42,14 +43,92 @@ export class PropertiesCard {
   constructor(private readonly hooks: PropertiesHooks) {}
 
   private props(): Property[] {
-    const { meta, extra } = this.hooks.get();
-    return readProperties(meta, extra);
+    const { meta, extra, order } = this.hooks.get();
+    return readProperties(meta, extra, order);
   }
 
   private commit(props: Property[]): void {
-    const { meta, extra } = writeProperties(props);
-    this.hooks.set(meta, extra);
+    const { meta, extra, order } = writeProperties(props);
+    this.hooks.set(meta, extra, order);
     this.render();
+  }
+
+  /** NOTE-011: the property `key` moved before or after the property `to`, then its field focused again. */
+  private move(key: string, to: string, after: boolean): void {
+    const props = this.props();
+    const from = props.findIndex((p) => p.key === key);
+    const rest = props.filter((_, i) => i !== from);
+    const at = rest.findIndex((p) => p.key === to);
+    if (from < 0 || at < 0) return;
+    const index = at + (after ? 1 : 0);
+    if (index === from) return;
+    this.commit(moveProperty(props, from, index));
+    queueMicrotask(() => {
+      const row = [...this.element.querySelectorAll<HTMLElement>('.note-property')].find((r) => r.dataset.key === key);
+      row?.querySelector<HTMLElement>('.note-property-value :is(input, select, textarea, button)')?.focus();
+    });
+  }
+
+  /** NOTE-011: Alt+↑ or Alt+↓ in the field of a property moves it before the one above or after the one below. */
+  private moveKeys(row: HTMLElement, key: string): void {
+    row.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      // A value typed and not yet taken is taken first.
+      const field = e.target as HTMLInputElement;
+      if (field instanceof HTMLInputElement && field.type !== 'checkbox' && field.value !== field.defaultValue) field.dispatchEvent(new Event('change', { bubbles: true }));
+      const keys = this.props().flatMap((p) => (p.key ? [p.key] : []));
+      const i = keys.indexOf(key);
+      const to = keys[i + (e.key === 'ArrowUp' ? -1 : 1)];
+      if (to !== undefined) this.move(key, to, e.key === 'ArrowDown');
+    });
+  }
+
+  /** NOTE-011: a property dragged by its name, with the mouse, a pen or a finger, onto another. */
+  private dragByName(label: HTMLElement, key: string): void {
+    label.addEventListener('pointerdown', (down) => {
+      if (down.button !== 0) return;
+      const start = { x: down.clientX, y: down.clientY };
+      let dragging = false;
+      let target: { key: string; after: boolean; label: HTMLElement } | undefined;
+      const mark = (next?: typeof target): void => {
+        target?.label.classList.remove('drop-before', 'drop-after');
+        target = next;
+        target?.label.classList.add(target.after ? 'drop-after' : 'drop-before');
+      };
+      const move = (e: PointerEvent): void => {
+        if (!dragging) {
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
+          dragging = true;
+          label.classList.add('dragging');
+          label.setPointerCapture?.(down.pointerId);
+        }
+        e.preventDefault();
+        const over = [...this.element.querySelectorAll<HTMLElement>('.note-property-key')].find((l) => {
+          const r = l.getBoundingClientRect();
+          return e.clientY >= r.top && e.clientY < r.bottom;
+        });
+        const overKey = over?.closest<HTMLElement>('.note-property')?.dataset.key;
+        if (!over || overKey === undefined || overKey === key) return mark();
+        const r = over.getBoundingClientRect();
+        mark({ key: overKey, after: e.clientY > r.top + r.height / 2, label: over });
+      };
+      const end = (e: PointerEvent): void => {
+        label.removeEventListener('pointermove', move);
+        label.removeEventListener('pointerup', end);
+        label.removeEventListener('pointercancel', end);
+        label.classList.remove('dragging');
+        const drop = target;
+        mark();
+        if (!dragging) return;
+        // The click that ends a drag does not go to the field.
+        label.addEventListener('click', (c) => c.preventDefault(), { once: true, capture: true });
+        if (e.type === 'pointerup' && drop) this.move(key, drop.key, drop.after);
+      };
+      label.addEventListener('pointermove', move);
+      label.addEventListener('pointerup', end);
+      label.addEventListener('pointercancel', end);
+    });
   }
 
   private update(props: Property[], i: number, value: PropertyValue): void {
@@ -109,8 +188,8 @@ export class PropertiesCard {
 
   /** The whole front matter as YAML, taken back when it is left. */
   private source(readOnly: boolean): HTMLElement {
-    const { meta, extra } = this.hooks.get();
-    const yaml = writeFrontMatter(meta, extra).replace(/^---\n/, '').replace(/\n---\n*$/, '');
+    const { meta, extra, order } = this.hooks.get();
+    const yaml = writeFrontMatter(meta, extra, order).replace(/^---\n/, '').replace(/\n---\n*$/, '');
     const area = h('textarea', { class: 'note-properties-source', spellcheck: 'false', 'aria-label': t('props.source'), rows: String(Math.min(24, Math.max(4, yaml.split('\n').length + 1))), readonly: readOnly });
     area.value = yaml;
     area.addEventListener('change', () => {
@@ -123,7 +202,7 @@ export class PropertiesCard {
         return;
       }
       area.setCustomValidity('');
-      this.hooks.set(f.meta, f.extra);
+      this.hooks.set(f.meta, f.extra, f.order);
     });
     return area;
   }
@@ -175,13 +254,20 @@ export class PropertiesCard {
     const id = `prop-${++uid}`;
     const tags = TAG_KEYS.test(p.key);
     const value = reading ? this.shown(p, id, tags) : this.named(this.editor(props, p, i, id, tags), id, p.key);
-    return h(
+    const kind = t(`props.kind.${p.value.kind}` as MessageKey);
+    const label = h('label', { class: 'note-property-key', for: id, title: reading ? kind : `${kind} · ${t('props.reorder')}` }, h('span', { class: 'note-property-icon', 'aria-hidden': 'true' }, tags ? '🏷' : ICON[p.value.kind]), p.key);
+    const row = h(
       'div',
-      { class: `note-property kind-${p.value.kind}`, role: 'listitem' },
-      h('label', { class: 'note-property-key', for: id, title: t(`props.kind.${p.value.kind}` as MessageKey) }, h('span', { class: 'note-property-icon', 'aria-hidden': 'true' }, tags ? '🏷' : ICON[p.value.kind]), p.key),
+      { class: `note-property kind-${p.value.kind}`, role: 'listitem', 'data-key': p.key },
+      label,
       h('div', { class: 'note-property-value' }, value),
       reading ? '' : button(t('props.remove', { key: p.key }), () => this.commit(props.filter((_, j) => j !== i)), { text: '✕', className: 'icon note-property-remove' }),
     );
+    if (!reading) {
+      this.dragByName(label, p.key);
+      this.moveKeys(row, p.key);
+    }
+    return row;
   }
 
   /** The field of a value, named after its property (the icon left out). */
