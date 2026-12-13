@@ -122,7 +122,8 @@ more rows. In order:
 - **Clear** removes everything, at once; **Undo** brings it back;
 - **More tools** shows the full toolbar and properties (shapes, text,
   symbols, export), and hides them again; the command palette lists their
-  commands even while they are hidden;
+  commands even while they are hidden. The symbols and objects panels start
+  folded in a sketch; their buttons are in that toolbar;
 - **✕** finishes, keeping the drawing, as **Done** does. <kbd>Escape</kbd>
   still asks before discarding the changes.
 
