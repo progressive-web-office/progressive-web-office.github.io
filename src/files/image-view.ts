@@ -78,6 +78,8 @@ export class ImageView implements EditorView {
     }
     if (this.type === INKML_TYPE) {
       tools.push(button(t('ink.timeline'), () => void this.edit(true)));
+    }
+    if (this.type === INKML_TYPE || this.type === 'image/svg+xml') {
       tools.push(button(t('ink.flatten'), () => void this.saveUntimedCopy()));
     }
     if (PHOTO.includes(this.type)) tools.push(button(t('picmeta.open'), () => void this.properties(), { icon: 'ℹ️' }));
@@ -177,7 +179,7 @@ export class ImageView implements EditorView {
     const copy = await flattenInkTiming(source);
     if (copy === null) return tell(t('ink.flattenUnsupported'));
     if (copy === source) return tell(t('ink.flattenAlready'));
-    if (!(await askConfirm(t('ink.flattenWarning'), t('ink.flattenSave')))) return;
+    if (!(await askConfirm(t('ink.flattenWarning'), t('ink.flattenSave'), { focusCancel: true }))) return;
     const { saveFile } = await import('../storage/file-io');
     const extension = this.type === INKML_TYPE ? 'inkml' : 'svg';
     const name = this.fileName.replace(/\.[^.]+$/, '') + '-flat.' + extension;

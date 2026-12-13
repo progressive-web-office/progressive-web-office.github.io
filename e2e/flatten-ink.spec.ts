@@ -11,7 +11,8 @@ test('flattening the timeline warns, cancels and saves a separate copy (DRAW-037
   page.on('download', () => downloads++);
   await flatten.click();
   const confirm = page.getByRole('dialog',{name:/irreversible/i});
-  await confirm.getByRole('button',{name:'Cancel'}).click();
+  await expect(confirm.getByRole('button',{name:'Cancel'})).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(confirm).toHaveCount(0);
   expect(downloads).toBe(0);
   await flatten.click();

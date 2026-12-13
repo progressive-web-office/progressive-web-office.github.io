@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openApp, openFile } from './helpers';
 
 /** The policy of the Ardoisix desktop window: no inline script, no eval, no network but its own. */
 const HOST_CSP =
@@ -418,4 +419,11 @@ test('DRAW-035..037 keep a sketch attachment, replay it after reopening, and fla
       hasClock: !!flat?.includes('name="T"'), flatReplay:await api.prepareInkReplay(flat!), shapes:shapes.map(s=>s.kind)};
   }, {attachment,mixed});
   expect(check).toEqual({format:'svg',strokes:2,sameTimes:true,hasClock:false,flatReplay:null,shapes:['free','free','rect']});
+  await openApp(page);
+  await openFile(page,'lesson.svg',mixed,'image/svg+xml');
+  await page.getByRole('button',{name:'Flatten timeline'}).click();
+  const confirm = page.getByRole('dialog',{name:/irreversible/i});
+  const pending = page.waitForEvent('download');
+  await confirm.getByRole('button',{name:'Save a copy'}).click();
+  expect((await pending).suggestedFilename()).toBe('lesson-flat.svg');
 });

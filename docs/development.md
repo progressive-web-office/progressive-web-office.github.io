@@ -596,6 +596,16 @@ samples and local format references, up to 4 million text units, 4,096 strokes
 and 50,000 samples. It performs no file I/O. Playback of a mixed diagram shows
 the ink layer; its shapes, labels and connectors remain in the original SVG.
 
+Call `await flattenInkTiming(source)` only after explaining that sample times,
+durations and recorded pauses cannot be recovered from the flattened copy.
+Offer Cancel by default. Write a new attachment only after confirmation and
+permission from the host. A result equal to the input means the supported
+source was already untimed. A null result means the format cannot be safely
+flattened. Leave the existing attachment and note link in place on cancellation,
+refusal or conflict. The operation has no file access and affects only the
+current ink layer. Raster images keep their own metadata and animation.
+Embedded SVG animations and nested SVG of unknown composition are refused.
+
 ## Hooks for a host application
 
 An application that embeds PWO's editor (Ardoisix, for example) gives it a
@@ -722,16 +732,6 @@ input larger than 8 MiB. A UTF-8 note of exactly 8 MiB is accepted.
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
 `ARDOISIX_BIN` is unset.
-
-Call `await flattenInkTiming(source)` only after explaining that sample times,
-durations and recorded pauses cannot be recovered from the flattened copy.
-Offer Cancel by default. Write a new attachment only after confirmation and
-permission from the host. A result equal to the input means the supported
-source was already untimed. A null result means the format cannot be safely
-flattened. Leave the existing attachment and note link in place on cancellation,
-refusal or conflict. The operation has no file access and affects only the
-current ink layer. Raster images keep their own metadata and animation.
-Embedded SVG animations and nested SVG of unknown composition are refused.
 
 ### Markdown tasks in a host tab
 

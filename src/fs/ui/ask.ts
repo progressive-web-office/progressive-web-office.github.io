@@ -28,6 +28,7 @@ interface Answers<T> {
   cancel?: string;
   /** The element focused first (default: the answer button). */
   focus?: HTMLElement;
+  focusCancel?: boolean;
 }
 
 let count = 0;
@@ -65,9 +66,11 @@ function ask<T>(question: string, body: HTMLElement[], how: Answers<T>): Promise
       dialog.remove();
       resolve(value());
     };
+    let initialFocus = how.focus ?? ok;
     if (how.cancel !== undefined) {
       const cancel = el('button', '', how.cancel);
       cancel.type = 'button';
+      if (how.focusCancel) initialFocus = cancel;
       cancel.addEventListener('click', () => finish(how.giveUp));
       actions.append(cancel);
     }
@@ -92,7 +95,7 @@ function ask<T>(question: string, body: HTMLElement[], how: Answers<T>): Promise
     document.body.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    (how.focus ?? ok).focus();
+    initialFocus.focus();
   });
 }
 
@@ -116,8 +119,8 @@ export function askTextIn(labels: AskLabels, label: string, value = '', fileName
 }
 
 /** Ask a yes/no question, as `confirm` did: true when the user accepts. */
-export function askConfirmIn(labels: AskLabels, message: string): Promise<boolean> {
-  return ask(message, [], { ok: labels.ok, cancel: labels.cancel, answer: () => true, giveUp: () => false });
+export function askConfirmIn(labels: AskLabels, message: string, focusCancel = false): Promise<boolean> {
+  return ask(message, [], { ok: labels.ok, cancel: labels.cancel, answer: () => true, giveUp: () => false, focusCancel });
 }
 
 /**
