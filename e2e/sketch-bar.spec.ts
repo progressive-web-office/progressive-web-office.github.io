@@ -166,6 +166,33 @@ test('a colour and a width go to new strokes and to the selection in one step; C
   expect(errors).toEqual([]);
 });
 
+test('a sketch opens with the symbols and objects panels folded, More tools gives them (DRAW-032)', async ({ page }) => {
+  const errors = await openApp(page);
+  const dialog = await openInk(page);
+  const symbols = dialog.locator('aside.draw-library');
+  const objects = dialog.locator('aside.draw-side');
+  await expect(symbols).toBeHidden();
+  await expect(objects).toBeHidden();
+  await tool(dialog, 'More tools').click();
+  const tools = dialog.getByRole('toolbar', { name: 'Drawing tools' });
+  await tools.getByRole('button', { name: 'Objects', exact: true }).click();
+  await expect(objects).toBeVisible();
+  await tools.getByRole('button', { name: 'Symbols', exact: true }).click();
+  await expect(symbols).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a drawing that is not a sketch opens with its panels, as before (DRAW-032)', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: 'New document' }).click();
+  await page.getByRole('textbox', { name: 'Document' }).click();
+  await page.getByRole('button', { name: 'Drawing or schematic…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await expect(dialog.locator('aside.draw-library')).toBeVisible();
+  await expect(dialog.locator('aside.draw-side')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('with the pressure off, a pen draws one width, and the choice is kept on the device (DRAW-027)', async ({ page }) => {
   const errors = await openApp(page);
   let dialog = await openInk(page);

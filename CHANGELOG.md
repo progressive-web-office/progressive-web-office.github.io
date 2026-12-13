@@ -10,6 +10,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The side panels folded in a sketch** (DRAW-032): a sketch or an ink
+  file opens with the symbols and objects panels folded, leaving the room to
+  the drawing, on a phone above all; their buttons are behind More tools.
+  Other drawings open with their panels, as before.
 - **A key for every tool and command of the drawing editor** (DRAW-030,
   DRAW-031): V select, L lasso, H hand (or Space held, the tool back when
   it is let go), P freehand, Shift+P highlighter, E eraser, B rectangle,

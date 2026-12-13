@@ -1362,8 +1362,9 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     const library = h('aside', { class: 'draw-library', 'aria-label': t('draw.symbols') }, search, category, list);
     const side = h('aside', { class: 'draw-side' }, h('h3', {}, t('draw.objects')), objects);
     // DRAW-022: panels over the drawing, shown on demand (hidden at first over a PDF page).
+    // DRAW-032: and in a sketch, their buttons behind More tools.
     const panelToggle = (panel: HTMLElement, label: string, text: string): HTMLButtonElement => {
-      panel.hidden = !!options.full;
+      panel.hidden = !!options.full || sketch;
       const b = button(label, () => {
         panel.hidden = !panel.hidden;
         b.setAttribute('aria-pressed', String(!panel.hidden));
