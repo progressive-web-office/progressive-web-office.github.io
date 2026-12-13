@@ -125,6 +125,9 @@ function codeSpan(text: string): string {
 
 const escapeAttr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
+/** MD-031: the part an empty paragraph writes, one blank line. */
+const BLANK = '\u0000blank';
+
 class MarkdownWriter {
   /** Footnote definitions, written after the text (DOC-022). */
   private readonly notes: string[] = [];
@@ -153,9 +156,20 @@ class MarkdownWriter {
       if (set.columns) parts.push(columnsFence(set.columns), ...inSet, ':::');
       else parts.push(...inSet);
     }
+    // MD-031: each empty paragraph is one blank line more than the separator; those after the last block end the file.
+    let body = '';
+    let blank = 0;
+    for (const part of parts) {
+      if (part === BLANK) {
+        if (body) blank++;
+      } else if (part !== '') {
+        body += (body ? '\n\n' + '\n'.repeat(blank) : '') + part;
+        blank = 0;
+      }
+    }
     // Notes may hold notes' text only, so their definitions are complete now.
-    parts.push(...this.notes);
-    return parts.filter((p) => p !== '').join('\n\n') + '\n';
+    for (const note of this.notes) if (note !== '') body += (body ? '\n\n' : '') + note;
+    return body + '\n' + '\n'.repeat(blank);
   }
 
   private parts(blocks: Block[]): string[] {
@@ -218,7 +232,8 @@ class MarkdownWriter {
         if (!code.length) codeInfo = group.codeInfo ?? '';
         code.push(group.runs.map((r) => (isTextRun(r) ? r.text : '')).join(''));
       } else {
-        parts.push(this.paragraph(group));
+        const text = this.paragraph(group);
+        parts.push(text === '' && group.type === 'paragraph' && group.runs.every((r) => isTextRun(r) && !r.text) ? BLANK : text);
       }
     }
     flushQuote();
