@@ -10,6 +10,22 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- **The synchronisation and the update of a host, drawn by PWO** (EMBED-027,
+  EMBED-028): a host application mounts `SyncSettingsView` in its own
+  settings for the WebDAV synchronisation of its vault: the state, the
+  address of the collection, the user name and the password (masked, never
+  filled, emptied once saved), *Save*, *Forget* and *Synchronise now*. The
+  address must be an absolute HTTPS one, ending with a slash added if
+  needed, or the page says why, without asking the host. A synchronisation
+  is labelled with the date and time, for the host to name the conflict
+  copies, and tells what was sent, received and deleted here or on the
+  server, and each conflict as `path → copy`, both versions kept. The
+  host's error codes are told in English, French or Chinese, and a host
+  that throws or rejects gives the general message. `AppUpdateView` is an
+  *Update the app* button telling whether the app is already up to date,
+  with the short commit, or a checked new version is being installed, or
+  why not. `syncNow` and `updateApp` do the same for the host's command
+  palette; the embedding API is now 1.10.0.
 - **The side panels folded in a sketch** (DRAW-032): a sketch or an ink
   file opens with the symbols and objects panels folded, leaving the room to
   the drawing, on a phone above all; their buttons are behind More tools.

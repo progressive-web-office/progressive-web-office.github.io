@@ -158,7 +158,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.9.0",
+    "api": "1.10.0",
     "version": "0.1.0",
     "commit": "…",
     "module": "embed.js",
@@ -176,7 +176,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.9.0`. It follows
+The embedding API version is `1.10.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -211,6 +211,10 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
+| `SyncSettingsView` | `new SyncSettingsView(host)`: the WebDAV synchronisation settings of the host's vault, to mount from its `element` (EMBED-027): the state, the address, user name and password fields, *Save*, *Forget* and *Synchronise now*, and the result with the conflicts; `refresh()` reads the state again and resolves once it is drawn; see [Synchronisation and update by the host](#synchronisation-and-update-by-the-host) (since 1.10.0) |
+| `syncNow` | `syncNow(host)`, a promise of `{ ok, message, lines }`: a synchronisation for a command of the host's palette, its message and its conflict lines to show in a notice; never rejects (since 1.10.0) |
+| `AppUpdateView` | `new AppUpdateView(host)`: an *Update the app* button and its result, to mount from its `element` (EMBED-028) (since 1.10.0) |
+| `updateApp` | `updateApp(host)`, a promise of `{ ok, message }`: the update of the application for a command of the host's palette; never rejects (since 1.10.0) |
 | `Plugin` | ProseMirror's, as the editor uses it |
 | `PluginKey` | ProseMirror's, as the editor uses it |
 | `NodeSelection` | ProseMirror's, as the editor uses it |
@@ -221,6 +225,43 @@ A test checks that `embed.js` exports exactly the names of this table.
 A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
+
+### Synchronisation and update by the host
+
+The host keeps the credentials, synchronises the vault and installs the
+application; PWO draws the views and tells the results in the user's
+language. The views use nothing but the host object they are given, and
+ask nothing with the browser's dialogs.
+
+`SyncSettingsView` and `syncNow` take a host with (EMBED-027):
+
+| Method | Answers |
+|---|---|
+| `status()` | `{ configured, url, username }`, never the secret |
+| `save({ url, username, password })` | `{ ok: true }` or `{ ok: false, error }` |
+| `forget()` | `{ ok: true }` or `{ ok: false, error }` |
+| `sync(label)` | `{ ok: true, summary }` or `{ ok: false, error }`; `summary` is `{ uploaded, downloaded, deletedLocal, deletedRemote, conflicts: [{ path, copy }] }`, `copy` missing when the remote version was restored |
+
+The view reads `status()` when it is made and when `refresh()` is called
+(when the vault changes, for example). It fills the address and the user
+name from it, never the password. It calls `save` only with an absolute
+HTTPS address, ending with a slash, and otherwise says why in the page; the
+password field is emptied once saved. `sync` is given the local date and
+time, `2026-12-13 09:41`, for the host to name the conflict copies with. The
+buttons are disabled while a call runs. The error codes `no_vault`,
+`not_a_folder`, `read_only`, `not_configured`, `not_https`, `too_long`,
+`unauthorized`, `not_found`, `network`, `invalid`, `local`, `path` and
+`failed` have their own messages; any other code, and a method that throws
+or rejects, gives the general one.
+
+`AppUpdateView` and `updateApp` take a host with `update()`, which answers
+`{ ok: true, report: { status: 'upToDate' | 'installing', commit } }` or
+`{ ok: false, error }` (EMBED-028). The message gives the first 10
+characters of the commit. The error codes `android_only`, `manifest`,
+`invalid`, `download`, `corrupt`, `too_large`, `cache`, `write`, `no_file`,
+`no_activity`, `join` and `failed` have their own messages; any other code,
+and a method that throws or rejects, gives the general one. The host
+decides where the button and the command appear.
 
 ### The vault of the host
 
