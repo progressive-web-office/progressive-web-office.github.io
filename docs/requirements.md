@@ -768,6 +768,7 @@ place, so that the eyes do not move.
 | DRAW-034 | S | 0.2.0 | When editing supported untimed InkML, the user shall be able to select a stroke from its visual thumbnail, zoom the drawing and play or pause a cumulative preview in stroke order. Preview cadence and zoom shall not change the source or acquire timestamps. |
 | DRAW-035 | M | 0.2.0 | When the user draws freehand with a pen, mouse or drawing touch, the editor shall record the measured sample times and pauses between strokes in that capture session in full InkML, including with pen pressure disabled. It shall keep separate sessions independent and leave previously untimed strokes untimed. |
 | DRAW-036 | M | 0.2.0 | When a host reopens a captured InkML sketch or the ink layer of a PWO diagram, the system shall provide the measured sample times and the pauses recorded against a common session reference. It shall distinguish unknown gaps and return no timed sequence for untimed ink. |
+| DRAW-037 | M | 0.2.0 | When the user confirms the irreversible removal of recorded timing, the drawing viewer shall offer a separate copy of supported InkML with the timing removed. The host API shall also flatten verified PWO SVG drawings, preserving stroke order, geometry, non-time pen data, annotations and other drawing objects. |
 
 ## 9u. Plugins (PLUG) — proposal
 

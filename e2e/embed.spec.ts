@@ -381,3 +381,41 @@ test('CANVAS-008 hosts reveal a raster preview explicitly and erase its pixels a
   expect(await bitmap!.evaluate(el => (el as HTMLCanvasElement).width)).toBe(0);
   expect(requests).toEqual([]);
 });
+
+test('DRAW-035..037 keep a sketch attachment, replay it after reopening, and flatten its editable diagram copy', async ({page}) => {
+  const { open, result } = await drawHost(page);
+  await open('<ink xmlns="http://www.w3.org/2003/InkML"/>',{tool:'free',sketch:true,ink:'full'});
+  const dialog = page.getByRole('dialog',{name:'Drawing'});
+  const stage = dialog.locator('svg.draw-stage');
+  const gesture = async (x: number, y: number) => {
+    const box = (await stage.boundingBox())!;
+    await page.mouse.move(box.x + x, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x + 24, box.y + y + 22,{steps:5});
+    await page.mouse.up();
+  };
+  await gesture(15,18);
+  await gesture(40,42);
+  await dialog.getByRole('button',{name:'Close, keeping the drawing'}).click();
+  const attachment = await result();
+  expect(attachment).toContain('<ink ');
+  expect(attachment).toContain('name="T"');
+  await open(attachment,{sketch:true,ink:'full'});
+  await dialog.getByRole('button',{name:'More tools'}).click();
+  await dialog.getByRole('button',{name:'Rectangle',exact:true}).click();
+  await gesture(52,26);
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  const mixed = await result();
+  const check = await page.evaluate(async ({attachment,mixed}) => {
+    const api = (window as unknown as {pwo: typeof import('../src/embed')}).pwo;
+    const original = await api.prepareInkReplay(attachment);
+    const recorded = await api.prepareInkReplay(mixed);
+    const flat = await api.flattenInkTiming(mixed);
+    const xml = new DOMParser().parseFromString(flat!,'image/svg+xml');
+    const shapes = JSON.parse(xml.querySelector('metadata#pwo-drawing')!.textContent!).shapes as {kind:string}[];
+    return {format:api.drawingFormat(mixed),strokes:original?.strokes.length,sameTimes:
+      JSON.stringify(recorded?.strokes.map(s=>s.timesMs)) === JSON.stringify(original?.strokes.map(s=>s.timesMs)),
+      hasClock: !!flat?.includes('name="T"'), flatReplay:await api.prepareInkReplay(flat!), shapes:shapes.map(s=>s.kind)};
+  }, {attachment,mixed});
+  expect(check).toEqual({format:'svg',strokes:2,sameTimes:true,hasClock:false,flatReplay:null,shapes:['free','free','rect']});
+});

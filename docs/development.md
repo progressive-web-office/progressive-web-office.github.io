@@ -216,6 +216,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `prepareInkReplay` | Read measured ink samples from InkML or the ink layer of a PWO diagram, without changing the source (1.16.0). |
+| `flattenInkTiming` | Produce a separate editable copy without the recorded ink timing (1.16.0). |
 | `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `DocumentEditor` property suggestions | The editor context accepts optional `notes() → string[]` (also async) and `propertyValues(name) → Promise<{value: string, notes: string[]}[]>`. A storage provider can supply the same catalogues on `noteIndex`. An empty result is authoritative. Each missing source uses the folder catalogue when available (EMBED-015, since 1.11.0). |
@@ -721,6 +722,16 @@ input larger than 8 MiB. A UTF-8 note of exactly 8 MiB is accepted.
 To reproduce a result, record the revisions of both applications and the
 corpus version. The regular PWO suite skips the exchange when
 `ARDOISIX_BIN` is unset.
+
+Call `await flattenInkTiming(source)` only after explaining that sample times,
+durations and recorded pauses cannot be recovered from the flattened copy.
+Offer Cancel by default. Write a new attachment only after confirmation and
+permission from the host. A result equal to the input means the supported
+source was already untimed. A null result means the format cannot be safely
+flattened. Leave the existing attachment and note link in place on cancellation,
+refusal or conflict. The operation has no file access and affects only the
+current ink layer. Raster images keep their own metadata and animation.
+Embedded SVG animations and nested SVG of unknown composition are refused.
 
 ### Markdown tasks in a host tab
 

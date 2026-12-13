@@ -169,6 +169,24 @@ A component, a text or a shape is **dragged from anywhere inside it** — not
 only from its lines: press in the middle of a resistor or a block and drag.
 The pointer turns into a cross with arrows over what can be moved.
 
+### Save a copy without recorded timing
+
+Open an InkML file and choose **Flatten timeline**. After confirmation,
+save the suggested `-flat.inkml` copy. Removing the recorded point times,
+stroke durations and pauses is irreversible in that copy. The open file
+keeps its timing. The copy keeps the order of the strokes and their points,
+coordinates, pressure, tilt, brush styles, and annotations.
+
+Host applications can use `flattenInkTiming(source)` for InkML with explicit
+numeric samples and for a PWO SVG with a verified drawing digest. It returns
+the original text for supported untimed files and `null` for unsupported
+formats. A host can show the warning, obtain confirmation, and save the copy.
+In an SVG, flattening applies to the current PWO drawing’s ink layer.
+Embedded PNG, JPEG and WebP pictures retain their own media data, including
+any frame timing or metadata. Embedded SVG images, external images and SVG
+imports with their own animation are refused. Plain imported geometry is
+preserved. Free-text annotations and a host’s separate history are preserved.
+
 ### Zoom and move around
 
 | | Mouse | Touch screen |
