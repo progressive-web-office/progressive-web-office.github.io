@@ -95,6 +95,15 @@ of each point, so the stroke opens again as it was drawn; its SVG picture
 draws it as a filled outline, which any SVG viewer shows with the same
 varying width.
 
+Full InkML records the time of each freehand sample, including the lift, for
+a mouse, a drawing finger or a pen with either pressure setting. The **T**
+channel counts milliseconds from the start of its stroke. Each trace’s
+**timeOffset** counts milliseconds from the first press in the same editing
+session. Traces in that session share a reference timestamp without a date.
+Reopening the sketch starts another independent clock. Imported XY
+strokes stay untimed, and compact ink
+continues to contain only position and optional pressure.
+
 Once the editor has seen the pen, a **finger no longer draws**: the hand
 resting on the screen leaves no marks, one finger moves the view and two
 fingers zoom. The mouse draws as before.
