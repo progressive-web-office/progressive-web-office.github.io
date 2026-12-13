@@ -31,6 +31,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Build application
+        env:
+          PWO_PAGES_RELEASE: ${{ github.sha }}
         run: npm run build
       - name: Path of the site
         id: site

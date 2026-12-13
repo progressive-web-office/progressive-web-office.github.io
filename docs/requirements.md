@@ -47,6 +47,7 @@ spreadsheets (Excel `.xlsx`, OpenDocument `.ods`, `.csv`), presentations
 | PLT-007 | M | 0.0.1 | The system shall work in the latest two versions of Chromium-based browsers, Firefox and Safari. |
 | PLT-008 | S | 0.0.1 | The system shall apply a Content-Security-Policy that forbids inline scripts and remote script sources. |
 | PLT-009 | S | — | Where the browser supports app shortcuts, the system shall offer "New document", "New spreadsheet" and "New presentation" from the icon of the installed application, and shall start the matching new document when it is launched from one of them. |
+| PLT-010 | M | 0.2.0 | When a Pages release starts, the application shall load its JavaScript modules from URLs specific to that release. If a startup module fails to load, the page shall give the user a visible way to retry without deleting local documents. |
 
 ## 3. File management (FILE)
 

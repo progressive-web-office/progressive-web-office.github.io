@@ -652,3 +652,7 @@ Mount the view with `const view = new TasksView(container, host)`. The host supp
 
 `await view.refresh()` rereads the host scope. Call `view.destroy()` when closing the tab.
 A toggle rereads the selected item, replaces its single state character and passes back the revision from that read. A conflict refreshes the list. Hosts that omit revisions cannot detect edits made between that read and the write.
+
+### Verifying a Pages release
+
+The Pages workflow sets `PWO_PAGES_RELEASE` to the full Git commit. The entry and its JavaScript chunks include this revision in their URLs so a cached empty response from an earlier release cannot prevent the new release from starting. The embedding entry keeps its stable name. If the application module fails to load, its startup screen offers a reload that preserves local files and the current URL.
