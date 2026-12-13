@@ -1,5 +1,7 @@
 /** Minimal hyperscript-style DOM builder (no innerHTML, so no injection). */
 
+import { shortcuts } from './shortcut-keys';
+
 type Attrs = Record<string, string | number | boolean | EventListener | undefined | null>;
 type Child = Node | string | null | undefined | false;
 
@@ -54,7 +56,8 @@ export function button(
     {
       type: 'button',
       class: opts.className,
-      title: opts.title ?? label,
+      // UI-025: the shortcuts of a tooltip as the platform writes them.
+      title: shortcuts(opts.title ?? label),
       'aria-label': opts.text !== undefined && opts.text !== label ? label : undefined,
       'aria-pressed': opts.pressed === undefined ? undefined : String(opts.pressed),
       // Decorative icon, drawn by CSS (::before) so that the name stays the label.

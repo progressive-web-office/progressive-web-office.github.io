@@ -2,6 +2,7 @@
 import { en, type MessageKey } from './en';
 import { fr } from './fr';
 import { zh } from './zh';
+import { shortcuts } from '../app/shortcut-keys';
 
 export type Locale = 'en' | 'fr' | 'zh';
 export type { MessageKey };
@@ -67,7 +68,8 @@ export function onLocaleChange(fn: (l: Locale) => void): () => void {
 /** Translate a key, replacing `{param}` placeholders. */
 export function t(key: MessageKey, params: Record<string, string | number> = {}): string {
   const template = CATALOGS[current][key] ?? en[key] ?? key;
-  return template.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m));
+  // UI-025: the shortcuts the text names, as the platform writes them.
+  return shortcuts(template.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m)));
 }
 
 export function catalogs(): Record<Locale, Record<string, string>> {

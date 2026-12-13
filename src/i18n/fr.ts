@@ -2326,7 +2326,7 @@ export const fr: Record<MessageKey, string> = {
   'link.click': 'Clic sur un lien',
   'link.clickShow': 'Afficher le lien',
   'link.clickFollow': 'Suivre le lien',
-  'link.clickHint': 'Pendant l’édition. Ctrl+clic (Cmd+clic) suit toujours un lien, un clic aussi en lecture.',
+  'link.clickHint': 'Pendant l’édition. Ctrl+clic suit toujours un lien, un clic aussi en lecture.',
   'mode.sourceMarkdown': 'Source Markdown',
   'mode.sourceLatex': 'Source LaTeX',
   'mode.preview': 'Aperçu',

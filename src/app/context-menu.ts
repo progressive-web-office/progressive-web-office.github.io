@@ -4,6 +4,7 @@
  * bottom of the screen, with large targets.
  */
 import { h } from './dom';
+import { shortcuts } from './shortcut-keys';
 
 export interface MenuAction {
   label: string;
@@ -78,7 +79,7 @@ export function openContextMenu(x: number, y: number, entries: MenuEntry[], opts
         { type: 'button', class: 'context-menu-item', role: 'menuitem' },
         h('span', { class: 'context-menu-icon', 'aria-hidden': 'true' }, e.icon ?? ''),
         h('span', { class: 'context-menu-label' }, e.label),
-        e.shortcut ? h('span', { class: 'context-menu-shortcut' }, e.shortcut) : '',
+        e.shortcut ? h('span', { class: 'context-menu-shortcut' }, shortcuts(e.shortcut)) : '',
       ) as HTMLButtonElement;
       item.disabled = !!e.disabled;
       // The editor keeps its selection: the menu takes no focus from a mouse press.

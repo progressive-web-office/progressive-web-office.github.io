@@ -27,6 +27,10 @@ describe('UI-018 shortcuts in the command palette', () => {
     expect(splitShortcut('Comment (Ctrl+Alt+M)')).toEqual({ label: 'Comment', keys: ['Ctrl+Alt+M'] });
     expect(splitShortcut('Find (Ctrl+F, Ctrl+H)')).toEqual({ label: 'Find', keys: ['Ctrl+F', 'Ctrl+H'] });
     expect(splitShortcut('Next page (k)')).toEqual({ label: 'Next page', keys: ['k'] });
+    // UI-025: as shown on Apple platforms.
+    expect(splitShortcut('Find (⌘F, ⌘H)')).toEqual({ label: 'Find', keys: ['⌘F', '⌘H'] });
+    expect(splitShortcut('Commands (⇧⌘P)')).toEqual({ label: 'Commands', keys: ['⇧⌘P'] });
+    expect(splitShortcut('Note (⌥⌘F)')).toEqual({ label: 'Note', keys: ['⌥⌘F'] });
     expect(splitShortcut('Zoom out (-)')).toEqual({ label: 'Zoom out', keys: ['-'] });
     expect(splitShortcut('Previous page (Page Up)')).toEqual({ label: 'Previous page', keys: ['Page Up'] });
     expect(splitShortcut('Full screen (f; Esc to leave)')).toEqual({ label: 'Full screen', keys: ['f'] });

@@ -24,6 +24,7 @@ import { chooseValidation, describeRule } from './validation-dialog';
 import { evaluateConditional, formatsIn, type CondLook } from './conditional';
 import { chooseConditional } from './conditional-dialog';
 import { columnValues, displayText, hiddenRows, RowMap, setColumnFilter, toggleFilter } from './filter';
+import { shortcuts } from '../app/shortcut-keys';
 
 const ROW_H = 24;
 const DEFAULT_W = 96;
@@ -438,7 +439,7 @@ export class SheetEditor implements EditorView {
     const validation = validationAt(this.wb.sheets[this.si]!, this.focusCell.row, this.focusCell.col);
     if (validation && active) {
       if (validation.rule.kind === 'list' && !this.readOnly) {
-        active.append(h('button', { type: 'button', class: 'dv-button', tabindex: '-1', 'aria-hidden': 'true', title: `${t('validation.pick')} (Alt+↓)` }));
+        active.append(h('button', { type: 'button', class: 'dv-button', tabindex: '-1', 'aria-hidden': 'true', title: shortcuts(`${t('validation.pick')} (Alt+↓)`) }));
       }
       if (validation.input) {
         const pos = this.cellPosition(this.focusCell.row, this.focusCell.col);

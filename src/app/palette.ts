@@ -5,6 +5,7 @@
  */
 import { h } from './dom';
 import { t } from '../i18n';
+import { shortcuts } from './shortcut-keys';
 
 export interface PaletteCommand {
   label: string;
@@ -38,7 +39,8 @@ export function filterCommands<T extends { label: string; keywords?: string; cat
   return scored.sort((a, b) => a.score - b.score).map((x) => x.c);
 }
 
-const KEY = /^(?:(?:Ctrl|Alt|Shift|Cmd|⌘|Option|⌥|Mod)\+)*(?:[A-Za-z0-9]|F\d{1,2}|Esc|Enter|Space|Tab|Delete|Backspace|Home|End|Page (?:Up|Down)|[←→↑↓]|[^\sA-Za-z0-9().]{1,2})$/;
+// UI-025: also as written on Apple platforms (⇧⌘P).
+const KEY = /^(?:(?:Ctrl|Alt|Shift|Cmd|⌘|Option|⌥|Mod)\+)*[⌃⌥⇧⌘]*(?:[A-Za-z0-9]|F\d{1,2}|Esc|Enter|Space|Tab|Delete|Backspace|Home|End|Page (?:Up|Down)|[←→↑↓]|[^\sA-Za-z0-9().]{1,2})$/;
 
 /**
  * A tooltip such as "Comment (Ctrl+Alt+M)" or "Next page (k)": the name and
@@ -188,7 +190,7 @@ export function openPalette(host: HTMLElement, commands: PaletteCommand[], opts:
           'li',
           { role: 'option', id: `palette-${i}`, 'aria-selected': String(i === active), class: i === active ? 'active' : '' },
           h('span', { class: 'palette-name' }, ...(c.category && !browsing && !fold(c.label).startsWith(fold(c.category)) ? [h('span', { class: 'palette-category' }, `${c.category}${t('palette.categorySep')}`)] : []), c.label),
-          h('span', { class: 'palette-keys' }, ...(c.keys ?? []).map((k) => h('kbd', {}, k))),
+          h('span', { class: 'palette-keys' }, ...(c.keys ?? []).map((k) => h('kbd', {}, shortcuts(k)))),
           h('small', { class: 'palette-where' }, c.where),
         );
         li.addEventListener('mousedown', (e) => e.preventDefault());

@@ -463,7 +463,11 @@ test('an edited picture of the vault replaces its file, or is saved as a copy ne
     await page.getByRole('menu').getByRole('menuitem', { name: 'Edit the picture…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit the picture' });
     await dialog.getByRole('button', { name: 'Turn right' }).click();
+    // The turned picture changes the dialog's layout: Apply once it has settled.
+    await expect(dialog.getByRole('status')).toHaveText('16 × 32 px');
+    await expect(dialog.locator('canvas')).toHaveJSProperty('width', 16);
     await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toHaveCount(0);
   };
 
   // Cancelled: the previous picture stays, the file too.
