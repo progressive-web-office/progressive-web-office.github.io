@@ -239,6 +239,18 @@ A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
 
+### Rebuilding an embedding distribution
+
+Use the same Git commit, lockfile, toolchain and build options on both runs. From a Git checkout run:
+
+```sh
+npm ci
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build
+npm run test:embed-repro
+```
+
+`SOURCE_DATE_EPOCH` sets the build date in UTC seconds since 1970. When omitted, PWO uses the current time. Use the same values of `GITHUB_SHA` and `PWO_PAGES_RELEASE` on both builds if set, since they affect provenance and filenames. The regression test builds twice in a temporary directory, using a fixed epoch, and compares the filenames and SHA-256 digests of `embed.js`, `embed-manifest.json` and every file under `assets/`. The standalone site's service-worker repair script has a separate per-build name.
+
 ### Attachment actions in a note
 
 A direct audio/video inclusion has an actions button and a context menu. The image

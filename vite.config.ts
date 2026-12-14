@@ -25,6 +25,16 @@ function gitCommit(): string {
   }
 }
 
+/** EMBED-031: reproducible UTC metadata when a packager pins the build clock. */
+function buildDate(epoch: string | undefined): string {
+  if (epoch === undefined) return new Date().toISOString();
+  const date = new Date(Number(epoch) * 1000);
+  if (!/^\d+$/.test(epoch) || !Number.isFinite(date.getTime())) {
+    throw new Error('SOURCE_DATE_EPOCH must be a non-negative Unix timestamp in whole seconds within the supported date range');
+  }
+  return date.toISOString();
+}
+
 /** Content-Security-Policy injected in production builds only (PLT-008). */
 const CSP = [
   "default-src 'self'",
@@ -183,7 +193,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(PKG.version),
     __GIT_COMMIT__: JSON.stringify(gitCommit()),
-    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+    __BUILD_DATE__: JSON.stringify(buildDate(process.env.SOURCE_DATE_EPOCH)),
     // UI-017: the open-source components and their installed versions.
     __DEPENDENCIES__: JSON.stringify(runtimeDependencies(import.meta.dirname)),
   },
