@@ -60,7 +60,7 @@ With no note open, the desktop start page offers **Nouvelle note**, **Aller au f
 
 Use the **⋯** menu beside a panel tab to move it to the opposite side or join another group. Drag a side separator to widen the explorer or calendar, or focus it and press the arrow keys. **Panneaux** reopens closed panels and restores the initial layout. Use the gear for searchable settings, including seven themes, and **À propos** for the browser build and licence.
 
-Inside the notebook use Ctrl (⌘ on Mac) with **S** to save, **K** or **O** to find a note, **P** for commands, **N** to create and **,** for settings. Browser or operating system shortcuts can take precedence before the page receives a key. The start page and toolbar expose these actions by click or touch.
+Inside the notebook use Ctrl (⌘ on Mac) with **S** to save, **K** or **O** to find a note, **P** for commands, **Alt+N** (⌥N with ⌘ on Mac) to create and **,** for settings. Browser or operating system shortcuts can take precedence before the page receives a key. The start page and toolbar expose these actions by click or touch.
 
 Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Actions du coffre → Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Save all drafts in a new encrypted vault, then choose **Exporter le coffre chiffré** to download a password-protected copy. From **Mes coffres**, choose **Importer un coffre chiffré (.kdbx)** and enter the file password. If the name already exists, choose another local name. Each import creates an independent copy.
 

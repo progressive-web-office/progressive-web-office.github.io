@@ -302,6 +302,11 @@ test('MODULE-010 dock panels move between sides and resize without discarding th
   const right=ui.getByRole('complementary',{name:'Panneau latéral droit'});
   const separator=ui.getByRole('separator',{name:'Largeur du panneau gauche'});
   await expect(separator).toBeVisible({timeout:4000});
+  const buttons=left.locator('.library-nav button');
+  const explorer=(await buttons.nth(0).boundingBox())!;
+  const search=(await buttons.nth(1).boundingBox())!;
+  expect(search.x).toBeGreaterThan(explorer.x);
+  expect(search.y).toBe(explorer.y);
   const original=(await left.boundingBox())!.width;
   await separator.press('ArrowRight');
   expect((await left.boundingBox())!.width).toBe(original+16);
@@ -342,7 +347,8 @@ test('MODULE-010 native start actions, searchable settings and About share the n
   await expect(about).toContainText('navigateur');
   await about.getByRole('button',{name:'Fermer',exact:true}).click();
   await start.getByRole('button',{name:/Nouvelle note/}).focus();
-  await page.keyboard.press('Control+n');
+  await expect(start.getByRole('button',{name:/Nouvelle note/})).toContainText('Ctrl+Alt+N');
+  await page.keyboard.press('Control+Alt+n');
   await expect(ui.getByLabel('Titre de la note')).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+p');
