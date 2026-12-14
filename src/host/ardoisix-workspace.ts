@@ -1,7 +1,8 @@
+import { BUILD } from '../app/build-info';
 import type { MountWorkspace, WorkspacePane } from '@progressive-web-office/ardoisix-web';
 
 interface NotebookWindow extends Window {
-  mountArdoisixWorkspace?: (options: Parameters<MountWorkspace>[1]) => Promise<WorkspacePane>;
+  mountArdoisixWorkspace?: (options: Parameters<MountWorkspace>[1] & {openExternal:(href:string)=>void}) => Promise<WorkspacePane>;
 }
 
 /** Each instance owns a fresh document because the shared desktop editor uses document-wide listeners. */
@@ -21,9 +22,27 @@ export const mountDesktopWorkspace: MountWorkspace = async (container, options) 
     });
     const child = frame.contentWindow as NotebookWindow | null;
     if (child?.location.href !== frame.src || !child.mountArdoisixWorkspace) throw new Error('Notebook entry unavailable');
-    const pane = await child.mountArdoisixWorkspace(options);
+    const repository = 'https://github.com/progressive-web-office/ardoisix-web';
+    const pwo = 'https://github.com/progressive-web-office/progressive-web-office.github.io';
+    const aboutLinks = new Set([repository, repository+'#readme', repository+'/commits/main/', repository+'/issues/new',
+      repository+'/blob/main/LICENSE', 'https://github.com/s-celles', pwo, pwo+'/commit/'+BUILD.commit,
+      ...BUILD.dependencies.map(component => component.url).filter(Boolean)]);
+    const openExternal = (href: string) => {
+      if (!aboutLinks.has(href)) return;
+      const url = new URL(href);
+      if (url.protocol === 'https:' && !url.username && !url.password && window.navigator.userActivation?.isActive)
+        window.open(url.href, '_blank', 'noopener,noreferrer');
+    };
+    const pane = await child.mountArdoisixWorkspace({...options,openExternal});
+    const lifetime = new AbortController();
+    document.addEventListener('keydown', event => {
+      if (!frame.isConnected || document.querySelector('dialog[open], .aw-notebook details[open]')) return;
+      if (event.target === document.body || event.target === frame || container.contains(event.target as Node))
+        pane.handleShortcut?.(event);
+    }, {capture:true,signal:lifetime.signal});
     frame.style.visibility = 'visible';
-    return { ...pane, dispose() { try { pane.dispose(); } finally { frame.remove(); } } };
+    frame.focus({preventScroll:true});
+    return { ...pane, dispose() { lifetime.abort(); try { pane.dispose(); } finally { frame.remove(); } } };
   } catch (error) {
     frame.remove();
     throw error;

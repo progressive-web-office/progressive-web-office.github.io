@@ -368,8 +368,7 @@ failed save keeps the workspace open when switching vaults, exporting, or
 returning home. The Markdown-only editor remains available for recovery.
 
 The notebook shares the explorer, tabs, visual editor, frontmatter properties,
-Markdown source and reading view. The native calendar, graph, attachment
-services and plugins require additional host integration. The shell's own
+Markdown source and reading view. The calendar, note links, start page, settings, About window and dock are shared native UI components. Browser adapters supply supported actions and data. Graph visualization, native attachment services and plugins require their own adapters. The shell's own
 content policy blocks network requests from embedded note images.
 
 From the vault chooser, select a vault, choose **Supprimer ce coffre**, retype its exact name and confirm. This removes its local notes or KDBX ciphertext, including for a locked vault. Exported files remain available. A concurrent change requires a fresh confirmation.

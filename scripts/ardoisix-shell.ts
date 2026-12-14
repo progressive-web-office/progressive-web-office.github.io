@@ -17,7 +17,13 @@ export function notebookFiles(styles: string[], development = false) {
     }
   }
   visit('');
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', root), 'utf8'));
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const resolved = lock.packages['node_modules/@progressive-web-office/ardoisix-web']?.resolved ?? '';
+  const commit = resolved.match(/#([a-f0-9]{40})$/)?.[1] ?? '';
+  const icon = 'data:image/svg+xml;base64,' + readFileSync(new URL('ardoisix-icon.svg', root)).toString('base64');
   const page = files.get('index.html')!.toString()
+    .replace('<html lang="fr">', `<html lang="fr" data-module-version="${pkg.version}" data-module-commit="${commit}" data-icon-src="${icon}">`)
     .replace(/<link rel="stylesheet" href="\.\.\/assets\/[^"]+">/g, '')
     .replace('<title>', styles.map(path => `<link rel="stylesheet" href="../${path}">`).join('') + '<title>')
     .replace('</head>', '<script type="module" src="./browser-entry.js"></script></head>');
