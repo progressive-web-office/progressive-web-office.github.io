@@ -77,3 +77,11 @@
 .canvas-handle-right { top: calc(50% - 6px); right: -6px; }
 .canvas-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 2; background: linear-gradient(135deg, transparent 50%, var(--canvas-colour) 50%); }
 .canvas-read-only .canvas-scroller { cursor: default; }
+
+.canvas-reference-actions { display: flex; flex-wrap: wrap; align-content: start; align-items: start; gap: .4rem; padding: .5rem; }
+.canvas-reference-actions small { flex-basis: 100%; overflow-wrap: anywhere; }
+.canvas-reference-actions button { min-height: 44px; }
+
+.canvas-preview-controls { flex-basis: 100%; min-width: 0; }
+.canvas-preview-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.canvas-preview-content canvas { max-width: 100%; height: auto; }

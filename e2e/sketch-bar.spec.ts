@@ -374,7 +374,7 @@ test('a host opens the editor with the sketch bar, asked or for ink (EMBED-026)'
   );
   await page.goto('./sketch-host.html');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
-  await expect(page.locator('body')).toHaveAttribute('data-api', '1.13.0');
+  await expect(page.locator('body')).toHaveAttribute('data-api', '1.19.0');
   const open = (text: string | null, options: object): Promise<void> =>
     page.evaluate(
       ([text, options]) => {
@@ -417,4 +417,73 @@ test('a host opens the editor with the sketch bar, asked or for ink (EMBED-026)'
   await expect(bar(dialog)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   expect(problems).toEqual([]);
+});
+
+test('records timed pen, mouse and drawing touch samples, including the pause and lift (DRAW-035)', async ({ page }) => {
+  await openApp(page);
+  let dialog = await openInk(page);
+  const draw = (pointerType: string, start: number) => dialog.locator('svg.draw-stage').evaluate((svg, { pointerType, start }) => {
+    const bounds = svg.getBoundingClientRect();
+    const event = (type: string, ms: number, x: number, pressure: number) => {
+      const e = new PointerEvent(type, {
+        pointerType, pointerId: 7, isPrimary: true, bubbles: true, button: type === 'pointermove' ? -1 : 0,
+        buttons: type === 'pointerup' ? 0 : 1, clientX: bounds.left + 40 + x, clientY: bounds.top + 55,
+        pressure, tiltX: pointerType === 'pen' ? 12 : 0,
+      });
+      Object.defineProperty(e, 'timeStamp', { value: start + ms });
+      return e;
+    };
+    svg.dispatchEvent(event('pointerdown', 0, 0, 0.25));
+    const move = event('pointermove', 95, 10, 0.75);
+    Object.defineProperty(move, 'getCoalescedEvents', { value: () => [event('pointermove', 8, 5, 0.5), move] });
+    svg.dispatchEvent(move);
+    svg.dispatchEvent(event('pointerup', 120, 14, 0));
+  }, { pointerType, start });
+  await draw('touch', 10_000);
+  await draw('mouse', 10_400);
+  await tool(dialog, 'Pressure').click();
+  await draw('pen', 10_900);
+  await tool(dialog, 'Pressure').click();
+  await draw('pen', 11_250);
+  const exportInk = async (): Promise<string> => {
+    await tool(dialog, 'More tools').click();
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download the ink (InkML)' }).click();
+    const chunks: Buffer[] = [];
+    for await (const chunk of (await (await download).createReadStream())!) chunks.push(chunk);
+    return Buffer.concat(chunks).toString();
+  };
+  const xml = await exportInk();
+  const captured = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const byId = (id: string | null) => [...doc.querySelectorAll('*')].find((el) => '#' + el.getAttribute('xml:id') === id);
+    return [...doc.querySelectorAll('trace')].slice(3).map((trace) => {
+      const context = byId(trace.getAttribute('contextRef'));
+      const channels = [...(byId(context?.getAttribute('traceFormatRef') ?? null)?.children ?? [])].map((c) => c.getAttribute('name'));
+      const points = trace.textContent!.split(',').map(p => p.trim().split(/\s+/).map(Number));
+      return { offset: trace.getAttribute('timeOffset'), times: points.map(p => p[channels.indexOf('T')]), channels };
+    });
+  }, xml);
+  expect(captured.map(t => t.offset)).toEqual(['0', '400', '900', '1250']);
+  for (const t of captured) expect(t.times).toEqual([0, 8, 95, 120]);
+  expect(captured.map(t => t.channels)).toEqual([
+    ['X', 'Y', 'T'], ['X', 'Y', 'T'], ['X', 'Y', 'T', 'OTx', 'OTy'], ['X', 'Y', 'F', 'T', 'OTx', 'OTy'],
+  ]);
+  // The next edit can take place days later, or with a different browser clock.
+  await page.reload();
+  await openFile(page, 'timed.inkml', xml, 'application/inkml+xml');
+  await page.getByRole('button', { name: 'Edit the drawing' }).click();
+  dialog = page.getByRole('dialog', { name: 'Drawing' });
+  await draw('mouse', 250);
+  const reopened = await exportInk();
+  const sessions = await page.evaluate((source) => {
+    const doc = new DOMParser().parseFromString(source, 'application/xml');
+    const refs = new Map([...doc.querySelectorAll('context')].map(c => ['#' + c.getAttribute('xml:id'), c.getAttribute('timestampRef')]));
+    return [...doc.querySelectorAll('trace')].map(t => [t.getAttribute('timeOffset'), refs.get(t.getAttribute('contextRef') ?? '') ?? null]);
+  }, reopened);
+  expect(sessions.slice(0, 3)).toEqual([[null, null], [null, null], [null, null]]);
+  expect(sessions.slice(3)).toEqual([
+    ['0', '#pwo-session-1'], ['400', '#pwo-session-1'], ['900', '#pwo-session-1'],
+    ['1250', '#pwo-session-1'], ['0', '#pwo-session-2'],
+  ]);
 });

@@ -29,6 +29,11 @@ description: How to build, test and contribute to Progressive Web Office.
 | `just reuse` | Check that every file has its copyright and licence ([REUSE](https://reuse.software/): `REUSE.toml`, `LICENSES/`) |
 | `just check` | Everything a contributor must run before committing |
 
+On macOS 14.4 or newer with Xcode tools, the end-to-end suite also checks
+the drawing editor in a native WKWebView. It compares captures of its own
+window before and after a zoom cycle. Run this check on its own with
+`npx playwright test e2e/drawing-zoom-macos.spec.ts` after a production build.
+
 ## Workflow
 
 - Requirements are written with **EARS** (Easy Approach to Requirements
@@ -158,8 +163,8 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.10.0",
-    "version": "0.1.0",
+    "api": "1.19.0",
+    "version": "0.2.0",
     "commit": "…",
     "module": "embed.js",
     "styles": ["assets/….css", "…"],
@@ -176,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.13.0`. It follows
+The embedding API version is `1.19.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -207,9 +212,14 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `CalendarView` | The calendar |
 | `CanvasView` | The canvas (JSON Canvas) |
 | `editDrawing` | `editDrawing(host, text, { tool, full, title, ink, sketch })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0). `ink: 'compact'` writes that InkML for a sketch kept in a note: the channels X, Y and F only, coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element without XML declaration nor whitespace; `ink: 'full'`, the default, keeps every channel the pen gave (since 1.7.0). `sketch: true` opens it with the sketch bar (DRAW-027) in place of the toolbar and the properties: pen, eraser, lasso, hand, eight colours and any colour, four widths, a pressure toggle, undo, redo, zoom, fit to the view, recentre, clear, *More tools* for the full rows, and ✕ to finish as Done does; Ordinary InkML opens with it unless `sketch: false` is given (since 1.9.0) |
+| `drawingContent` | Inspect an existing SVG or InkML source for an empty-drawing placeholder (DRAW-039, since 1.19.0). |
 | `drawingFormat` | `drawingFormat(text)`: `'svg'` or `'inkml'` by the root element of the text (an `ink` element of the InkML namespace), `null` for anything else; at once, without a promise (since 1.5.0) |
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
+| `prepareInkReplay` | Read measured ink samples from InkML or the ink layer of a PWO diagram, without changing the source (1.16.0). |
+| `editDrawingResult` | `editDrawingResult(host, source, options?)` edits a supported drawing with an explicit completion result (DRAW-038, 1.18.0). |
+| `inkPressurePath` | Generate the filled SVG outline for a pressure-sensitive stroke or its visible prefix (1.17.0). |
+| `flattenInkTiming` | Produce a separate editable copy without the recorded ink timing (1.16.0). |
 | `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
 | `drawingStatus` | `drawingStatus(svg)`, a promise of `'drawing'` (a drawing made here), `'changed'` (a drawing made here whose visible part another program changed since, DRAW-026) or `'foreign'` (any other SVG); InkML is a `'drawing'`; `editDrawing` asks the user which one to edit when it is `'changed'` (since 1.5.0) |
 | `DocumentEditor` property suggestions | The editor context accepts optional `notes() → string[]` (also async) and `propertyValues(name) → Promise<{value: string, notes: string[]}[]>`. A storage provider can supply the same catalogues on `noteIndex`. An empty result is authoritative. Each missing source uses the folder catalogue when available (EMBED-015, since 1.11.0). |
@@ -228,6 +238,62 @@ A test checks that `embed.js` exports exactly the names of this table.
 A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
+
+### Attachment actions in a note
+
+A direct audio/video inclusion has an actions button and a context menu. The image
+context menu uses the same occurrence checks. To integrate a custom menu,
+call `editor.attachmentAt(element)` **when opening it** with the clicked image,
+player, or child of a directly embedded media widget. An undefined result means
+there is no supported occurrence. The returned handle exposes `ref` (file
+reference or null), and synchronous `removeReference()` returning `removed`,
+`stale` or `readOnly`. Discard the handle when the menu closes. Selection
+changes are harmless; an edit, permission or mode change, or a destroyed
+editor invalidates the action. Nested, read-only previews have no handle.
+Removing a reference dispatches one undoable edit and leaves its file alone.
+
+The built-in file action delegates to the optional `linkedFiles().delete(src)`
+for local references. The host resolves the path relative to the note, checks vault
+identity and file revision, confirms, and returns `deleted` or `cancelled` (or
+rejects on failure). Only `deleted` permits removing the captured occurrence.
+If completion is stale, the file has already been deleted and the note is left
+alone. Undo restores the note reference only. The host retains responsibility
+for other notes, files and pending saves.
+
+### Completing a drawing edit
+
+For existing files or fenced blocks, `drawingContent(source)` returns
+`empty`, `present`, `unsupported` or `invalid`. Show a selectable placeholder
+on `empty`. Metadata may still be present. The function checks PWO composite
+SVG, basic SVG roots containing plain shapes or descriptions, supported flat XY InkML and reproducible PWO ink.
+Other valid XML or unrecognised drawing payloads return `unsupported`.
+This classification describes the source independently of a user's edit.
+
+Pass the original file text (or `null` to create a diagram) to `editDrawingResult`.
+The promise rejects for invalid or unsupported source or editor failure. Handle its successful results separately:
+
+| Status | Host action |
+| --- | --- |
+| **cancelled** | Leave the note and attachment as they were. |
+| **unchanged** | No write, including when Done leaves a new or previously empty surface empty. |
+| **saved** | Offer the returned `text` through the host's revision-checked save. Inspect its format when an InkML sketch acquires a diagram object. |
+| **emptied** | Done removed the last object or trace of a previously populated drawing. No replacement bytes are returned. The original source is still with the host. |
+
+The editor counts objects and traces, including transparent objects and single samples.
+The embedded API performs no filesystem operation. For an inline drawing the host
+can remove the exact edited occurrence in one undoable transaction. For linked
+files it must confirm file and reference removal separately, bind the decision
+to the vault, file and affected note revisions, and keep the original on refusal or conflict.
+An editor undo restores an occurrence and cannot restore a file deleted by the host.
+
+Supported sources are exact PWO SVG writer output (including composite diagrams),
+full or compact InkML which PWO can reproduce exactly, and the flat XY InkML profile
+of the source-preserving timeline. That timeline edits trace elements in the original
+XML and keeps document annotations, comments and remaining identifiers. Simple XY
+opens in the timeline. Existing compact/full capture format is preserved.
+Other SVG/InkML sources require a separate copy or another editor. A missing,
+malformed or unsupported source must never be treated as an empty drawing.
+The original `editDrawing` signature and behavior remain available.
 
 ### Synchronisation and update by the host
 
@@ -510,6 +576,104 @@ Serialization after an edit may change XML formatting. Ordinals are not
 recorded times; the editor does not generate a T channel. The ordinary
 `editDrawing` entry also takes this protected path for ink with annotations
 or trace IDs. Other ink keeps the existing freehand editor by default.
+
+### Editing untimed strokes from a canvas (embedding API 1.14.0)
+
+The thumbnail strip selects an original trace. Play and Pause step through
+the sequence at the chosen preview pace. Zoom centres on the selected stroke.
+These controls do not add timing data or change the drawing. Moving a stroke
+earlier or later edits its XML document order. Moving a sample edits its XY
+position. An author-defined duration, an overlapping track, and a recorded
+device timestamp have different meanings. This editor persists none of them.
+
+Pass an optional fourth argument to `new CanvasView(bytes, ctx, fileName, fileHost)`.
+Even an empty object selects reference-only file cards and group backgrounds.
+The canvas never calls `ctx.folderProject` in this mode. Its JSON holds paths
+and board layout. For an unchanged hosted board, save returns the original bytes.
+
+| Host action | Contract |
+| --- | --- |
+| `pickFile()` | Optional. Return a promise of a literal path relative to the active vault root, or null to cancel. A cancelled or obsolete picker adds nothing. |
+| `openFile(ref)` | Optional. A user requests a file with `{nodeId, path, subpath?}`. Check current vault and permissions before reading. |
+| `editDrawing(ref)` | Optional. A user requests editing a linked SVG or InkML. The host resolves the reference and checks format, read/write access and revision. Read-only boards offer opening only. |
+
+For a drop from the host's tree, look up the item in the authorised catalogue,
+then call `view.addFileReference(path, {clientX: event.clientX, clientY: event.clientY})`.
+It returns the new card ID, or null for a rejected addition. Omit the position
+to add at the viewport centre. Use ordinary canvas edges to connect these cards.
+The API treats path segments literally, without URL decoding. Check identity
+and permissions again when the user opens a saved board reference.
+
+For supported XY InkML use the timeline contract above. Check the original file
+and revision again before writing changed XML. For external SVG or a different
+InkML profile, offer an explicit conversion to a new file if supported.
+The host owns storage, conflict handling and full-screen presentation.
+
+### On-demand file previews (embedding API 1.15.0)
+
+Supply `fileHost.readPreview(ref, {signal})` to offer **Show preview** on
+individual file cards. Authorise the literal path and current vault generation on
+every request. Read a bounded excerpt or decode a thumbnail locally, checking
+the signal, generation and file revision again before returning. Reject or return
+null on refusal. The canvas displays a generic failure message.
+
+Return `{kind:'text', text}` (at most 16,384 UTF-16 code units) or
+`{kind:'bitmap', pixels: ImageData}` (at most 1,024 × 1,024 pixels).
+The canvas inserts plain text or copies decoded pixels. It loads no URL and
+writes no preview to storage. The host chooses how to safely produce a preview
+from a supported file, including any treatment of SVG or InkML. The canvas does
+not enforce limits on host file reads or decoding. At most four requests may
+remain unresolved, and at most four previews may be open or loading.
+
+**Hide preview**, a structural redraw (including undo), and disposal discard
+the preview and abort outstanding reads for the affected cards. Late answers
+are ignored even if the provider continues. Call `view.revokeFilePreviews()`
+**synchronously before locking or switching vaults** to clear all displayed
+previews and permanently disable requests in that view. Create a new view for
+the next authorised session. This controls the view and its owned canvas
+pixel buffers. The host manages its own copies and the preceding file reads.
+
+### Recording and replay in a note (embedding API 1.16.0)
+
+To create a handwriting attachment, open the editor with an empty InkML root:
+`editDrawing(host, '<ink xmlns="http://www.w3.org/2003/InkML"/>', {tool:'free',sketch:true,ink:'full'})`.
+Cancel returns null. Inspect `drawingFormat(result)`: ink alone can be stored as
+an .inkml attachment. If the author adds a rectangle, text or another diagram
+object, store the complete .svg returned by the editor. It holds the editable
+composition and an InkML layer. Insert the acknowledged attachment's relative
+path into the note. Recheck permissions, destination and revision on write.
+
+Call `await prepareInkReplay(source)` on opening the recorded attachment. It
+returns null for untimed ink or an unsupported timing profile. Otherwise
+`{width,height,durationMs,timing,strokes}` describes the ink layer: each
+stroke carries `points` (XY pairs), `timesMs` on the playback clock, `color`,
+`width` and optional `pressure` and `opacity`. Reveal each point when its
+time is reached. A common capture clock preserves pen-up gaps. For
+`timing: 'stroke-local'` the measured sequences from unrelated clocks play
+back to back; their intervals are unknown. This reader accepts explicit
+samples and local format references, up to 4 million text units, 4,096 strokes
+and 50,000 samples. It performs no file I/O. Playback of a mixed diagram shows
+the ink layer; its shapes, labels and connectors remain in the original SVG.
+
+For pressure-sensitive strokes, pass the visible prefix of the point and
+pressure arrays and the nominal width to `inkPressurePath(points, pressure, width)`.
+Set the returned string as the SVG path's `d`, use the stroke colour as its
+fill, disable its stroke and apply the original opacity. A single sample is a
+dot. Two empty arrays give an empty string. The maximum prefix length is 4,096.
+Provide one pressure from 0 to 1 per XY pair, finite coordinates from
+−1,000,000 to 1,000,000 and a finite width from 0 to 10,000 drawing units.
+Invalid input returns null. A host should identify unsupported paths explicitly
+and retain the original drawing for display.
+
+Call `await flattenInkTiming(source)` only after explaining that sample times,
+durations and recorded pauses cannot be recovered from the flattened copy.
+Offer Cancel by default. Write a new attachment only after confirmation and
+permission from the host. A result equal to the input means the supported
+source was already untimed. A null result means the format cannot be safely
+flattened. Leave the existing attachment and note link in place on cancellation,
+refusal or conflict. The operation has no file access and affects only the
+current ink layer. Raster images keep their own metadata and animation.
+Embedded SVG animations and nested SVG of unknown composition are refused.
 
 ## Hooks for a host application
 

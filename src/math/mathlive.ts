@@ -41,6 +41,23 @@ export async function latexToMarkup(latex: string, display: boolean): Promise<st
   return m.convertLatexToMarkup(latex, { defaultMode: display ? 'math' : 'inline-math' });
 }
 
+/** Let MathLive handle its open menu before a shortcut reaches the modal dialog. */
+function menuHandlesKey(event: KeyboardEvent, field: HTMLElement): boolean {
+  const path = event.composedPath();
+  if (!path.includes(field)) return false;
+  const menu = field.shadowRoot?.querySelector<HTMLElement>('[role="menu"]');
+  if (!menu) return false;
+  // Escape also has a browser default action that would close the native dialog.
+  if (event.key === 'Escape') event.preventDefault();
+  // MathLive can move focus back to its input just after opening the menu.
+  if (!path.some((node) => node instanceof Element && node.getAttribute('role') === 'menu')) {
+    event.preventDefault();
+    event.stopPropagation();
+    menu.dispatchEvent(new KeyboardEvent('keydown', event));
+  }
+  return true;
+}
+
 /**
  * Escape gives up a dialog even while its math field has the keyboard:
  * MathLive takes Escape to switch to LaTeX mode and stops it, so the dialog
@@ -52,7 +69,7 @@ export function cancelOnEscape(dialog: HTMLDialogElement, field: HTMLElement): v
     'keydown',
     (e) => {
       if (e.key !== 'Escape' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (!e.composedPath().includes(field) || (field as HTMLElement & { mode?: string }).mode === 'latex') return;
+      if (menuHandlesKey(e, field) || !e.composedPath().includes(field) || (field as HTMLElement & { mode?: string }).mode === 'latex') return;
       e.preventDefault();
       e.stopPropagation();
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
@@ -71,6 +88,7 @@ export function submitOnEnter(dialog: HTMLDialogElement, field: HTMLElement, sou
     'keydown',
     (e) => {
       if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+      if (menuHandlesKey(e, field)) return;
       const path = e.composedPath();
       const fromField = path.includes(field) && (field as HTMLElement & { mode?: string }).mode !== 'latex';
       if (!fromField && !path.includes(source)) return;

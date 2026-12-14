@@ -71,3 +71,12 @@ The canvas is saved in the JSON Canvas 1.0 format. Fields and kinds of cards
 the application does not know — written by other applications or later
 versions of the format — are kept as they are, in their place. A file that is
 not a valid canvas is shown read-only and saved unchanged.
+
+A host application can supply its own file picker and accept drops from its
+note tree. In that mode a file card displays its path and available actions.
+Open a daily note or edit a linked drawing directly from its card. The host
+checks access to the file when you choose the action.
+
+When a file card offers **Show preview**, activate it to see a text excerpt
+or thumbnail. Use **Hide preview** to clear it. Changing the board layout
+clears open previews, which you can request again.

@@ -12,8 +12,19 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 }
 const coords = (pts: Pt[]) => pts.map((p) => p.join(' ')).join(', ');
 
+function frame(lines: Pt[][]): [number, number, number, number] {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const line of lines) for (const [x, y] of line) {
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  if (!Number.isFinite(left)) return [0, 0, 300, 160];
+  const pad = Math.max(5, Math.max(right - left, bottom - top) * 0.07);
+  return [left - pad, top - pad, right - left + 2 * pad, bottom - top + 2 * pad];
+}
+
 /** DRAW-033: positions in this timeline are trace ordinals, never elapsed seconds. */
-export async function editInkTimeline(host: HTMLElement, text: string, title?: string): Promise<string | null> {
+export async function editInkTimeline(host: HTMLElement, text: string, title?: string, allowRemove = false): Promise<string | null> {
   let ink: InkTimeline;
   try {
     ink = new InkTimeline(text);
@@ -30,6 +41,60 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
   const alert = h('p', { role: 'alert' });
   let current = 0;
   let pendingNew = false;
+  const strip = h('div', { class: 'ink-strip', role: 'group', 'aria-label': t('ink.thumbnails') });
+  const pace = h('select', {}, ...[1, 2, 4].map(n => h('option', { value: n }, String(n))));
+  let timer: number | undefined;
+  let preview = false;
+  let zoom = 1;
+  const play = button(t('ink.playSequence'), () => {
+    if (timer !== undefined) {
+      pause();
+      render();
+      return;
+    }
+    if (!apply() || !ink.traces.length) return;
+    if (current >= ink.traces.length - 1) current = 0;
+    preview = true;
+    timer = window.setInterval(() => {
+      if (!dialog.open) { pause(); return; }
+      current = Math.min(current + 1, ink.traces.length - 1);
+      if (current === ink.traces.length - 1) pause();
+      render();
+    }, 1000 / Number(pace.value));
+    render();
+  });
+  function pause(): void {
+    window.clearInterval(timer);
+    timer = undefined;
+  }
+  const zoomIn = button(t('draw.zoomIn'), () => scale(2));
+  const zoomOut = button(t('draw.zoomOut'), () => scale(0.5));
+  function scale(factor: number): void {
+    zoom = Math.min(8, Math.max(1, zoom * factor));
+    paint(true);
+  }
+  // Reuse the thumbnail buttons across playhead changes, keeping keyboard focus.
+  function thumbnails(lines: Pt[][]): void {
+    while (strip.children.length > lines.length) strip.lastElementChild!.remove();
+    lines.forEach((line, i) => {
+      let tile = strip.children[i] as HTMLButtonElement | undefined;
+      if (!tile) {
+        tile = button('', () => select(i));
+        tile.append(svg('svg', { 'aria-hidden': 'true' }), h('span'));
+        strip.append(tile);
+      }
+      const name = order.options[i]?.textContent ?? String(i + 1);
+      tile.title = name;
+      tile.lastElementChild!.textContent = name;
+      tile.setAttribute('aria-pressed', String(current === i));
+      const image = tile.firstElementChild!;
+      const points = line.map(p => p.join(',')).join(' ');
+      if (image.firstElementChild?.getAttribute('points') !== points) {
+        image.setAttribute('viewBox', frame([line]).join(' '));
+        image.replaceChildren(svg('polyline', { points }));
+      }
+    });
+  }
   function apply(): boolean {
     if (pendingNew && !field.value.trim()) {
       pendingNew = false;
@@ -51,6 +116,7 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
   }
   function move(step: -1 | 1): void {
     if (!apply()) return;
+    preview = false;
     ink.move(current, step);
     current += step;
     render();
@@ -59,10 +125,17 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
   const later = button(t('ink.later'), () => move(1));
   const add = button(t('ink.add'), () => {
     if (!apply()) return;
+    preview = false;
     current = ink.traces.length;
     pendingNew = true;
     render();
     field.focus();
+  });
+  const remove = button(t('draw.delete'), () => {
+    ink.remove(current);
+    current = Math.max(0, Math.min(current, ink.traces.length - 1));
+    preview = false;
+    render();
   });
   const allPoints = () => ink.traces.map((el) => timelinePoints(el.textContent ?? ''));
   function paint(fit: boolean): void {
@@ -73,28 +146,22 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
       /* Keep the last valid drawing. */
     }
     if (fit) {
-      let x0 = Infinity,
-        y0 = Infinity,
-        x1 = -Infinity,
-        y1 = -Infinity;
-      for (const line of lines)
-        for (const [x, y] of line) {
-          x0 = Math.min(x0, x);
-          y0 = Math.min(y0, y);
-          x1 = Math.max(x1, x);
-          y1 = Math.max(y1, y);
-        }
-      const pad = Math.max(5, Math.max(x1 - x0, y1 - y0) * 0.07);
-      canvas.setAttribute(
-        'viewBox',
-        Number.isFinite(x0) ? [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].join(' ') : '0 0 300 160',
-      );
+      const [x, y, w, h] = frame(lines);
+      const selected = lines[current];
+      const [sx, sy, sw, sh] = selected?.length ? frame([selected]) : [x, y, w, h];
+      const cx = zoom === 1 ? x + w / 2 : sx + sw / 2;
+      const cy = zoom === 1 ? y + h / 2 : sy + sh / 2;
+      canvas.setAttribute('viewBox', [cx - w / zoom / 2, cy - h / zoom / 2, w / zoom, h / zoom].join(' '));
+      zoomIn.disabled = zoom >= 8;
+      zoomOut.disabled = zoom <= 1;
     }
+    thumbnails(lines);
     canvas.replaceChildren();
     lines.forEach((line, i) => {
+      if (preview && i > current) return;
       const cls = i === current ? 'current' : i < current ? 'earlier' : 'later';
       canvas.append(svg('polyline', { points: line.map((p) => p.join(',')).join(' '), class: cls }));
-      if (i === current)
+      if (i === current && timer === undefined)
         line.forEach(([cx, cy], j) =>
           canvas.append(
             svg('circle', { cx: String(cx), cy: String(cy), r: String(canvas.viewBox.baseVal.width / 130), 'data-point': String(j) }),
@@ -115,9 +182,14 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
     scrub.disabled = count < 2;
     ordinal.textContent = count ? current + 1 + ' / ' + count : '0 / 0';
     scrub.setAttribute('aria-valuetext', ordinal.textContent);
-    earlier.disabled = pendingNew || current === 0;
-    later.disabled = pendingNew || current >= traces.length - 1;
-    field.disabled = !traces.length && !pendingNew;
+    const playing = timer !== undefined;
+    play.textContent = play.title = t(playing ? 'ink.pauseSequence' : 'ink.playSequence');
+    play.disabled = pendingNew || traces.length < 2;
+    remove.disabled = playing || pendingNew || !traces.length;
+    pace.disabled = add.disabled = playing;
+    earlier.disabled = playing || pendingNew || current === 0;
+    later.disabled = playing || pendingNew || current >= traces.length - 1;
+    field.disabled = playing || (!traces.length && !pendingNew);
     field.value = traces[current]?.textContent ?? '';
     paint(true);
   }
@@ -127,12 +199,15 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
       scrub.value = String(current + 1);
       return;
     }
+    pause();
+    preview = false;
     current = next;
     render();
   }
   order.onchange = () => select(Number(order.value));
   scrub.oninput = () => select(Number(scrub.value) - 1);
   field.oninput = () => {
+    preview = false;
     alert.textContent = '';
     paint(false);
   };
@@ -195,6 +270,7 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
     dialog.addEventListener(
       'close',
       () => {
+        pause();
         dialog.remove();
         resolve(output);
       },
@@ -214,8 +290,10 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
       h('h2', {}, label),
       h('p', {}, t('ink.ordinal')),
       canvas,
+      h('div', { class: 'ink-transport' }, play, h('label', {}, t('ink.pace'), pace), zoomOut, zoomIn),
+      strip,
       h('div', { class: 'ink-scrub' }, scrub, ordinal),
-      h('div', { class: 'ink-order' }, h('label', {}, t('ink.order'), order), earlier, later, add),
+      h('div', { class: 'ink-order' }, h('label', {}, t('ink.order'), order), earlier, later, add, ...(allowRemove ? [remove] : [])),
       h('label', {}, t('ink.xy'), field),
       alert,
       h(

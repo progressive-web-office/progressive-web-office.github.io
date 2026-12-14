@@ -287,3 +287,73 @@ describe('DRAW-033 refusal before opening a lossy editor', () => {
     expect(opened).toHaveLength(0);
   });
 });
+
+describe('DRAW-038 explicit completion of a drawing edit', () => {
+  const shape: Drawing['shapes'][number] = { id: 'dot', kind: 'rect', x: 8, y: 8, w: 0, h: 0, opacity: 0 };
+  const sketch = () => ({ ...emptyDrawing(), shapes: [shape] });
+  const edit = async (source: string | null) =>
+    (await import('../src/draw/embed-api')).editDrawingResult(document.body, source);
+
+  it('distinguishes cancel, a new empty surface and an unchanged invisible object', async () => {
+    expect(await edit(null)).toEqual({ status: 'unchanged' });
+    expect(await edit(toSvg(emptyDrawing()))).toEqual({ status: 'unchanged' });
+    expect(await edit(toSvg(sketch()))).toEqual({ status: 'unchanged' });
+    answer = () => null;
+    expect(await edit(toSvg(sketch()))).toEqual({ status: 'cancelled' });
+  });
+
+  it('propagates an editor error without suggesting removal', async () => {
+    answer = () => { throw new Error('dialog interrupted'); };
+    await expect(edit(toSvg(sketch()))).rejects.toThrow('dialog interrupted');
+  });
+
+  it('reports emptied only after the last object goes, including in a composite', async () => {
+    const source = toSvg({ ...sketch(), shapes: [shape, { id: 'pen', kind: 'free', points: [[1, 1]] }] });
+    answer = () => sketch();
+    const partial = await edit(source);
+    expect(partial.status).toBe('saved');
+    if (partial.status === 'saved') expect(partial.text).toContain('data-id="dot"');
+    answer = () => emptyDrawing();
+    expect(await edit(source)).toEqual({ status: 'emptied' });
+  });
+
+  it('reports deletion of the last recorded stroke without returning replacement bytes', async () => {
+    const { toInkml } = await import('../src/draw/inkml');
+    const ink = toInkml({ ...emptyDrawing(), shapes: [{ id: 's', kind: 'free', points: [[0, 0], [1, 2]], time: [0, 280] }] });
+    expect(await edit(ink)).toEqual({ status: 'unchanged' });
+    answer = () => emptyDrawing();
+    expect(await edit(ink)).toEqual({ status: 'emptied' });
+  });
+
+  it('rejects unknown SVG metadata, foreign geometry and unsupported ink before editing', async () => {
+    for (const source of [toSvg(sketch()).replace('</svg>', '<metadata>keep me</metadata></svg>'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><defs/></svg>', '<broken/>',
+      '<ink xmlns="http://www.w3.org/2003/InkML"><traceGroup><annotation>keep</annotation></traceGroup></ink>']) {
+      await expect(edit(source)).rejects.toThrow();
+    }
+    expect(opened).toHaveLength(0);
+  });
+
+});
+
+describe('DRAW-039 existing drawing content', () => {
+  it('distinguishes empty, present (including invisible geometry), invalid XML and an unsupported profile', async () => {
+    const { drawingContent } = await import('../src/draw/embed-api');
+    const ns = 'xmlns="http://www.w3.org/2003/InkML"';
+    expect(drawingContent('<ink '+ns+'/>')).toBe('empty');
+    expect(drawingContent('<ink '+ns+'><annotation>still here</annotation></ink>')).toBe('empty');
+    expect(drawingContent('<ink '+ns+'><trace>0 0</trace></ink>')).toBe('present');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>')).toBe('empty');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><title>Keep this title</title></svg>')).toBe('empty');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><rect width="0" height="0" opacity="0"/></svg>')).toBe('present');
+    const scene=emptyDrawing();
+    expect(drawingContent(toSvg(scene))).toBe('empty');
+    scene.shapes.push({id:'invisible',kind:'rect',x:0,y:0,w:0,h:0,opacity:0});
+    expect(drawingContent(toSvg(scene))).toBe('present');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><defs/></svg>')).toBe('unsupported');
+    expect(drawingContent('<ink '+ns+'><traceGroup/></ink>')).toBe('unsupported');
+    expect(drawingContent('<not-ink/>')).toBe('unsupported');
+    expect(drawingContent('<ink')).toBe('invalid');
+    expect(drawingContent('')).toBe('invalid');
+  });
+});

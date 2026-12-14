@@ -85,7 +85,7 @@ export interface ProjectSource {
 
 /**
  * IMG-010, EMBED-016, EMBED-018: the files of the folder (or of the host's
- * vault) the pictures of a note link to; `src` is the link as written in the
+ * vault) the pictures and audio/video inclusions of a note link to; `src` is the link as written in the
  * note.
  */
 export interface LinkedFiles {
@@ -155,7 +155,7 @@ export interface ViewContext {
   /** DOC-058: false turns off the previews of notes shown when the pointer rests on a link (DOC-057). */
   linkPreview?: boolean;
   /**
-   * EMBED-016, EMBED-018: the files the pictures of the note link to, asked
+   * EMBED-016, EMBED-018: the files the pictures and media inclusions of the note link to, asked
    * when needed; undefined when the document is not a note of a folder.
    * Without it, an edited picture is kept in the note itself.
    */

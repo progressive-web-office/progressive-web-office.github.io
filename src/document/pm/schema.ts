@@ -1,3 +1,4 @@
+import { isMediaInclusion } from '../media-type';
 /**
  * ProseMirror schema for text documents (DOC-018). It mirrors the format-neutral
  * model (`../model.ts`) one to one so that conversions are lossless:
@@ -93,6 +94,12 @@ function paragraphDom(node: PmNode): DOMOutputSpec {
 }
 
 const json = (value: unknown): string => JSON.stringify(value);
+
+// A distinct mark keeps adjacent inclusions of the same recording separate in ProseMirror.
+let mediaSequence = 0;
+export function linkAttributes(href: string) {
+  return isMediaInclusion(href) ? { href, occurrence: ++mediaSequence } : { href };
+}
 
 export const schema = new Schema({
   nodes: {
@@ -348,9 +355,9 @@ export const schema = new Schema({
   // The order is the nesting order: links outermost.
   marks: {
     link: {
-      attrs: { href: {} },
+      attrs: { href: {}, occurrence: { default: null } },
       inclusive: false,
-      parseDOM: [{ tag: 'a[href]', getAttrs: (d: HTMLElement) => ({ href: d.getAttribute('href') }) }],
+      parseDOM: [{ tag: 'a[href]', getAttrs: (d: HTMLElement) => linkAttributes(d.getAttribute('href')!) }],
       toDOM: (m: Mark) => ['a', { href: m.attrs.href, rel: 'noopener noreferrer' }, 0],
     },
     bold: { parseDOM: [{ tag: 'strong' }, { tag: 'b' }, { style: 'font-weight=bold' }, { style: 'font-weight=700' }], toDOM: () => ['strong', 0] },

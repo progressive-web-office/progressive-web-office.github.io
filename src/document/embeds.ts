@@ -1,3 +1,4 @@
+import { mediaType } from './media-type';
 /**
  * Embeds of a note (MD-027, MD-028): `![[note]]`, `![[note#heading]]` and
  * `![[note#^id]]` shown in place, read-only — the whole note, the section
@@ -24,9 +25,6 @@ export interface EmbedLabels {
 }
 
 export const MAX_DEPTH = 3;
-const AUDIO: Record<string, string> = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac' };
-const VIDEO: Record<string, string> = { webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime' };
-
 /** `note#heading` → its parts; `file.pdf#page=3` → the page. */
 export function parseEmbed(ref: string): { target: string; heading?: string; block?: string; page?: number } {
   const hash = ref.indexOf('#');
@@ -98,6 +96,8 @@ function box(kind: string, name: string, labels: EmbedLabels, open?: () => void)
 }
 
 export interface EmbedContext {
+  /** Actions on a direct media inclusion in the mounted note. */
+  attachmentMenu?: (button: HTMLButtonElement) => void;
   load: EmbedLoader;
   labels: EmbedLabels;
   /** Open the note or file (an embed's ↗). */
@@ -138,8 +138,8 @@ function drawnByHost(hook: EmbedHook | undefined, target: string, file: Embedded
 export function renderEmbed(ref: string, ctx: EmbedContext, depth = 1, shown: ReadonlySet<string> = new Set()): HTMLElement {
   const part = parseEmbed(ref);
   const name = part.target.split('/').pop() || part.target;
-  const ext = extensionOf(part.target);
-  const kind = ext === 'pdf' ? 'pdf' : AUDIO[ext] ? 'audio' : VIDEO[ext] ? 'video' : 'note';
+  const mime = mediaType(part.target);
+  const kind = extensionOf(part.target) === 'pdf' ? 'pdf' : mime?.startsWith('audio/') ? 'audio' : mime ? 'video' : 'note';
   const { el, body } = box(kind, ref, ctx.labels, () => ctx.open(ref));
   const key = part.target.toLowerCase();
   if (kind === 'note' && shown.has(key)) {
@@ -156,7 +156,7 @@ export function renderEmbed(ref: string, ctx: EmbedContext, depth = 1, shown: Re
       return void body.append(own);
     }
     if (kind === 'audio' || kind === 'video') {
-      const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: (AUDIO[ext] ?? VIDEO[ext])! }));
+      const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: mime! }));
       ctx.keep?.(url);
       const media = document.createElement(kind);
       media.controls = true;

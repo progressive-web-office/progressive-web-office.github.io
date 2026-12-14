@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openApp, openFile } from './helpers';
 
 /** The policy of the Ardoisix desktop window: no inline script, no eval, no network but its own. */
 const HOST_CSP =
@@ -106,8 +107,12 @@ test('a host application opens its SVG files in the drawing editor and gets the 
     const svg = document.querySelector('svg.draw-stage')!;
     const r = svg.getBoundingClientRect();
     const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
-    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent =>
-      new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, tiltX: Math.round(x / 10), tiltY: -5, ...init });
+    const at = (x: number, y: number, pressure: number, type: string, init: PointerEventInit = {}): PointerEvent => {
+      const event = new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, bubbles: true, clientX: r.left + (x * r.width) / w, clientY: r.top + (y * r.height) / h, pressure, ...init });
+      // Synthetic pointer events do not expose the supplied pen tilt on every engine.
+      Object.defineProperties(event, { tiltX: {value: Math.round(x / 10)}, tiltY: {value: -5} });
+      return event;
+    };
     svg.dispatchEvent(at(40, 40, 0.2, 'pointerdown', { button: 0, buttons: 1 }));
     const moves = [[60, 60, 0.4], [80, 40, 0.7], [100, 60, 1], [120, 40, 0.6], [140, 60, 0.3]].map(([x, y, p]) => at(x!, y!, p!, 'pointermove', { button: -1, buttons: 1 }));
     svg.dispatchEvent(at(140, 60, 0.3, 'pointermove', { button: -1, buttons: 1, coalescedEvents: moves } as PointerEventInit));
@@ -123,11 +128,12 @@ test('a host application opens its SVG files in the drawing editor and gets the 
     svg,
   );
   expect(meta.shapes).toHaveLength(1);
-  expect(meta.shapes[0]!.points).toHaveLength(6);
-  expect(meta.shapes[0]!.pressure).toEqual([0.2, 0.4, 0.7, 1, 0.6, 0.3]);
+  expect(meta.shapes[0]!.points).toHaveLength(7);
+  expect(meta.shapes[0]!.points.at(-1)).toEqual(meta.shapes[0]!.points.at(-2));
+  expect(meta.shapes[0]!.pressure).toEqual([0.2, 0.4, 0.7, 1, 0.6, 0.3, 0]);
   // DRAW-025: the time and the tilt of each point, and the strokes in InkML.
-  expect(meta.shapes[0]!.time).toHaveLength(6);
-  expect(meta.shapes[0]!.tilt).toEqual([[4, -5], [6, -5], [8, -5], [10, -5], [12, -5], [14, -5]]);
+  expect(meta.shapes[0]!.time).toHaveLength(7);
+  expect(meta.shapes[0]!.tilt).toEqual([[4, -5], [6, -5], [8, -5], [10, -5], [12, -5], [14, -5], [14, -5]]);
   expect(svg).toContain('<metadata id="pwo-ink"><ink xmlns="http://www.w3.org/2003/InkML">');
   expect(svg).toContain('<channel name="OTx"');
   expect(svg).toContain('stroke="none"');
@@ -281,4 +287,148 @@ test('DRAW-033 an untimed InkML sketch edits by trace order, with keyboard, meta
   await expect(dialog.getByLabel('XY coordinates')).toHaveValue(/, 030\.00 30$/);
   await dialog.press('Escape');
   expect(await result()).toBe('null');
+});
+
+test('DRAW-034 thumbnail selection, zoom and ordinal playback preserve the untimed source', async ({ page }) => {
+  const { open, result } = await drawHost(page);
+  const ink = '<ink xmlns="http://www.w3.org/2003/InkML"><!-- keep --><annotation type="title">Sky</annotation>' +
+    '<trace xml:id="moon">10 10, 30 30</trace><trace xml:id="sky">50 50, 80 70</trace></ink>';
+  await open(ink, { timeline: true });
+  const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
+  const strip = dialog.getByRole('group', { name: 'Stroke thumbnails' });
+  await expect(strip.getByRole('button')).toHaveCount(2, { timeout: 2000 });
+  await strip.getByRole('button', { name: '2 · sky' }).press('Enter');
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('1');
+  const stage = dialog.getByRole('img');
+  const fit = await stage.getAttribute('viewBox');
+  await dialog.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(stage).not.toHaveAttribute('viewBox', fit!);
+  await page.clock.install();
+  await dialog.getByRole('button', { name: 'Play sequence' }).click();
+  await expect(stage.locator('polyline:visible')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Pause sequence' }).click();
+  await page.clock.fastForward(3000);
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('0');
+  await dialog.getByRole('button', { name: 'Play sequence' }).click();
+  await page.clock.runFor(2500);
+  await expect(dialog.getByLabel('Stroke order')).toHaveValue('1');
+  await expect(dialog.getByRole('button', { name: 'Play sequence' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  expect(await result()).toBe(ink);
+});
+
+
+test('CANVAS-007 drop a daily note from the authorised tree and edit a linked drawing explicitly', async ({ page }) => {
+  await drawHost(page);
+  await page.evaluate(() => {
+    const { CanvasView } = (window as unknown as { pwo: typeof import('../src/embed') }).pwo;
+    const daily = 'Daily/2026-12-13.md';
+    const tree = document.createElement('button');
+    tree.textContent = daily;
+    tree.draggable = true;
+    tree.ondragstart = e => e.dataTransfer!.setData('application/x-demo-note', 'daily');
+    const ctx = {
+      changed() {}, statusChanged() {},
+      folderProject() { document.body.dataset.unexpectedRead = 'yes'; },
+    } as unknown as import('../src/app/views').ViewContext;
+    const view = new CanvasView(new TextEncoder().encode('{}'), ctx, 'Studio.canvas', {
+      pickFile: async () => 'Ink/Sky.inkml',
+      editDrawing: ({ path }) => { document.body.dataset.drawing = path; },
+    });
+    view.element.style.height = '540px';
+    document.body.replaceChildren(tree, view.element);
+    view.mounted();
+    const stage = view.element.querySelector<HTMLElement>('.canvas-scroller')!;
+    stage.ondragover = e => e.preventDefault();
+    stage.ondrop = e => {
+      e.preventDefault();
+      if (e.dataTransfer!.getData('application/x-demo-note') !== 'daily') return;
+      const id = view.addFileReference(daily, e)!;
+      const card = view.element.querySelector<HTMLElement>('[data-id="' + id + '"]')!.getBoundingClientRect();
+      document.body.dataset.displacement = String(Math.hypot(card.x + card.width / 2 - e.clientX, card.y + card.height / 2 - e.clientY));
+    };
+  });
+  const button = page.getByRole('button', { name: 'Daily/2026-12-13.md' });
+  await page.locator('.canvas-scroller').press('+');
+  await button.dragTo(page.locator('.canvas-scroller'), { targetPosition: { x: 290, y: 180 } });
+  await expect(page.locator('.canvas-file')).toContainText('Daily/2026-12-13.md');
+  expect(Number(await page.locator('body').getAttribute('data-displacement'))).toBeLessThan(3);
+  await page.locator('.canvas-toolbar button[data-icon="📄"]').press('Enter');
+  await page.getByRole('button', { name: 'Edit drawing' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-drawing', 'Ink/Sky.inkml');
+  await expect(page.locator('body')).not.toHaveAttribute('data-unexpected-read', 'yes');
+});
+
+test('CANVAS-008 hosts reveal a raster preview explicitly and erase its pixels at lock', async ({page}) => {
+  await drawHost(page);
+  await page.evaluate(() => {
+    const { CanvasView } = (window as unknown as { pwo: typeof import('../src/embed') }).pwo;
+    const ctx = {changed() {}, statusChanged() {}} as import('../src/app/views').ViewContext;
+    const view = new CanvasView(new TextEncoder().encode('{}'), ctx, 'Studio.canvas', {
+      readPreview: async () => {
+        document.body.dataset.read = 'yes';
+        return {kind:'bitmap',pixels:new ImageData(new Uint8ClampedArray([10,20,30,255]),1,1)};
+      },
+    });
+    view.addFileReference('Ink/Diagram.svg');
+    const lock = document.createElement('button');
+    lock.textContent = 'Lock demo';
+    lock.onclick = () => view.revokeFilePreviews();
+    document.body.replaceChildren(view.element,lock);
+  });
+  const requests:string[] = [];
+  page.on('request', r => requests.push(r.url()));
+  await expect(page.locator('body')).not.toHaveAttribute('data-read','yes');
+  await page.getByRole('button',{name:'Show preview'}).press('Enter');
+  const bitmap = await page.locator('.canvas-file canvas').elementHandle();
+  expect(await bitmap!.evaluate(el => Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(0,0,1,1).data))).toEqual([10,20,30,255]);
+  await page.getByRole('button',{name:'Lock demo'}).click();
+  await expect(page.locator('.canvas-file canvas')).toHaveCount(0);
+  expect(await bitmap!.evaluate(el => (el as HTMLCanvasElement).width)).toBe(0);
+  expect(requests).toEqual([]);
+});
+
+test('DRAW-035..037 keep a sketch attachment, replay it after reopening, and flatten its editable diagram copy', async ({page}) => {
+  const { open, result } = await drawHost(page);
+  await open('<ink xmlns="http://www.w3.org/2003/InkML"/>',{tool:'free',sketch:true,ink:'full'});
+  const dialog = page.getByRole('dialog',{name:'Drawing'});
+  const stage = dialog.locator('svg.draw-stage');
+  const gesture = async (x: number, y: number) => {
+    const box = (await stage.boundingBox())!;
+    await page.mouse.move(box.x + x, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x + 24, box.y + y + 22,{steps:5});
+    await page.mouse.up();
+  };
+  await gesture(15,18);
+  await gesture(40,42);
+  await dialog.getByRole('button',{name:'Close, keeping the drawing'}).click();
+  const attachment = await result();
+  expect(attachment).toContain('<ink ');
+  expect(attachment).toContain('name="T"');
+  await open(attachment,{sketch:true,ink:'full'});
+  await dialog.getByRole('button',{name:'More tools'}).click();
+  await dialog.getByRole('button',{name:'Rectangle',exact:true}).click();
+  await gesture(52,26);
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  const mixed = await result();
+  const check = await page.evaluate(async ({attachment,mixed}) => {
+    const api = (window as unknown as {pwo: typeof import('../src/embed')}).pwo;
+    const original = await api.prepareInkReplay(attachment);
+    const recorded = await api.prepareInkReplay(mixed);
+    const flat = await api.flattenInkTiming(mixed);
+    const xml = new DOMParser().parseFromString(flat!,'image/svg+xml');
+    const shapes = JSON.parse(xml.querySelector('metadata#pwo-drawing')!.textContent!).shapes as {kind:string}[];
+    return {format:api.drawingFormat(mixed),strokes:original?.strokes.length,sameTimes:
+      JSON.stringify(recorded?.strokes.map(s=>s.timesMs)) === JSON.stringify(original?.strokes.map(s=>s.timesMs)),
+      hasClock: !!flat?.includes('name="T"'), flatReplay:await api.prepareInkReplay(flat!), shapes:shapes.map(s=>s.kind)};
+  }, {attachment,mixed});
+  expect(check).toEqual({format:'svg',strokes:2,sameTimes:true,hasClock:false,flatReplay:null,shapes:['free','free','rect']});
+  await openApp(page);
+  await openFile(page,'lesson.svg',mixed,'image/svg+xml');
+  await page.getByRole('button',{name:'Flatten timeline'}).click();
+  const confirm = page.getByRole('dialog',{name:/irreversible/i});
+  const pending = page.waitForEvent('download');
+  await confirm.getByRole('button',{name:'Save a copy'}).click();
+  expect((await pending).suggestedFilename()).toBe('lesson-flat.svg');
 });
