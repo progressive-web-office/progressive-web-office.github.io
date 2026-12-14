@@ -8,6 +8,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+### Added
+
+- Open Ardoisix from the PWO start screen to create, edit and reopen Markdown notes in a password-protected browser notebook (MODULE-001).
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

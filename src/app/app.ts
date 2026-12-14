@@ -1449,6 +1449,7 @@ export class App {
           // FILE-018: starting from a template comes first.
           button(t('tpl.open'), () => void this.newFromTemplate(), { className: 'card template', icon: '🧩', title: t('tpl.openTitle') }),
           button(t('start.newDocument'), () => void this.newDocument('document'), { className: 'card doc', icon: '📝' }),
+          exam || this.hostVault ? null : button('Ardoisix', () => location.assign('./?module=ardoisix'), { className: 'card doc', icon: '📓', title: t('start.ardoisix') }),
           button(t('start.newSpreadsheet'), () => void this.newDocument('spreadsheet'), { className: 'card sheet', icon: '📊' }),
           button(t('start.newPresentation'), () => void this.newDocument('presentation'), { className: 'card pres', icon: '📽️' }),
           button(t('start.newDrawing'), () => void this.newPicture('drawing'), { className: 'card drawing', icon: '✏️', title: t('draw.insertTitle') }),

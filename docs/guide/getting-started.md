@@ -48,6 +48,12 @@ The start screen offers:
   to zip them first.
 - the list of **recent files** (stored only in your browser)
 
+### Ardoisix notebook
+
+Choose **Ardoisix** and create a password for the notebook in this browser profile. Enter a note name, choose **Créer la note**, write Markdown and choose **Enregistrer**. After a reload, enter the password and choose **Choisir une note** to search by name. **Accueil PWO** returns to the start screen.
+
+This first French-language notebook stores its notes in a local KDBX file inside the browser. Deleting the site's data deletes the notebook. Use replaceable notes while evaluating this edition, which has no export or password recovery. A save conflict leaves your draft in the editor so you can copy it before reloading. The native Ardoisix vault uses a separate format.
+
 ## Languages
 
 The interface is available in **English**, **French** (Français) and

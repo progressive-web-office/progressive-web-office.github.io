@@ -39,6 +39,7 @@ export const en = {
   'app.header': 'Application',
   'app.language': 'Language',
   'start.newDocument': 'New document',
+  'start.ardoisix': 'Open the encrypted Markdown notebook in this browser (French interface)',
   'start.newSpreadsheet': 'New spreadsheet',
   'start.newPresentation': 'New presentation',
   'start.open': 'Open file…',
