@@ -50,6 +50,8 @@ The start screen offers:
 
 ### Ardoisix notebook
 
+On the PWO start screen, **In this browser** lists one **Documents** vault for all files and folders already saved to PWO’s browser storage. Choose it to open the existing folder. The same list shows each named Ardoisix vault and its protection type. Choosing an encrypted vault brings up its password prompt. The Documents trash, history and device synchronisation apply to the Documents vault.
+
 Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
 
 For encrypted vaults the password manager can save **Vault name (UUID)** as the username. Choose the matching entry to fill both the identity and password. The UUID belongs to the file and stays the same when transferred. If you give an imported copy a local alias, that alias appears before the UUID.

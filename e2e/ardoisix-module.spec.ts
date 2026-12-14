@@ -230,3 +230,64 @@ test('MODULE-008 compact frame, actionable empty notebook and real calendar', as
   await sections.getByRole('button',{name:'Éditeur'}).click();
   await expect(ui.locator('.note-file-title:visible')).toContainText('Station');
 });
+
+test('MODULE-009 browser documents lists independent vaults and selects the locked one', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Terrain');
+  await page.getByLabel('Chiffré',{exact:true}).check();
+  await page.getByLabel('Mot de passe',{exact:true}).fill('Exemple synthétique');
+  await page.getByLabel('Confirmer le mot de passe').fill('Exemple synthétique');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.getByRole('button',{name:'Créer la première note'}).click();
+  await ui.getByLabel('Titre de la note').fill('Titre confidentiel de test');
+  await ui.locator('#create-note').click();
+  await expect(ui.locator('.note-file-title')).toContainText('confidentiel');
+  await page.goto('./?module=ardoisix');
+  await page.getByRole('button',{name:'Nouveau coffre'}).click();
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await expect(ui.getByRole('button',{name:'Créer la première note'})).toBeVisible();
+  await page.goto('./');
+  await page.getByRole('button',{name:'In this browser',exact:true}).click();
+  const vaults=page.getByRole('region',{name:'Vaults'});
+  await expect(vaults.getByRole('button',{name:'Documents',exact:true})).toHaveCount(1);
+  await expect(vaults).toContainText('Atelier');
+  await expect(vaults).toContainText('Terrain');
+  await expect(vaults).not.toContainText('confidentiel');
+  await vaults.getByRole('link',{name:/Terrain/}).click();
+  await expect(page.getByLabel('Coffre à ouvrir')).toHaveValue('current');
+  await expect(page.getByLabel('Mot de passe',{exact:true})).toBeFocused();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await page.goto('./');
+  await page.getByRole('button',{name:'In this browser',exact:true}).click();
+  await vaults.getByRole('link',{name:/Atelier/}).click();
+  await expect(ui.locator('.library h1')).toHaveText('Atelier');
+});
+
+test('MODULE-009 the single Documents vault keeps existing nested files in place', async ({page}) => {
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const root=await navigator.storage.getDirectory();
+    const documents=await root.getDirectoryHandle('Documents',{create:true});
+    const folder=await documents.getDirectoryHandle('Figures',{create:true});
+    const handle=await folder.getFileHandle('diagram.bin',{create:true});
+    const stream=await handle.createWritable();
+    await stream.write(new Uint8Array([0,31,255]));
+    await stream.close();
+  });
+  await page.getByRole('button',{name:'In this browser',exact:true}).click();
+  const vaults=page.getByRole('region',{name:'Vaults',exact:true});
+  await expect(vaults.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toContainText('Figures/diagram.bin');
+  await vaults.getByRole('button',{name:'Documents',exact:true}).click();
+  await expect(page.locator('.folder-panel')).toContainText('Figures');
+  const bytes=await page.evaluate(async () => {
+    const root=await navigator.storage.getDirectory();
+    const documents=await root.getDirectoryHandle('Documents');
+    const folder=await documents.getDirectoryHandle('Figures');
+    const file=await (await folder.getFileHandle('diagram.bin')).getFile();
+    return Array.from(new Uint8Array(await file.arrayBuffer()));
+  });
+  expect(bytes).toEqual([0,31,255]);
+});

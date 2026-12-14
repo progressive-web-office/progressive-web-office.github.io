@@ -52,7 +52,7 @@
     "@lezer/highlight": "^1.2.5",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@pdfme/pdf-lib": "^6.2.2",
-    "@progressive-web-office/ardoisix-web": "github:progressive-web-office/ardoisix-web#fc283efd07dda6d4d2f6cd4e598b24c8f293fb6c",
+    "@progressive-web-office/ardoisix-web": "github:progressive-web-office/ardoisix-web#8176736699d1a5db748ac67ddf8fba54ed1812de",
     "@scelles/collab": "github:s-celles/QRShare#collab-dist-v0.2.0",
     "@semanticatlas/core": "github:SemanticAtlas/semantic-atlas-core#core-dist-v0.21.1",
     "@semanticatlas/engine": "github:SemanticAtlas/semantic-atlas-engine#engine-dist-v0.8.0",

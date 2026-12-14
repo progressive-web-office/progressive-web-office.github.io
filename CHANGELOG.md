@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- List the existing Documents vault and each named Ardoisix vault in **In this browser**, with direct opening and password entry for protected notebooks (MODULE-009).
+
 - Bring the shared Ardoisix calendar and note links into the web notebook, with a compact vault menu, first-note creation and mobile pane navigation (MODULE-008).
 
 - Delete a selected local Ardoisix vault, clear or encrypted, by confirming its exact name (MODULE-007).

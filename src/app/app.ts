@@ -1638,7 +1638,6 @@ export class App {
     if (this.hostVault) return;
     const { privateStorage } = await import('../fs');
     const files = await privateStorage('Documents', t('folder.browserStorage')).catch(() => null);
-    if (!files) return this.showError(t('devsync.noStorage'));
     const [{ showBrowserDocuments }, { loadSyncState }, live] = await Promise.all([import('../devsync/documents-ui'), import('../devsync/state'), import('../devsync/live')]);
     const state = loadSyncState();
     const paired = !!state.pairing && state.understood && !inExam();
@@ -1646,7 +1645,8 @@ export class App {
       files,
       open: (path) => void this.openBrowserDocument(path),
       openFolder: () => void this.openBrowserStorage(),
-      ...(paired
+      listVaults: inExam() ? undefined : async () => (await import('@progressive-web-office/ardoisix-web/catalogue')).listBrowserVaults(),
+      ...(paired && files
         ? {
             syncNow: async () => {
               const running = live.currentSync() ?? (await live.startSync(files).catch(() => undefined));

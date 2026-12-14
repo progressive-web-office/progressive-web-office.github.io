@@ -6,13 +6,15 @@
  */
 import { button, h, setStatus } from '../app/dom';
 import { t } from '../i18n';
+import type { BrowserVault } from '@progressive-web-office/ardoisix-web/catalogue';
 import type { StorageProvider } from '../fs';
 import { listTrash, scan } from './engine';
 import { documentStatuses, type DocRow } from './overview';
 import { loadSyncState, type SyncRecord } from './state';
 
 export interface DocumentsOptions {
-  files: StorageProvider;
+  files: StorageProvider | null;
+  listVaults?(): Promise<BrowserVault[]>;
   /** Open a document of the browser. */
   open(path: string): void;
   /** Look through them as a folder. */
@@ -42,9 +44,11 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
     const dialog = h('dialog', { class: 'dialog browser-docs-dialog', 'aria-labelledby': 'browser-docs-title' });
     const summary = h('p', { class: 'hint' });
     const table = h('table', { class: 'browser-docs' });
+    const files = opts.files;
     const trashButton = button(t('devsync.trashOpen'), async () => {
       const { showTrash } = await import('./trash-ui');
-      await showTrash(host, opts.files, () => void render());
+      if (!files) return;
+      await showTrash(host, files, () => void render());
       await render();
     }, { icon: '🗑' });
     const history = h('ol', { class: 'sync-history', reversed: true });
@@ -57,11 +61,12 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
       resolve();
     };
     const render = async (): Promise<void> => {
+      if (!files) { summary.textContent = t('devsync.noStorage'); return; }
       const state = loadSyncState();
-      const { hashes } = await scan(opts.files, state);
+      const { hashes } = await scan(files, state);
       const sizes = new Map<string, { size?: number; at?: number }>();
       const { walk } = await import('../fs');
-      for await (const e of walk(opts.files, '', { maxDepth: 32, maxEntries: 50_000 })) sizes.set(e.path, { size: e.size, at: e.lastModified });
+      for await (const e of walk(files, '', { maxDepth: 32, maxEntries: 50_000 })) sizes.set(e.path, { size: e.size, at: e.lastModified });
       const rows = documentStatuses(Object.fromEntries(hashes), state.remotes ?? {}, state.deleted);
       const remotes = Object.values(state.remotes ?? {});
       summary.textContent = [
@@ -83,7 +88,7 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
             : [h('tr', {}, h('td', { colspan: '3', class: 'hint' }, t('docs.none')))]),
         ),
       );
-      const trash = await listTrash(opts.files);
+      const trash = await listTrash(files);
       trashButton.textContent = t('docs.trash', { n: trash.length });
       const records = [...(state.history ?? [])].reverse();
       history.replaceChildren(
@@ -115,6 +120,24 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
           : [h('li', { class: 'hint' }, t('docs.noHistory'))]),
       );
     };
+    const documents = button('Documents', () => { finish(); opts.openFolder(); }, {className:'link'});
+    documents.disabled = !files;
+    const documentsRow = h('li', {}, documents, h('span', {class:'hint'}, 'PWO'));
+    const vaultList = h('ul', { class: 'browser-vaults' }, documentsRow);
+    const vaultSection = h('section', { 'aria-labelledby': 'browser-vaults-title' },
+      h('h3', { id: 'browser-vaults-title' }, t('docs.vaults')), vaultList);
+    const renderVaults = async (): Promise<void> => {
+      if (!opts.listVaults) return;
+      try {
+        for (const {id,name,kind} of await opts.listVaults()) {
+          const href = './?module=ardoisix#' + new URLSearchParams({vault:id});
+          vaultList.append(h('li', {}, h('a', {href}, name),
+            h('span', {class:'hint'}, t(kind === 'encrypted' ? 'docs.encryptedVault' : 'docs.clearVault'))));
+        }
+      } catch {
+        vaultList.append(h('li', {class:'hint'}, t('docs.vaultsUnavailable')));
+      }
+    };
     const sync = opts.syncNow
       ? button(t('devsync.now'), async () => {
           setStatus(status, t('devsync.connecting'));
@@ -124,12 +147,16 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
       : null;
     dialog.append(
       h('h2', { id: 'browser-docs-title' }, `🗄️ ${t('docs.title')}`),
+      vaultSection,
+      h('h3', {}, t('docs.vaultFiles')),
       summary,
-      h('div', { class: 'dialog-actions start' }, sync, trashButton, button(t('docs.asFolder'), () => (finish(), opts.openFolder()), { icon: '📁' })),
-      status,
-      h('div', { class: 'browser-docs-scroll' }, table),
-      h('h3', {}, t('docs.history')),
-      history,
+      ...(files ? [
+        h('div', { class: 'dialog-actions start' }, sync, trashButton),
+        status,
+        h('div', { class: 'browser-docs-scroll' }, table),
+        h('h3', {}, t('docs.history')),
+        history,
+      ] : []),
       h('div', { class: 'dialog-actions' }, button(t('common.close'), finish, { className: 'primary' })),
     );
     dialog.addEventListener('cancel', (e) => {
@@ -139,6 +166,7 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
     host.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
+    void renderVaults();
     void render().catch((err: Error) => setStatus(status, err.message, true));
     stop = opts.listen?.(() => void render().catch(() => undefined));
   });
