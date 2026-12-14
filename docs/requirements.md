@@ -1051,6 +1051,7 @@ files.
 | MODULE-006 | M | Next | When the user opens a web vault, PWO shall mount the shared desktop notebook with the current vault as its host. The user shall be able to create, edit, save and reopen notes in visual, Markdown and reading modes. If the shared view cannot load or save, the user shall retain access to the vault or the open draft. |
 | MODULE-007 | M | Next | When the user confirms the selected web vault’s exact name in the vault chooser, PWO shall remove that local clear or encrypted vault. Cancelling or confirming a stale selection shall preserve its data. |
 | MODULE-008 | M | Next | When a browser vault is open, its workspace shall expose the library, notebook and date/link context side by side on desktop and as selectable panes on narrow screens. An empty vault shall offer note creation in the editor area. |
+| MODULE-009 | M | Next | When the standalone user opens In this browser outside exam mode, it shall present one Documents vault containing all existing PWO browser files and folders alongside the named Ardoisix vaults and their protection types. Choosing a vault shall open it through its normal access rules. |
 
 ## 10. Out of scope (Won't, this time)
 

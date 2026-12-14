@@ -55,7 +55,9 @@ if (!host && !inExam() && new URLSearchParams(location.search).get('module') ===
   document.title = 'Ardoisix — Progressive Web Office';
   root.replaceChildren(notebook);
   const { mountDesktopWorkspace } = await import('./host/ardoisix-workspace');
-  await mountNotebook(notebook, { home: './', mountWorkspace: mountDesktopWorkspace });
+  const initialVaultId = new URLSearchParams(location.hash.slice(1)).get('vault') ?? undefined;
+  if (initialVaultId) history.replaceState(history.state, '', location.pathname + location.search);
+  await mountNotebook(notebook, { home: './', mountWorkspace: mountDesktopWorkspace, initialVaultId });
 } else {
   const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
   installRecent(app);

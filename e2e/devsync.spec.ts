@@ -293,12 +293,12 @@ test('a document saved in the browser is found again: recent files and the "In t
   // The card shows the documents of the browser, their state, the trash and the history.
   await page.reload();
   await page.getByRole('button', { name: 'In this browser' }).click();
-  const docs = page.getByRole('dialog', { name: '🗄️ Documents of this browser' });
+  const docs = page.getByRole('dialog', { name: '🗄️ In this browser' });
   await expect(docs.locator('tbody tr')).toHaveCount(1);
   await expect(docs).toContainText('No device met yet.');
   await expect(docs.getByRole('button', { name: 'Trash (0)' })).toBeVisible();
   await expect(docs).toContainText('No synchronisation yet.');
-  await docs.getByRole('button', { name: 'Open as a folder' }).click();
+  await docs.getByRole('region',{name:'Vaults'}).getByRole('button', { name: 'Documents', exact:true }).click();
   await expect(page.locator('.folder-panel')).toContainText(/\.(odt|docx)/);
   expect(errors).toEqual([]);
 });

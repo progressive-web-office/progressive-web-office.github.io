@@ -2512,3 +2512,7 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .host-tasks li button { text-align: start; white-space: normal; min-width: 0; min-height: 2.75rem; }
 .host-tasks input[type=checkbox] { width: 1.5rem; height: 1.5rem; flex-shrink: 0; }
 .host-task-state { font-family: monospace; white-space: pre; }
+
+.browser-vaults {list-style:none;padding:0;max-height:30vh;overflow:auto}
+.browser-vaults li {display:flex;flex-wrap:wrap;align-items:baseline;gap:.45rem 1rem;margin:.25rem 0}
+.browser-vaults a {overflow-wrap:anywhere}
