@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('MODULE-001 / MODULE-002 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
@@ -53,4 +54,20 @@ test('MODULE-003 runs a selected base definition against the open vault in the p
   await dialog.getByRole('button', {name:'Roche.md'}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('tab',{name:'Roche',selected:true})).toBeVisible();
+});
+
+test('MODULE-004 reopens the native return and exports the unchanged encrypted file', async ({ page }) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByText('Importer un coffre chiffré (.kdbx)', { exact: true }).click({ timeout: 5000 });
+  const form = page.getByRole('form', { name: 'Importer un coffre chiffré' });
+  const fixture = 'node_modules/@progressive-web-office/ardoisix-web/tests/fixtures/native-return.kdbx';
+  await form.getByLabel('Fichier .kdbx').setInputFiles(fixture);
+  await form.getByLabel('Mot de passe du fichier').fill('Ardoisix test 2026');
+  await form.getByRole('button', { name: 'Importer une copie' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Lune', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Texte Markdown' })).toHaveValue(/Marqueur synthétique natif\./);
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exporter le coffre chiffré' }).click();
+  const file = await (await downloaded).path();
+  expect(await readFile(file!)).toEqual(await readFile(fixture));
 });
