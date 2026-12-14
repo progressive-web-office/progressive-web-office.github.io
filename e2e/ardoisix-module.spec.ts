@@ -17,6 +17,7 @@ test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recove
   await page.getByLabel('Mot de passe', {exact:true}).fill('Test carnet synthétique');
   await page.getByLabel('Confirmer le mot de passe').fill('Test carnet synthétique');
   await page.getByRole('button', {name:'Créer le carnet'}).click();
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Éditeur Markdown simple'}).click();
   await page.getByLabel('Nom de la nouvelle note').fill('Essai navigateur');
   await page.getByRole('button', {name:'Créer la note'}).click();
@@ -27,6 +28,7 @@ test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recove
   await expect(login).toHaveValue(username);
   await page.getByLabel('Mot de passe', {exact:true}).fill('Test carnet synthétique');
   await page.getByRole('button', {name:'Ouvrir le carnet'}).click();
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Éditeur Markdown simple'}).click();
   await page.getByRole('button', {name:'Choisir une note'}).click();
   await page.getByRole('option', {name:'Essai navigateur'}).click();
@@ -49,6 +51,7 @@ test('MODULE-003 runs a selected base definition against the open vault in the p
   await page.goto('./?module=ardoisix');
   await page.getByLabel('Nom du coffre').fill('Terrain');
   await page.getByRole('button', {name:'Créer le carnet'}).click();
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Éditeur Markdown simple'}).click();
   await page.getByLabel('Nom de la nouvelle note').fill('Roche');
   await page.getByRole('button', {name:'Créer la note'}).click();
@@ -72,6 +75,7 @@ test('MODULE-004 reopens the native return and exports the unchanged encrypted f
   await form.getByLabel('Fichier .kdbx').setInputFiles(fixture);
   await form.getByLabel('Mot de passe du fichier').fill('Ardoisix test 2026');
   await form.getByRole('button', { name: 'Importer une copie' }).click();
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Éditeur Markdown simple'}).click();
   await page.getByRole('navigation').getByRole('button', { name: 'Lune', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Texte Markdown' })).toHaveValue(/Marqueur synthétique natif\./);
@@ -98,6 +102,7 @@ test('MODULE-006 edit and reopen a note in the shared desktop workspace', async 
   await expect(ui.locator('.note-properties').first()).toContainText('science');
   await ui.locator('#note-modes [data-mode=reading]').click();
   await expect(ui.locator('.note-reading')).toContainText('telescope');
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Changer de coffre'}).click();
   await page.getByRole('button', {name:'Ouvrir le carnet'}).click();
   await expect(ui.locator('#tree')).toContainText('Astronomy');
@@ -123,6 +128,7 @@ test('MODULE-006 keeps a conflicting rich notebook draft open when changing vaul
   await second.locator('#save').click();
   await expect(second.locator('#save')).toBeDisabled();
   await ui.locator('.note-source').fill('Brouillon concurrent');
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Changer de coffre'}).click();
   await expect(page.locator('.aw-notebook > [role=status]')).not.toBeEmpty();
   await expect(ui.locator('.note-source')).toHaveValue('Brouillon concurrent');
@@ -143,6 +149,7 @@ test('MODULE-006 touch editing in an encrypted vault blocks external images and 
     await page.getByRole('button', {name:'Créer le carnet'}).tap();
     const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
     await expect(ui.locator('.scope')).toContainText('Coffre chiffré');
+    await ui.getByRole('navigation',{name:'Volets du carnet'}).getByRole('button',{name:'Notes',exact:true}).tap();
     await ui.locator('#new').tap();
     await ui.getByLabel('Titre de la note').fill('Lune');
     await ui.locator('#create-note').tap();
@@ -168,6 +175,7 @@ test('MODULE-007 delete a locked local vault only after confirming its exact nam
   await page.getByLabel('Mot de passe', {exact:true}).fill('Exemple synthétique');
   await page.getByLabel('Confirmer le mot de passe').fill('Exemple synthétique');
   await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button',{name:'Changer de coffre'}).click();
   await page.getByRole('button',{name:'Supprimer ce coffre'}).click();
   const confirm=page.getByRole('button',{name:'Supprimer définitivement'});
@@ -179,4 +187,46 @@ test('MODULE-007 delete a locked local vault only after confirming its exact nam
   await page.reload();
   await expect(page.getByLabel('Nom du coffre',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Supprimer ce coffre'})).toHaveCount(0);
+});
+
+test('MODULE-008 compact frame, actionable empty notebook and real calendar', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Terrain');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  const first=ui.getByRole('button',{name:'Créer la première note'});
+  await expect(first).toBeVisible({timeout:4000});
+  const frame=await page.locator('iframe').boundingBox();
+  expect(frame!.y).toBeLessThan(55);
+  const month=ui.locator('.daily-month');
+  const before=await month.textContent();
+  await ui.getByRole('button',{name:'Mois suivant'}).click();
+  await expect(month).not.toHaveText(before!);
+  await first.click();
+  await ui.getByLabel('Titre de la note').fill('Relevé');
+  await ui.locator('#create-note').click();
+  await expect(ui.locator('.note-file-title')).toContainText('Relevé');
+  await expect(first).toBeHidden();
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Station');
+  await ui.locator('#create-note').click();
+  await ui.locator('[data-mode=code]').click();
+  await ui.locator('.note-source:visible').fill('Voir [[Relevé]].');
+  await ui.locator('#save').click();
+  const outgoing=ui.getByRole('region',{name:'Liens sortants'});
+  await outgoing.getByRole('button',{name:'Relevé'}).click();
+  const backlink=ui.getByRole('region',{name:'Liens entrants'}).getByRole('button',{name:/Station/});
+  await expect(backlink).toContainText('Voir');
+  await backlink.click();
+  await expect(backlink).toHaveCount(0);
+  await expect(outgoing.getByRole('button',{name:'Relevé'})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  const sections=ui.getByRole('navigation',{name:'Volets du carnet'});
+  await sections.getByRole('button',{name:'Contexte'}).click();
+  await expect(month).toBeVisible();
+  await expect(ui.locator('.desk')).toBeHidden();
+  await sections.getByRole('button',{name:'Notes',exact:true}).click();
+  await expect(ui.locator('#tree')).toContainText('Relevé');
+  await sections.getByRole('button',{name:'Éditeur'}).click();
+  await expect(ui.locator('.note-file-title:visible')).toContainText('Station');
 });
