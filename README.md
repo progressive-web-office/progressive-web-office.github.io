@@ -235,7 +235,9 @@ The code is TypeScript without a UI framework, built with Vite. See
 
 ## Ardoisix notebook
 
-Choose **Ardoisix** on the start screen to create or unlock a browser notebook. Save a Markdown note, reopen the notebook with its password and use the note picker to find the saved text. Notes are kept in an encrypted KDBX file in this browser profile. Clearing site data removes the notebook. The initial French-language module supports a single browser notebook. Native Ardoisix vaults are a separate format. See the [module source and browser tests](https://github.com/progressive-web-office/ardoisix-web).
+Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
+
+Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Use replaceable notes while the experimental edition lacks export. The native vault format is separate.
 
 ## Roadmap
 

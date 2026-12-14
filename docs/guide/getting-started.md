@@ -50,9 +50,9 @@ The start screen offers:
 
 ### Ardoisix notebook
 
-Choose **Ardoisix** and create a password for the notebook in this browser profile. Enter a note name, choose **Créer la note**, write Markdown and choose **Enregistrer**. After a reload, enter the password and choose **Choisir une note** to search by name. **Accueil PWO** returns to the start screen.
+Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
 
-This first French-language notebook stores its notes in a local KDBX file inside the browser. Deleting the site's data deletes the notebook. Use replaceable notes while evaluating this edition, which has no export or password recovery. A save conflict leaves your draft in the editor so you can copy it before reloading. The native Ardoisix vault uses a separate format.
+Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Use replaceable notes while the experimental edition lacks export. The native vault format is separate.
 
 ## Languages
 

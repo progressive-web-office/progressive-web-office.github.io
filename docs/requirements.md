@@ -1043,6 +1043,7 @@ files.
 | EMBED-029 | S | 0.2.0 | The system shall give the host application a full-width, phone-usable view of the Markdown task items (MD-020) in the notes supplied by the host, grouped by note, open items first and filterable by words and tags. When a user checks an item the view shall write its state through the host with other lines unchanged. Selecting an item shall ask the host to open its note at that line. |
 | EMBED-030 | M | 0.2.0 | When the user removes a direct image or audio/video inclusion, the editor shall remove exactly that occurrence in one undoable change. When deleting the file, the host shall confirm first. If the note changes, closes or becomes read-only, the editor shall leave the note untouched. |
 | MODULE-001 | M | Next | When the user opens Ardoisix from the standalone start screen, PWO shall open the browser notebook and allow a saved note to be reopened after a reload. The notebook shall respect the PWO lock and shall be unavailable through this entry point during exams and in embedded hosts. |
+| MODULE-002 | M | Next | When the standalone start screen offers Ardoisix, its visible and accessible tile name shall identify the web notebook as experimental in the active language. |
 
 ## 10. Out of scope (Won't, this time)
 
