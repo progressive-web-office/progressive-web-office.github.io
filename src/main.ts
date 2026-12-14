@@ -54,7 +54,8 @@ if (!host && !inExam() && new URLSearchParams(location.search).get('module') ===
   notebook.lang = 'fr';
   document.title = 'Ardoisix — Progressive Web Office';
   root.replaceChildren(notebook);
-  await mountNotebook(notebook, { home: './' });
+  const { mountDesktopWorkspace } = await import('./host/ardoisix-workspace');
+  await mountNotebook(notebook, { home: './', mountWorkspace: mountDesktopWorkspace });
 } else {
   const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
   installRecent(app);

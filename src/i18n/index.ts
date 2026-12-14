@@ -46,10 +46,10 @@ function applyLocale(locale: Locale): void {
   if (typeof document !== 'undefined') document.documentElement.lang = HTML_LANG[locale];
 }
 
-export function setLocale(locale: Locale): void {
+export function setLocale(locale: Locale, { persist = true } = {}): void {
   applyLocale(locale);
   try {
-    localStorage.setItem(STORAGE_KEY, locale);
+    if (persist) localStorage.setItem(STORAGE_KEY, locale);
   } catch {
     /* storage unavailable */
   }
