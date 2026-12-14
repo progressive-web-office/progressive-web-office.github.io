@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Create and reopen daily notes from the shared Ardoisix calendar, open local events, configure the daily note template, and use the desktop ribbon. Clear vaults also create base and canvas documents (MODULE-011).
+
 - Share Ardoisix’s start page, searchable settings and About window with the native application. The browser notebook now uses dockable, resizable panels and handles notebook shortcuts (MODULE-010).
 
 - List the existing Documents vault and each named Ardoisix vault in **In this browser**, with direct opening and password entry for protected notebooks (MODULE-009).
