@@ -54,6 +54,19 @@ Choose **Ardoisix (experimental)** on the start screen. Give each vault a name a
 
 Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Use replaceable notes while the experimental edition lacks export. The native vault format is separate.
 
+Choose **Ouvrir une vue .base** in the explorer and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This edition lists paths and does not render custom columns or cards. The definition and results stay in memory.
+
+For example, save this definition as `terrain.base` and open it to find notes with the `terrain` tag:
+
+```yaml
+filters:
+  and:
+    - file.hasTag("terrain")
+views:
+  - type: table
+    name: Terrain
+```
+
 ## Languages
 
 The interface is available in **English**, **French** (Français) and

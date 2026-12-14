@@ -36,3 +36,21 @@ test('MODULE-001 a direct notebook link respects exam mode', async ({ page }) =>
   await expect(page.getByRole('button', {name:'Ardoisix (experimental)',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button', {name:'Créer le carnet'})).toHaveCount(0);
 });
+
+test('MODULE-003 runs a selected base definition against the open vault in the production bundle', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre').fill('Terrain');
+  await page.getByRole('button', {name:'Créer le carnet'}).click();
+  await page.getByLabel('Nom de la nouvelle note').fill('Roche');
+  await page.getByRole('button', {name:'Créer la note'}).click();
+  await page.getByRole('textbox', {name:'Texte Markdown'}).fill('---\ntags: [terrain]\n---\n');
+  await page.getByRole('button', {name:'Enregistrer',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Note enregistrée.');
+  await page.getByRole('button', {name:'Ouvrir une vue .base'}).click({timeout:4000});
+  const dialog = page.getByRole('dialog',{name:'Vue .base'});
+  const definition = 'filters:\n  and:\n    - file.hasTag("terrain")\nviews:\n  - type: table\n    name: Terrain\n';
+  await dialog.getByLabel('Fichier .base').setInputFiles({name:'terrain.base',mimeType:'text/plain',buffer:Buffer.from(definition)});
+  await dialog.getByRole('button', {name:'Roche.md'}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('tab',{name:'Roche',selected:true})).toBeVisible();
+});
