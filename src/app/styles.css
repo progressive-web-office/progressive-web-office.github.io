@@ -547,9 +547,12 @@ textarea.pdf-field { resize: none; }
 .draw-italic { font-style: italic; }
 .draw-underline { text-decoration: underline; }
 .draw-look[aria-pressed="true"] { background: var(--accent, #2563eb); color: #fff; }
-.draw-stage { display: block; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); touch-action: none; cursor: crosshair; color: #000; }
+/* The HTML sheet repaints its shadow and focus ring when the SVG shrinks (DRAW-019). */
+.draw-sheet { width: max-content; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+.draw-stage { display: block; touch-action: none; cursor: crosshair; color: #000; }
 .draw-stage[data-tool="select"] { cursor: default; }
-.draw-stage:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+.draw-stage:focus-visible { outline: none; }
+.draw-sheet:has(> .draw-stage:focus-visible) { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 .draw-selection { fill: none; stroke: #2563eb; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
 .draw-handle { fill: #fff; stroke: #2563eb; stroke-width: 1.5; cursor: nwse-resize; }
 .draw-handle.draw-bend { fill: #2563eb; cursor: move; }
@@ -2382,6 +2385,9 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .doc-outline-list li[aria-current] > button { color: var(--accent); font-weight: 600; }
 .doc-outline-list .outline-l2 { padding-left: 0.8em; } .doc-outline-list .outline-l3 { padding-left: 1.6em; } .doc-outline-list .outline-l4 { padding-left: 2.4em; } .doc-outline-list .outline-l5, .doc-outline-list .outline-l6 { padding-left: 3.2em; }
 .doc-page .note-embed { display: block; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); margin: 6pt 0; padding: 4px 10px; border-radius: 0 6px 6px 0; white-space: normal; text-indent: 0; }
+.doc-page .attachment-actions { min-width: 2rem; min-height: 2rem; }
+.read-only .attachment-actions, .reading-mode .attachment-actions { display: none; }
+@media (pointer: coarse) { .doc-page .attachment-actions { min-width: 44px; min-height: 44px; } }
 .doc-page .note-embed-head { display: flex; justify-content: space-between; font-size: 0.85em; color: var(--muted); }
 .doc-page .note-embed-open { border: 0; background: none; color: inherit; cursor: pointer; }
 .doc-page .note-embed-body img, .doc-page .note-embed-body video { max-width: 100%; }

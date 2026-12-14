@@ -10,9 +10,9 @@ import { t } from '../i18n';
 import { segmentDistance } from '../ink-geometry/distance';
 import {
   bbox, connectionPoints, duplicate, emptyDrawing, formatValue, highlightShape, mirror, moveShapes, newId, placeSymbol, reconnect, remove, rotate, route, shapeById, snap, strokesHit,
-  type Drawing, type End, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
+  type Drawing, type End, type FreeShape, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
 } from './model';
-import { NOMINAL_PRESSURE, simplifyStroke } from './pressure';
+import { NOMINAL_PRESSURE } from './pressure';
 import { exportPng } from './raster';
 import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns } from './rich';
 import { drawingBody, shapeSvg, toSvg } from './svg';
@@ -108,6 +108,9 @@ export function symbolPreview(def: SymbolDef): string {
 export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawOptions = {}): Promise<Drawing | null> {
   return new Promise((resolve) => {
     let d: Drawing = initial ? structuredClone(initial) : emptyDrawing();
+    // A reopened drawing starts an independent clock; there is no measured gap between sessions.
+    const timeSession = 1 + d.shapes.reduce((last, s) => s.kind === 'free' ? Math.max(last, s.timeSession ?? 0) : last, 0);
+    let firstPress: number | undefined;
     let tool: Tool = options.tool ?? 'select';
     let selected: string[] = [];
     let zoom = 1;
@@ -138,7 +141,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     // PDF-021: the page under the drawing.
     const background = options.background ? svgEl('image', { href: options.background, x: 0, y: 0, preserveAspectRatio: 'none', 'pointer-events': 'none', class: 'draw-background' }) : undefined;
     svg.append(defs, paper, ...(background ? [background] : []), grid, content, overlay);
-    const stage = h('div', { class: 'draw-scroll' }, svg);
+    const sheet = h('div', { class: 'draw-sheet' }, svg);
+    const stage = h('div', { class: 'draw-scroll' }, sheet);
     // The text editor (PDF-021) lies over the drawing, in the scrolled area.
     const status = h('p', { class: 'draw-status', role: 'status' });
 
@@ -413,7 +417,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
     type Drag =
       | { kind: 'move'; from: Pt; last: Pt; moved: boolean }
       | { kind: 'band'; from: Pt; el: SVGRectElement; add: boolean }
-      | { kind: 'create'; shape: Shape; from: Pt; t0?: number }
+      | { kind: 'create'; shape: Shape; from: Pt; t0: number }
       | { kind: 'resize'; id: string; from: Pt }
       | { kind: 'end'; id: string; which: 'start' | 'end' }
       | { kind: 'bend'; id: string; index: number }
@@ -494,7 +498,8 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         drag = { kind: 'lasso', points: [p], el };
         return;
       }
-      if (isDouble(e)) {
+      // Successive pen strokes may start at the same spot (e.g. hatching).
+      if (tool !== 'free' && isDouble(e)) {
         drag = undefined;
         // The text typed in place keeps the focus (PDF-021).
         e.preventDefault();
@@ -538,10 +543,15 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       const id = newId(d);
       let shape: Shape;
       if (tool === 'rect' || tool === 'ellipse') shape = { id, kind: tool, x: at[0], y: at[1], w: 0, h: 0, ...st, fill: style.fill };
-      // DRAW-023: a pen keeps its pressure at each point.
-      // DRAW-025: and the time and tilt of each point.
-      // DRAW-027: the pressure turned off, a pen draws one width, as a mouse.
-      else if (tool === 'free') shape = { id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width), ...(e.pointerType === 'pen' && pressure ? { pressure: [pressureOf(e)], time: [0], tilt: [tiltOf(e)] } : {}) };
+      else if (tool === 'free') {
+        firstPress ??= e.timeStamp;
+        shape = {
+          id, kind: 'free', points: [p], ...st, width: Math.max(2, style.width),
+          timeSession, timeOffset: Math.round(e.timeStamp - firstPress), time: [0],
+          ...(e.pointerType === 'pen' ? { tilt: [tiltOf(e)] } : {}),
+          ...(e.pointerType === 'pen' && pressure ? { pressure: [pressureOf(e)] } : {}),
+        };
+      }
       // MARK-002: the highlighter.
       else if (tool === 'highlight') shape = highlightShape(id, [p]);
       else if (tool === 'text') {
@@ -567,9 +577,19 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
         if (tool === 'wire') Object.assign(shape, { wire: true, ortho: true, stroke: style.stroke, width: 1.5 });
       }
       d.shapes.push(shape);
-      drag = { kind: 'create', shape, from: at, ...(e.pointerType === 'pen' ? { t0: e.timeStamp } : {}) };
+      drag = { kind: 'create', shape, from: at, t0: e.timeStamp };
       render();
     });
+
+    const appendSamples = (s: FreeShape, e: PointerEvent, t0: number): void => {
+      const box = svg.getBoundingClientRect();
+      for (const sample of movesOf(e)) {
+        s.points.push(point(sample, box));
+        s.time?.push(Math.max(0, Math.round(sample.timeStamp - t0)));
+        s.pressure?.push(sample.type === 'pointerup' ? sample.pressure : pressureOf(sample));
+        s.tilt?.push(tiltOf(sample));
+      }
+    };
 
     svg.addEventListener('pointermove', (e) => {
       if (!drag) {
@@ -627,14 +647,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           Object.assign(s, { x: Math.min(drag.from[0], drag.from[0] + w), y: Math.min(drag.from[1], drag.from[1] + hh), w: Math.abs(w), h: Math.abs(hh) });
         } else if (s.kind === 'free' && s.highlight && e.shiftKey) s.points = [s.points[0]!, p];
         else if (s.kind === 'free') {
-          // DRAW-023: every move of a fast gesture, and the pressure of a pen.
-          const box = svg.getBoundingClientRect();
-          for (const ev of movesOf(e)) {
-            s.points.push(point(ev, box));
-            s.pressure?.push(pressureOf(ev));
-            s.time?.push(Math.max(0, Math.round(ev.timeStamp - (drag.t0 ?? ev.timeStamp))));
-            s.tilt?.push(tiltOf(ev));
-          }
+          appendSamples(s, e, drag.t0);
           return drawStroke(s);
         } else if (s.kind === 'line') {
           const end = attachAt(p)?.at ?? q;
@@ -708,6 +721,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
       }
       if (dr.kind === 'create') {
         const s = dr.shape;
+        if (s.kind === 'free' && s.time && e.type === 'pointerup') appendSamples(s, e, dr.t0);
         const tiny =
           ((s.kind === 'rect' || s.kind === 'ellipse') && (s.w < 2 || s.h < 2)) ||
           (s.kind === 'line' && s.points.length === 2 && s.points[0]![0] === s.points[1]![0] && s.points[0]![1] === s.points[1]![1]) ||
@@ -722,22 +736,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
           if (end) s.to = end.end;
         }
         const round = ([x, y]: Pt): Pt => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
-        if (s.kind === 'free' && s.pressure?.length === s.points.length) {
-          // DRAW-025: the time and tilt of the points kept; no tilt when the pen gave none.
-          const { time, tilt } = s;
-          const count = s.points.length;
-          const kept = simplifyStroke(s.points, s.pressure, 0.8, s.width ?? 2.5);
-          s.points = kept.points.map(round);
-          s.pressure = kept.pressure;
-          if (time?.length === count) s.time = kept.kept.map((i) => time[i]!);
-          else delete s.time;
-          if (tilt?.length === count && tilt.some(([x, y]) => x || y)) s.tilt = kept.kept.map((i) => tilt[i]!);
-          else delete s.tilt;
-        } else if (s.kind === 'free') {
-          delete s.pressure;
-          delete s.time;
-          delete s.tilt;
-          s.points = simplify(s.points, 0.8).map(round);
+        if (s.kind === 'free') {
+          // A collinear point can still record a change of speed or a pause.
+          s.points = (s.time ? s.points : simplify(s.points, 0.8)).map(round);
+          if (!s.tilt?.some(([x, y]) => x || y)) delete s.tilt;
         }
         // DRAW-027: in a sketch, a stroke drawn is not selected: the next colour or width is for the next strokes.
         selected = sketch && s.kind === 'free' ? [] : [s.id];

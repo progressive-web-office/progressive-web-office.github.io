@@ -60,13 +60,28 @@ export class ImageView implements EditorView {
       zoom.textContent = t(fit ? 'picture.actualSize' : 'picture.fit');
     });
     const tools: HTMLElement[] = [zoom];
+    if (this.type === INKML_TYPE || this.type === 'image/svg+xml') {
+      tools.push(button(t('ink.recordedReplay'), async () => {
+        const bytes = this.bytes;
+        const {prepareInkReplay} = await import('../draw/ink-replay');
+        const replay = await prepareInkReplay(new TextDecoder().decode(bytes));
+        if (bytes !== this.bytes || !this.element.isConnected) return;
+        if (!replay) { this.ctx.notify?.(t('ink.noRecording')); return; }
+        const {openInkReplay} = await import('../draw/ink-replay-player');
+        if (bytes === this.bytes && this.element.isConnected && !this.element.querySelector('dialog[open]')) openInkReplay(this.element,replay);
+      }));
+    }
     if (this.type === 'image/svg+xml' || this.type === INKML_TYPE) tools.push(button(t('draw.edit'), () => void this.edit(), { icon: '✏️', className: 'primary' }));
     else if (PAINTABLE.includes(this.type)) {
-      if (this.type === INKML_TYPE) tools.push(button(t('ink.timeline'), () => void this.edit(true)));
-    if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
+      if (PHOTO.includes(this.type)) tools.push(button(t('photo.editFile'), () => void this.editPhoto(), { icon: '✂️', className: 'primary' }));
       tools.push(button(t('paint.edit'), () => void this.edit(), { icon: '🎨', className: PHOTO.includes(this.type) ? '' : 'primary' }));
     }
-    if (this.type === INKML_TYPE) tools.push(button(t('ink.timeline'), () => void this.edit(true)));
+    if (this.type === INKML_TYPE) {
+      tools.push(button(t('ink.timeline'), () => void this.edit(true)));
+    }
+    if (this.type === INKML_TYPE || this.type === 'image/svg+xml') {
+      tools.push(button(t('ink.flatten'), () => void this.saveUntimedCopy()));
+    }
     if (PHOTO.includes(this.type)) tools.push(button(t('picmeta.open'), () => void this.properties(), { icon: 'ℹ️' }));
     this.element = h(
       'div',
@@ -154,6 +169,21 @@ export class ImageView implements EditorView {
     this.show();
     this.ctx.changed();
     return true;
+  }
+
+  /** DRAW-037: export a separate untimed copy of the current file. */
+  private async saveUntimedCopy(): Promise<void> {
+    const { flattenInkTiming } = await import('../draw/flatten-ink');
+    const { askConfirm, tell } = await import('../app/dialogs');
+    const source = new TextDecoder().decode(this.bytes);
+    const copy = await flattenInkTiming(source);
+    if (copy === null) return tell(t('ink.flattenUnsupported'));
+    if (copy === source) return tell(t('ink.flattenAlready'));
+    if (!(await askConfirm(t('ink.flattenWarning'), t('ink.flattenSave'), { focusCancel: true }))) return;
+    const { saveFile } = await import('../storage/file-io');
+    const extension = this.type === INKML_TYPE ? 'inkml' : 'svg';
+    const name = this.fileName.replace(/\.[^.]+$/, '') + '-flat.' + extension;
+    await saveFile(new TextEncoder().encode(copy), name, 'image', { mimeType: this.type, extension });
   }
 
   /** IMG-005: cropped, turned, retouched in the photo editor, saved in its own format. */

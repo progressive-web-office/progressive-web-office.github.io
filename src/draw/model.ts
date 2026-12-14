@@ -47,9 +47,10 @@ export interface LineShape extends Style {
  * one for each point; without it, the stroke has the same width all along.
  * `time`: milliseconds from the start of the stroke, and `tilt`: the tilt of
  * the pen along x and y in degrees, at each point, when the pen gave them
- * (DRAW-025, written in InkML).
+ * (DRAW-025, written in InkML). For a recorded stroke, timeOffset is the
+ * delay in milliseconds from the first press in timeSession (DRAW-035).
  */
-export interface FreeShape extends Style { id: string; kind: 'free'; points: Pt[]; highlight?: boolean; pressure?: number[]; time?: number[]; tilt?: [number, number][] }
+export interface FreeShape extends Style { id: string; kind: 'free'; points: Pt[]; highlight?: boolean; pressure?: number[]; time?: number[]; timeSession?: number; timeOffset?: number; tilt?: [number, number][] }
 
 /** MARK-002: a highlighter stroke — wide, translucent, yellow by default. */
 export function highlightShape(id: string, points: Pt[], color: string = HIGHLIGHT.color, width: number = HIGHLIGHT.width): FreeShape {

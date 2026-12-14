@@ -8,7 +8,23 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
+
+- Offer occurrence-specific attachment actions for images and audio/video inclusions, and inspect existing empty drawings (EMBED-030, DRAW-039, embedding API 1.19.0).
+
+- Report explicit removal of the final drawing object or InkML trace to embedded editors (DRAW-038, embedding API 1.18.0).
+
+- Expose the pressure outline of a replay frame for host applications (embedding API 1.17.0).
+- Record freehand sample times and pauses in full InkML for a mouse, drawing touch or pen, including with pressure disabled (DRAW-035).
+- Replay measured ink samples in a reopened sketch or the ink layer of a diagram (DRAW-036, embedding API 1.16.0).
+- Save a separate copy of an InkML drawing without recorded timing after confirmation. Hosts can also flatten both timing representations in a verified PWO SVG (DRAW-037).
+
+- Show a bounded text or image preview on request for a hosted canvas file card, with synchronous revocation (CANVAS-008, embedding API 1.15.0).
+
+- Preview untimed InkML in stroke order with selectable thumbnails, playback and zoom (DRAW-034).
+- Add host-authorised files to a canvas at a drop position and open or edit linked drawings on request (CANVAS-007, embedding API 1.14.0).
 
 - Edit and reorder untimed XY InkML strokes while keeping their annotations and identifiers (DRAW-033, embedding API 1.13.0).
 
@@ -588,6 +604,11 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Recover an installed application from a damaged offline shell while preserving local documents and drafts (PLT-011).
 
 - Recover visibly from startup module failures and publish new JavaScript URLs for each Pages release (PLT-010).
+
+- In the equation editor, Escape dismisses the MathLive menu and Enter runs its
+  selected command. The dialog stays open and the menu can be opened again (MATH-008).
+
+- Zooming out in the SVG drawing editor on macOS clears the previous paper edges (DRAW-019).
 
 - Property suggestions open on focus or click and omit values already in the list (NOTE-010, embed API 1.12.1).
 

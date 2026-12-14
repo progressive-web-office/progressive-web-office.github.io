@@ -27,8 +27,8 @@ export function askText(label: string, value = '', opts: AskTextOptions = {}): P
 }
 
 /** Ask a yes/no question, as `confirm` did: true when the user accepts. */
-export function askConfirm(message: string, okLabel = t('common.ok')): Promise<boolean> {
-  return askConfirmIn({ ok: okLabel, cancel: t('common.cancel') }, message);
+export function askConfirm(message: string, okLabel = t('common.ok'), options?: { focusCancel?: boolean }): Promise<boolean> {
+  return askConfirmIn({ ok: okLabel, cancel: t('common.cancel') }, message, options?.focusCancel);
 }
 
 /**

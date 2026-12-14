@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { openApp, openFile } from './helpers';
+
+test('flattening the timeline warns, cancels and saves a separate copy (DRAW-037)', async ({page}) => {
+  await openApp(page);
+  const original = '<ink xmlns="http://www.w3.org/2003/InkML"><traceFormat><channel name="X"/><channel name="Y"/><channel name="T"/></traceFormat><trace xml:id="p">2 3 0,4 5 67</trace></ink>';
+  await openFile(page,'session.inkml',original,'application/inkml+xml');
+  const flatten = page.getByRole('button',{name:'Flatten timeline'});
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await flatten.click();
+  const confirm = page.getByRole('dialog',{name:/irreversible/i});
+  await expect(confirm.getByRole('button',{name:'Cancel'})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm).toHaveCount(0);
+  expect(downloads).toBe(0);
+  await flatten.click();
+  const pending = page.waitForEvent('download');
+  await confirm.getByRole('button',{name:'Save a copy'}).click();
+  const result = await pending;
+  expect(result.suggestedFilename()).toBe('session-flat.inkml');
+  const text = await readFile((await result.path())!, 'utf8');
+  expect(text).toContain('xml:id="p">2 3,4 5');
+  expect(text).not.toContain('name="T"');
+  const save = page.waitForEvent('download');
+  await page.locator('.header-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  const file = await save;
+  expect(file.suggestedFilename()).toBe('session.inkml');
+  expect(await readFile((await file.path())!, 'utf8')).toBe(original);
+});

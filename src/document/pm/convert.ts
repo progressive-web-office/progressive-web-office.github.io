@@ -1,11 +1,11 @@
 /** Lossless conversions between the document model and ProseMirror (DOC-018). */
 import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { LAYOUT_KEYS, cleanColumns, columnSegments, inColumns, describeRuns, normalizeRuns, seqLabel, type Block, type CiteRun, type CrossTarget, type Paragraph, type Run, type SeqKind, type FieldKind, type FieldFormat, type InputKind, type InputRun, type Table, type TableCell, type TextFormat } from '../model';
-import { schema } from './schema';
+import { linkAttributes, schema } from './schema';
 
 function marksFor(f: TextFormat): Mark[] {
   const marks: Mark[] = [];
-  if (f.link) marks.push(schema.marks.link!.create({ href: f.link }));
+  if (f.link) marks.push(schema.marks.link!.create(linkAttributes(f.link)));
   if (f.bold) marks.push(schema.marks.bold!.create());
   if (f.italic) marks.push(schema.marks.italic!.create());
   if (f.underline) marks.push(schema.marks.underline!.create());

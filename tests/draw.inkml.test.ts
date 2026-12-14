@@ -192,3 +192,22 @@ describe('EMBED-024 compact ink for a sketch kept in a note', () => {
     expect([d.width, d.height]).toEqual([blank().width, blank().height]);
   });
 });
+
+describe('DRAW-035 capture sessions in full InkML', () => {
+  it('round-trips separate relative clocks and leaves older ink and compact output untimed', () => {
+    const recorded = [0, 370, 0].map((timeOffset, i) => ({
+      ...full, id: String(i), timeSession: i === 2 ? 2 : 1, timeOffset,
+    }));
+    const d = drawing(mouse, ...recorded);
+    const xml = toInkml(d);
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const traces = [...doc.querySelectorAll('trace')];
+    expect(traces.map((t) => t.getAttribute('timeOffset'))).toEqual([null, '0', '370', '0']);
+    const session = (t: Element) => [...doc.querySelectorAll('context')].find((c) => '#' + c.getAttribute('xml:id') === t.getAttribute('contextRef'))?.getAttribute('timestampRef');
+    const clocks = traces.slice(1).map(session);
+    expect(clocks).toEqual(['#pwo-session-1', '#pwo-session-1', '#pwo-session-2']);
+    expect([...doc.querySelectorAll('timestamp')].map((t) => t.attributes.length)).toEqual([1, 1]);
+    expect(strokes(fromInkml(xml))).toEqual(strokes(d));
+    expect(toInkml(d, { compact: true })).not.toMatch(/timeOffset|timestamp|name="T"/);
+  });
+});

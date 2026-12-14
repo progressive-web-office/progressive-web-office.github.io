@@ -87,6 +87,12 @@ export class InkTimeline {
     if (trace.textContent !== text) trace.textContent = text;
   }
 
+  remove(index: number): void {
+    const trace = this.traces[index];
+    if (!trace) throw new RangeError('Unknown trace');
+    trace.remove();
+  }
+
   append(text: string): void {
     timelinePoints(text);
     const name = this.root.prefix ? this.root.prefix + ':trace' : 'trace';

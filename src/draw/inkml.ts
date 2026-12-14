@@ -83,21 +83,36 @@ export function inkElement(d: Drawing, { compact = false }: InkOptions = {}): st
     if (!brushes.has(key)) brushes.set(key, `pwo-brush-${brushes.size + 1}`);
     return brushes.get(key)!;
   };
-  const sets = new Map<string, Channel[]>();
-  for (const s of strokes) sets.set(channelsOf(s, compact).join(' '), channelsOf(s, compact));
-  const single = sets.size === 1;
-  const contextId = (channels: Channel[]): string => `pwo-${channels.join('')}`;
-  const traces = strokes
-    .map((s) => {
-      const channels = channelsOf(s, compact);
-      const brush = brushOf(s);
-      return `<trace${single ? '' : ` contextRef="#${contextId(channels)}-context"`} brushRef="#${brush}">${traceValues(s, channels, compact)}</trace>`;
-    })
-    .join('');
+  const formats = new Map<string, Channel[]>();
+  const sessions = new Set<number>();
+  const contexts = new Map<string, string>();
+  const descriptions = strokes.map((stroke) => {
+    const channels = channelsOf(stroke, compact);
+    const format = `pwo-${channels.join('')}`;
+    formats.set(format, channels);
+    const session = channels.includes('T') && Number.isSafeInteger(stroke.timeSession) && Number.isFinite(stroke.timeOffset)
+      ? stroke.timeSession : undefined;
+    if (session !== undefined) sessions.add(session);
+    return { stroke, channels, format, session };
+  });
+  const explicitContext = formats.size > 1 || sessions.size > 0;
+  const traces = descriptions.map(({ stroke, channels, format, session }) => {
+    const context = session === undefined ? `${format}-context` : `${format}-session-${session}`;
+    if (explicitContext) {
+      const clock = session === undefined ? '' : ` timestampRef="#pwo-session-${session}"`;
+      contexts.set(context, `<context xml:id="${context}" traceFormatRef="#${format}"${clock}/>`);
+    }
+    const offset = session === undefined ? '' : ` timeOffset="${stroke.timeOffset}"`;
+    const reference = explicitContext ? ` contextRef="#${context}"` : '';
+    return `<trace${reference}${offset} brushRef="#${brushOf(stroke)}">${traceValues(stroke, channels, compact)}</trace>`;
+  }).join('');
   const definitions =
     [...brushes].map(([props, id]) => `<brush xml:id="${id}">${props}</brush>`).join('') +
-    (single ? '' : [...sets.values()].map((c) => traceFormat(c, compact, contextId(c)) + `<context xml:id="${contextId(c)}-context" traceFormatRef="#${contextId(c)}"/>`).join(''));
-  return `<ink xmlns="${INKML_NS}"><definitions>${definitions}</definitions>${single ? traceFormat([...sets.values()][0]!, compact) : ''}${traces}</ink>`;
+    [...sessions].map((id) => `<timestamp xml:id="pwo-session-${id}"/>`).join('') +
+    (explicitContext ? [...formats].map(([id, c]) => traceFormat(c, compact, id)).join('') : '') +
+    [...contexts.values()].join('');
+  const defaultFormat = explicitContext ? '' : traceFormat([...formats.values()][0]!, compact);
+  return `<ink xmlns="${INKML_NS}"><definitions>${definitions}</definitions>${defaultFormat}${traces}</ink>`;
 }
 
 /** An InkML file of the freehand strokes of a drawing; compact, a single ink element without declaration nor whitespace. */
@@ -117,6 +132,7 @@ interface Format {
 interface Context {
   format?: Format;
   brush?: Element;
+  session?: number;
 }
 
 const idOf = (el: Element): string | null => el.getAttribute('xml:id') ?? el.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'id');
@@ -184,17 +200,24 @@ export function fromInkml(text: string): Drawing {
   const all = (name: string): Element[] => [...root.getElementsByTagNameNS('*', name)];
   for (const el of all('traceFormat')) if (idOf(el)) formats.set(idOf(el)!, readFormat(el));
   for (const el of all('brush')) if (idOf(el)) brushes.set(idOf(el)!, el);
+  // An unspecified reference timestamp relates traces within a session without publishing a date.
+  const sessions = new Map<string, number>();
+  for (const el of all('timestamp')) {
+    const id = idOf(el);
+    if (id && !['time', 'timeString', 'timestampRef', 'timeOffset'].some(a => el.hasAttribute(a))) sessions.set(id, sessions.size + 1);
+  }
   const contextOf = (el: Element, base: Context): Context => {
     const inline = kids(el, 'traceFormat')[0];
     const brush = kids(el, 'brush')[0];
     return {
+      session: el.hasAttribute('timestampRef') ? sessions.get(ref(el.getAttribute('timestampRef'))) : base.session,
       format: inline ? readFormat(inline) : (formats.get(ref(el.getAttribute('traceFormatRef'))) ?? base.format),
       brush: brush ?? brushes.get(ref(el.getAttribute('brushRef'))) ?? base.brush,
     };
   };
   for (const el of all('context')) if (idOf(el)) contexts.set(idOf(el)!, contextOf(el, {}));
 
-  type Raw = { values: (number | undefined)[][]; format: Format; brush?: Element };
+  type Raw = { values: (number | undefined)[][]; format: Format; brush?: Element; session?: number; offset?: number };
   const raws: Raw[] = [];
   const walk = (el: Element, current: Context): Context => {
     for (const child of [...el.children]) {
@@ -213,7 +236,8 @@ export function fromInkml(text: string): Drawing {
         case 'trace': {
           const own = contexts.get(ref(child.getAttribute('contextRef'))) ?? current;
           const format = own.format ?? { channels: [{ name: 'X' }, { name: 'Y' }] };
-          raws.push({ values: readTrace(child.textContent ?? '', format.channels.length), format, brush: brushes.get(ref(child.getAttribute('brushRef'))) ?? own.brush });
+          const offset = child.getAttribute('timeOffset');
+          raws.push({ session: own.session, offset: offset?.trim() ? Number(offset) : undefined, values: readTrace(child.textContent ?? '', format.channels.length), format, brush: brushes.get(ref(child.getAttribute('brushRef'))) ?? own.brush });
           break;
         }
       }
@@ -243,6 +267,10 @@ export function fromInkml(text: string): Drawing {
     if (iT >= 0) {
       const k = r.format.channels[iT]!.units === 's' ? 1000 : 1;
       const t0 = (rows[0]![iT] ?? 0) * k;
+      if (r.session !== undefined && Number.isFinite(r.offset)) {
+        s.timeSession = r.session;
+        s.timeOffset = r.offset;
+      }
       s.time = rows.map((p) => Math.round((p[iT] ?? 0) * k - t0));
     }
     if (itx >= 0 && ity >= 0) {
@@ -258,9 +286,11 @@ export function fromInkml(text: string): Drawing {
   }
 
   // Coordinates of a device: brought to a size that can be drawn on.
-  const xs = strokes.flatMap((s) => s.points.map((p) => p[0]));
-  const ys = strokes.flatMap((s) => s.points.map((p) => p[1]));
-  const [x0, y0, x1, y1] = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 0, 0];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const stroke of strokes) for (const [x, y] of stroke.points) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
   const extent = Math.max(x1 - x0, y1 - y0);
   const scale = extent > 4000 ? 2000 / extent : 1;
   const [dx, dy] = [x0 < 0 || scale !== 1 ? 20 - x0 * scale : 0, y0 < 0 || scale !== 1 ? 20 - y0 * scale : 0];

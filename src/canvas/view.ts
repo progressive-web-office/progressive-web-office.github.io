@@ -84,6 +84,25 @@ export function relativePath(fromDir: string, target: string): string {
   return [...Array<string>(from.length - common).fill('..'), ...to.slice(common)].join('/');
 }
 
+/** A literal path in the current vault. The host owns resolution, authorisation and writes. */
+export interface CanvasFileReference {
+  nodeId: string;
+  path: string;
+  subpath?: string;
+}
+export type CanvasFilePreview = { kind: 'text'; text: string } | { kind: 'bitmap'; pixels: ImageData };
+export interface CanvasFileHost {
+  readPreview?(ref: CanvasFileReference, options: { signal: AbortSignal }): Promise<CanvasFilePreview | null>;
+  pickFile?(): Promise<string | null>;
+  openFile?(ref: CanvasFileReference): void | Promise<void>;
+  editDrawing?(ref: CanvasFileReference): void | Promise<void>;
+}
+
+function validReference(path: unknown): path is string {
+  return typeof path === 'string' && !/^[a-z][a-z0-9+.-]*:/i.test(path) &&
+    !/[\\\u0000-\u001f\u007f]/.test(path) && path.split('/').every(part => !!part && part !== '.' && part !== '..');
+}
+
 export class CanvasView implements EditorView {
   readonly element: HTMLElement;
   private doc: CanvasDoc;
@@ -96,6 +115,13 @@ export class CanvasView implements EditorView {
   private undoStack: string[] = [];
   private redoStack: string[] = [];
   private readOnly = false;
+  private disposed = false;
+  private pickerGeneration = 0;
+  private previewsRevoked = false;
+  private previewReads = 0;
+  private readonly previews = new Map<HTMLElement, AbortController>();
+  private readonly activeFileActions = new Set<string>();
+  private original?: { bytes: Uint8Array; serialized: string };
   private drag: Drag | undefined;
   private readonly urls: string[] = [];
   private readonly scroller: HTMLElement;
@@ -116,6 +142,7 @@ export class CanvasView implements EditorView {
     bytes: Uint8Array,
     private readonly ctx: ViewContext,
     fileName = 'canvas.canvas',
+    private readonly fileHost?: CanvasFileHost,
   ) {
     let problem = '';
     try {
@@ -126,6 +153,7 @@ export class CanvasView implements EditorView {
       this.doc = { nodes: [], edges: [], rest: {}, indent: '  ' };
       this.unreadable = bytes;
     }
+    if (fileHost && !problem) this.original = { bytes: bytes.slice(), serialized: serializeCanvas(this.doc) };
     this.scroller = h('div', { class: 'canvas-scroller', tabindex: '0', role: 'application', 'aria-label': t('canvas.surface', { name: fileName }) });
     this.svg.setAttribute('class', 'canvas-edges');
     this.svg.setAttribute('aria-hidden', 'true');
@@ -157,7 +185,7 @@ export class CanvasView implements EditorView {
       'div',
       { class: 'canvas-toolbar', role: 'toolbar', 'aria-label': t('canvas.toolbar') },
       tool('canvas.addText', 'canvas.addTextTitle', () => this.addText(), '▭'),
-      tool('canvas.addFile', 'canvas.addFileTitle', () => void this.addFile(), '📄'),
+      (!fileHost || fileHost.pickFile) && tool('canvas.addFile', 'canvas.addFileTitle', () => void this.addFile(), '📄'),
       tool('canvas.addLink', 'canvas.addLinkTitle', () => void this.addLink(), '🔗'),
       tool('canvas.addGroup', 'canvas.addGroupTitle', () => this.addGroup(), '⬚'),
       this.colour,
@@ -193,7 +221,7 @@ export class CanvasView implements EditorView {
   // ---------------------------------------------------------------- the view
 
   private project(): ProjectSource | undefined {
-    return this.ctx.folderProject?.();
+    return this.fileHost ? undefined : this.ctx.folderProject?.();
   }
 
   /** The files of the folder, listed once. */
@@ -211,21 +239,32 @@ export class CanvasView implements EditorView {
 
   /** Draw everything again (after a change of structure). */
   render(): void {
+    this.clearPreviews();
     const b = bounds(this.doc.nodes);
     const next = { x: Math.floor(b.x - MARGIN), y: Math.floor(b.y - MARGIN) };
-    // The plane grows to the left or the top: what is shown stays in place.
-    const dx = (this.offset.x - next.x) * this.zoom;
-    const dy = (this.offset.y - next.y) * this.zoom;
+    let right = b.x + b.width + MARGIN;
+    let bottom = b.y + b.height + MARGIN;
+    if (this.fileHost && this.scroller.clientWidth) {
+      // Include the visible rectangle so a drop cannot shrink the plane under the pointer.
+      const left = this.offset.x + this.scroller.scrollLeft / this.zoom;
+      const top = this.offset.y + this.scroller.scrollTop / this.zoom;
+      next.x = Math.min(next.x, left);
+      next.y = Math.min(next.y, top);
+      right = Math.max(right, left + this.scroller.clientWidth / this.zoom);
+      bottom = Math.max(bottom, top + this.scroller.clientHeight / this.zoom);
+    }
+    const scrollLeft = this.scroller.scrollLeft + (this.offset.x - next.x) * this.zoom;
+    const scrollTop = this.scroller.scrollTop + (this.offset.y - next.y) * this.zoom;
     this.offset = next;
-    const width = Math.max(b.width + 2 * MARGIN, 800);
-    const height = Math.max(b.height + 2 * MARGIN, 600);
+    const width = Math.max(right - next.x, 800);
+    const height = Math.max(bottom - next.y, 600);
     this.world.style.width = `${width}px`;
     this.world.style.height = `${height}px`;
     this.svg.setAttribute('width', String(width));
     this.svg.setAttribute('height', String(height));
     this.applyZoom(this.zoom);
-    if (dx) this.scroller.scrollLeft += dx;
-    if (dy) this.scroller.scrollTop += dy;
+    this.scroller.scrollLeft = scrollLeft;
+    this.scroller.scrollTop = scrollTop;
     this.layer.replaceChildren(...drawingOrder(this.doc.nodes).map((n) => this.nodeElement(n)));
     this.drawEdges();
     this.element.classList.toggle('canvas-read-only', this.readOnly);
@@ -330,11 +369,96 @@ export class CanvasView implements EditorView {
     return [box];
   }
 
+  private clearPreview(output: HTMLElement): void {
+    const controller = this.previews.get(output);
+    this.previews.delete(output);
+    const bitmap = output.querySelector('canvas');
+    if (bitmap) bitmap.width = bitmap.height = 0;
+    output.replaceChildren();
+    controller?.abort();
+  }
+
+  private clearPreviews(): void {
+    for (const output of this.previews.keys()) this.clearPreview(output);
+  }
+
+  /** Permanently withdraw preview permission for this view, including reads still in flight. */
+  revokeFilePreviews(): void {
+    this.previewsRevoked = true;
+    this.clearPreviews();
+    for (const control of this.layer.querySelectorAll('.canvas-preview-controls')) control.remove();
+  }
+
+  private previewControl(ref: CanvasFileReference): HTMLElement {
+    const output = h('div', { class: 'canvas-preview-content', role: 'status' });
+    const toggle = button(t('canvas.showPreview'), () => void request(), { className: 'canvas-preview-toggle' });
+    const label = (shown: boolean) => {
+      toggle.textContent = toggle.title = t(shown ? 'canvas.hidePreview' : 'canvas.showPreview');
+      toggle.setAttribute('aria-expanded', String(shown));
+    };
+    label(false);
+    const request = async (): Promise<void> => {
+      if (this.previewsRevoked || this.disposed || !this.layer.contains(toggle)) return;
+      if (this.previews.has(output)) {
+        this.clearPreview(output);
+        label(false);
+        return;
+      }
+      // Count pending providers even if they ignore abort. Also limit retained thumbnails.
+      if (this.previewReads >= 4 || this.previews.size >= 4) {
+        this.ctx.notify?.(t('canvas.previewLimit'));
+        return;
+      }
+      const controller = new AbortController();
+      this.previews.set(output, controller);
+      this.previewReads++;
+      label(true);
+      try {
+        const result = await this.fileHost!.readPreview!(ref, { signal: controller.signal });
+        if (controller.signal.aborted || this.previews.get(output) !== controller) return;
+        if (result?.kind === 'text' && typeof result.text === 'string' && result.text.length <= 16384) {
+          output.replaceChildren(h('pre', {}, result.text));
+        } else if (result?.kind === 'bitmap') {
+          const pixels = result.pixels;
+          if (!Number.isInteger(pixels.width) || !Number.isInteger(pixels.height) ||
+              pixels.width < 1 || pixels.height < 1 || pixels.width > 1024 || pixels.height > 1024)
+            throw new RangeError();
+          const canvas = h('canvas', { width: pixels.width, height: pixels.height, role: 'img', 'aria-label': ref.path });
+          canvas.getContext('2d')!.putImageData(pixels, 0, 0);
+          output.replaceChildren(canvas);
+        } else {
+          throw new RangeError();
+        }
+      } catch {
+        if (!controller.signal.aborted && this.previews.get(output) === controller) {
+          this.clearPreview(output);
+          label(false);
+          this.ctx.notify?.(t('canvas.previewUnavailable'));
+        }
+      } finally {
+        this.previewReads--;
+      }
+    };
+    return h('div', { class: 'canvas-preview-controls' }, toggle, output);
+  }
+
   private fileContent(node: CanvasNode): Node[] {
     const path = typeof node.file === 'string' ? node.file : '';
     const subpath = typeof node.subpath === 'string' ? node.subpath : '';
     const head = h('div', { class: 'canvas-file-name', title: t('canvas.openFile') }, `${basename(path)}${subpath}`);
     const body = h('div', { class: 'canvas-file-body' });
+    if (this.fileHost) {
+      body.classList.add('canvas-reference-actions');
+      body.append(h('small', {}, path));
+      if (validReference(path)) {
+        if (this.fileHost.readPreview && !this.previewsRevoked)
+          body.append(this.previewControl({ nodeId: node.id, path, ...(subpath ? { subpath } : {}) }));
+        if (this.fileHost.openFile) body.append(button(t('canvas.openReference'), () => this.openFile(node)));
+        if (!this.readOnly && this.fileHost.editDrawing && /\.(svg|inkml)$/i.test(path))
+          body.append(button(t('canvas.editDrawing'), () => void this.runFileAction(node, 'editDrawing')));
+      }
+      return [head, body];
+    }
     const project = this.project();
     if (!project) body.append(h('p', { class: 'hint' }, t('canvas.noFolder')));
     else if (PICTURE.test(path) || NOTE.test(path)) {
@@ -620,8 +744,35 @@ export class CanvasView implements EditorView {
     return node;
   }
 
+  /** Place a host-authorised reference at a client pointer position, or at the viewport centre. */
+  addFileReference(path: string, at?: { clientX: number; clientY: number }): string | null {
+    if (this.disposed || this.readOnly || !validReference(path)) return null;
+    if (at && (!Number.isFinite(at.clientX) || !Number.isFinite(at.clientY))) return null;
+    const point = at ? this.worldPoint(at) : this.centre();
+    const width = PICTURE.test(path) ? 320 : 400;
+    const height = PICTURE.test(path) ? 240 : 400;
+    const node = this.addNode({ type: 'file', file: path, width, height, x: point.x - width / 2, y: point.y - height / 2 });
+    if (at) {
+      // Adding the first card also removes the empty-board hint above the viewport.
+      const after = this.worldPoint(at);
+      this.scroller.scrollLeft += (point.x - after.x) * this.zoom;
+      this.scroller.scrollTop += (point.y - after.y) * this.zoom;
+    }
+    return node.id;
+  }
+
   async addFile(): Promise<void> {
-    if (this.readOnly) return;
+    if (this.readOnly || this.disposed) return;
+    if (this.fileHost) {
+      const generation = ++this.pickerGeneration;
+      try {
+        const path = await this.fileHost.pickFile?.();
+        if (generation === this.pickerGeneration && path) this.addFileReference(path);
+      } catch {
+        if (generation === this.pickerGeneration) this.ctx.notify?.(t('canvas.fileActionFailed'));
+      }
+      return;
+    }
     const project = this.project();
     let path: string | null;
     if (project) {
@@ -844,7 +995,24 @@ export class CanvasView implements EditorView {
 
   // ---------------------------------------------------------------- opening (CANVAS-002)
 
+  private async runFileAction(node: CanvasNode, action: 'openFile' | 'editDrawing'): Promise<void> {
+    if (this.disposed || !this.doc.nodes.includes(node) || !validReference(node.file)) return;
+    if (action === 'editDrawing' && (this.readOnly || !/\.(svg|inkml)$/i.test(node.file))) return;
+    if (this.activeFileActions.has(node.id)) return;
+    this.activeFileActions.add(node.id);
+    const ref: CanvasFileReference = { nodeId: node.id, path: node.file };
+    if (typeof node.subpath === 'string') ref.subpath = node.subpath;
+    try {
+      await this.fileHost?.[action]?.(ref);
+    } catch {
+      if (!this.disposed) this.ctx.notify?.(t('canvas.fileActionFailed'));
+    } finally {
+      this.activeFileActions.delete(node.id);
+    }
+  }
+
   openFile(node: CanvasNode): void {
+    if (this.fileHost) return void this.runFileAction(node, 'openFile');
     const project = this.project();
     if (!project || typeof node.file !== 'string') return void this.ctx.notify?.(t('canvas.noFolder'));
     const file = node.file;
@@ -1037,7 +1205,7 @@ export class CanvasView implements EditorView {
 
   private doubleClick(e: MouseEvent): void {
     const target = e.target as HTMLElement;
-    if (target.closest('textarea, input')) return;
+    if (target.closest('textarea, input, button')) return;
     const edgeEl = target.closest<HTMLElement | SVGElement>('[data-edge]');
     if (edgeEl?.dataset.edge) {
       const edge = this.doc.edges.find((x) => x.id === edgeEl.dataset.edge);
@@ -1077,7 +1245,7 @@ export class CanvasView implements EditorView {
   }
 
   private key(e: KeyboardEvent): void {
-    if ((e.target as HTMLElement).closest('textarea, input, select')) return;
+    if ((e.target as HTMLElement).closest('textarea, input, select, button')) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
       e.preventDefault();
@@ -1122,7 +1290,9 @@ export class CanvasView implements EditorView {
 
   save(): Uint8Array {
     if (this.unreadable) return this.unreadable;
-    return new TextEncoder().encode(serializeCanvas(this.doc));
+    const serialized = serializeCanvas(this.doc);
+    if (serialized === this.original?.serialized) return this.original.bytes.slice();
+    return new TextEncoder().encode(serialized);
   }
 
   /** The canvas as it would be saved (for tests). */
@@ -1143,6 +1313,7 @@ export class CanvasView implements EditorView {
   }
 
   setReadOnly(readOnly: boolean): void {
+    this.pickerGeneration++;
     this.readOnly = readOnly || !!this.unreadable;
     for (const b of this.tools) b.disabled = this.readOnly;
     this.colour.disabled = this.readOnly;
@@ -1150,6 +1321,9 @@ export class CanvasView implements EditorView {
   }
 
   destroy(): void {
+    this.disposed = true;
+    this.revokeFilePreviews();
+    this.pickerGeneration++;
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onUp);

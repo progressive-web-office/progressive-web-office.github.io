@@ -66,3 +66,45 @@
 .ink-scrub output {
   font-variant-numeric: tabular-nums;
 }
+
+.ink-strip, .ink-transport {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin-block: .6rem;
+}
+.ink-strip {
+  overflow-x: auto;
+  padding: .25rem;
+}
+.ink-strip button {
+  display: grid;
+  flex: 0 0 6rem;
+  min-height: 44px;
+  max-width: 9rem;
+  justify-items: center;
+}
+.ink-strip button[aria-pressed='true'] {
+  outline: 2px solid currentColor;
+}
+.ink-strip svg {
+  width: 4rem;
+  height: 2rem;
+}
+.ink-strip polyline {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.ink-strip span {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ink-transport {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.ink-transport button {
+  min-height: 44px;
+}

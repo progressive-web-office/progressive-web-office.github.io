@@ -16,6 +16,10 @@ Text documents can contain mathematical equations, edited with
 3. Tick **Display equation** to put it on its own, centred line.
 4. Click **Insert**.
 
+Open **☰** in the math field to insert a matrix or select and format part of the
+equation. In this menu, **Enter** runs the selected command and **Escape**
+closes the menu so you can continue editing the equation.
+
 You can also simply **type** `$…$` in the text: as soon as the closing `$`
 is typed, `$\frac{a}{b}$` becomes an equation (`$$…$$` gives a display
 equation). Prices such as `$5` are left alone.

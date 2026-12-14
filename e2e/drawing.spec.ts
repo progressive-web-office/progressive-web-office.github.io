@@ -498,7 +498,7 @@ test('DRAW-033 opens a native InkML file, draws another stroke and saves the ann
   await page.getByRole('button', { name: 'Stroke timeline' }).click();
   const dialog = page.getByRole('dialog', { name: 'Stroke timeline' });
   await dialog.getByRole('button', { name: 'Add stroke' }).click();
-  const box = (await dialog.locator('svg').boundingBox())!;
+  const box = (await dialog.getByRole('img', { name: 'Stroke preview' }).boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 5 });
@@ -511,4 +511,27 @@ test('DRAW-033 opens a native InkML file, draws another stroke and saves the ann
   expect(xml).toContain('<trace xml:id="arc">10 10, 25 25</trace>');
   expect(xml.match(/<trace[ >]/g)).toHaveLength(2);
   expect(xml).not.toContain('name="T"');
+});
+
+test('DRAW-036 reads a reopened recording at its sample times and pauses in the gap', async ({page}) => {
+  await openApp(page);
+  const source = '<ink xmlns="http://www.w3.org/2003/InkML"><definitions><timestamp xml:id="session"/><traceFormat xml:id="xyT"><channel name="X"/><channel name="Y"/><channel name="T" units="ms"/></traceFormat><context xml:id="c" traceFormatRef="#xyT" timestampRef="#session"/></definitions>' +
+    '<trace contextRef="#c" timeOffset="0">0 0 0,10 10 100</trace><trace contextRef="#c" timeOffset="800">20 20 0,30 30 100</trace></ink>';
+  await openFile(page,'recording.inkml',source,'application/inkml+xml');
+  await page.getByRole('button',{name:'Replay recorded ink'}).click();
+  const dialog = page.getByRole('dialog',{name:'Replay recorded ink'});
+  const seek = dialog.getByRole('slider');
+  await expect(seek).toHaveAttribute('max','900');
+  await page.clock.install();
+  await dialog.getByRole('button',{name:'Play sequence'}).click();
+  await page.clock.runFor(450);
+  await dialog.getByRole('button',{name:'Pause sequence'}).click();
+  await expect(dialog.locator('svg path')).toHaveCount(1);
+  const value = await seek.inputValue();
+  await page.clock.runFor(600);
+  expect(await seek.inputValue()).toBe(value);
+  await seek.press('End');
+  await expect(dialog.locator('svg path')).toHaveCount(2);
+  await dialog.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

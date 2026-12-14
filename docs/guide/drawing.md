@@ -95,6 +95,15 @@ of each point, so the stroke opens again as it was drawn; its SVG picture
 draws it as a filled outline, which any SVG viewer shows with the same
 varying width.
 
+Full InkML records the time of each freehand sample, including the lift, for
+a mouse, a drawing finger or a pen with either pressure setting. The **T**
+channel counts milliseconds from the start of its stroke. Each trace’s
+**timeOffset** counts milliseconds from the first press in the same editing
+session. Traces in that session share a reference timestamp without a date.
+Reopening the sketch starts another independent clock. Imported XY
+strokes stay untimed, and compact ink
+continues to contain only position and optional pressure.
+
 Once the editor has seen the pen, a **finger no longer draws**: the hand
 resting on the screen leaves no marks, one finger moves the view and two
 fingers zoom. The mouse draws as before.
@@ -159,6 +168,24 @@ in a GRAFCET or a flowchart, or a pipe around a part.
 A component, a text or a shape is **dragged from anywhere inside it** — not
 only from its lines: press in the middle of a resistor or a block and drag.
 The pointer turns into a cross with arrows over what can be moved.
+
+### Save a copy without recorded timing
+
+Open an InkML file and choose **Flatten timeline**. After confirmation,
+save the suggested `-flat.inkml` copy. Removing the recorded point times,
+stroke durations and pauses is irreversible in that copy. The open file
+keeps its timing. The copy keeps the order of the strokes and their points,
+coordinates, pressure, tilt, brush styles, and annotations.
+
+Host applications can use `flattenInkTiming(source)` for InkML with explicit
+numeric samples and for a PWO SVG with a verified drawing digest. It returns
+the original text for supported untimed files and `null` for unsupported
+formats. A host can show the warning, obtain confirmation, and save the copy.
+In an SVG, flattening applies to the current PWO drawing’s ink layer.
+Embedded PNG, JPEG and WebP pictures retain their own media data, including
+any frame timing or metadata. Embedded SVG images, external images and SVG
+imports with their own animation are refused. Plain imported geometry is
+preserved. Free-text annotations and a host’s separate history are preserved.
 
 ### Zoom and move around
 
@@ -436,3 +463,23 @@ The timeline accepts explicit decimal XY pairs with no timing channels,
 groups, context or brush references. Unsupported annotated ink can still be
 previewed. Keep its original file for use with another editor.
 
+### Previewing the order of ink strokes
+
+In the stroke timeline, select a thumbnail to edit that stroke. Zoom in
+to position its points, or type precise XY pairs. Use **Move earlier** and
+**Move later** to change its place. Play shows successive strokes at the chosen
+preview pace. Pause to inspect a step. Playback and zoom leave the InkML
+unchanged. An untimed sketch has no recorded stroke durations.
+
+### Replay a recorded sketch
+
+Open the saved InkML attachment and choose **Replay recorded ink**. Play,
+pause or seek to a position in milliseconds. Drawing two strokes with a pause
+in between plays that pause when both strokes share the same recording clock.
+Opening a diagram that combines ink with labels or shapes lets you replay its
+ink layer while keeping the complete drawing editable.
+
+For example, sketch an outline, add a labelled rectangle inside it and connect
+it to a second object with an arrow. Keep that composition as SVG. A link to
+an independent subdiagram with its own file lifetime and permissions would be
+a separate feature.

@@ -1,3 +1,4 @@
+import { isMediaInclusion } from './media-type';
 /**
  * Format-neutral rich-text document model shared by the DOCX, ODT, Markdown
  * and MDZ readers/writers and by the WYSIWYG editor.
@@ -919,7 +920,7 @@ export function normalizeRuns(runs: Run[]): Run[] {
     }
     if (!run.text) continue;
     const prev = out[out.length - 1];
-    if (prev && isTextRun(prev) && sameFormat(prev, run)) {
+    if (prev && isTextRun(prev) && sameFormat(prev, run) && !isMediaInclusion(run.link)) {
       prev.text += run.text;
     } else {
       out.push({ text: run.text, ...cleanFormat(run) });
