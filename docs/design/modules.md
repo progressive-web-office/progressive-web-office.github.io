@@ -371,3 +371,5 @@ The notebook shares the explorer, tabs, visual editor, frontmatter properties,
 Markdown source and reading view. The native calendar, graph, attachment
 services and plugins require additional host integration. The shell's own
 content policy blocks network requests from embedded note images.
+
+From the vault chooser, select a vault, choose **Supprimer ce coffre**, retype its exact name and confirm. This removes its local notes or KDBX ciphertext, including for a locked vault. Exported files remain available. A concurrent change requires a fresh confirmation.

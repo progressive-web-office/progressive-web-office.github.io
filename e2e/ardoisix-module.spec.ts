@@ -160,3 +160,23 @@ test('MODULE-006 touch editing in an encrypted vault blocks external images and 
     await expect(ui.locator('.note-source')).toHaveValue(text);
   } finally { await context.close(); }
 });
+
+test('MODULE-007 delete a locked local vault only after confirming its exact name', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact:true}).fill('Ciel');
+  await page.getByLabel('Chiffré', {exact:true}).check();
+  await page.getByLabel('Mot de passe', {exact:true}).fill('Exemple synthétique');
+  await page.getByLabel('Confirmer le mot de passe').fill('Exemple synthétique');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await page.getByRole('button',{name:'Changer de coffre'}).click();
+  await page.getByRole('button',{name:'Supprimer ce coffre'}).click();
+  const confirm=page.getByRole('button',{name:'Supprimer définitivement'});
+  await page.getByLabel('Retapez le nom du coffre').fill('ciel');
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Retapez le nom du coffre').fill('Ciel');
+  await confirm.click();
+  await expect(page.getByRole('status')).toContainText('supprimé');
+  await page.reload();
+  await expect(page.getByLabel('Nom du coffre',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Supprimer ce coffre'})).toHaveCount(0);
+});

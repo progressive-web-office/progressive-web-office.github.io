@@ -1049,6 +1049,7 @@ files.
 | MODULE-004 | M | Next | When the user imports a supported password-protected notes/1 file, the notebook shall open a separate named vault and retain its saved Markdown. When the user exports that vault without editing, the file shall be byte-identical to the imported ciphertext. |
 | MODULE-005 | M | Next | When the user creates or opens an encrypted notebook, its password form shall identify the vault by its name and stable KDBX UUID, so a password manager can distinguish saved credentials on the same origin. |
 | MODULE-006 | M | Next | When the user opens a web vault, PWO shall mount the shared desktop notebook with the current vault as its host. The user shall be able to create, edit, save and reopen notes in visual, Markdown and reading modes. If the shared view cannot load or save, the user shall retain access to the vault or the open draft. |
+| MODULE-007 | M | Next | When the user confirms the selected web vault’s exact name in the vault chooser, PWO shall remove that local clear or encrypted vault. Cancelling or confirming a stale selection shall preserve its data. |
 
 ## 10. Out of scope (Won't, this time)
 
