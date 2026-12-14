@@ -1,8 +1,9 @@
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import type { ManifestTransform } from 'workbox-build';
 import { VitePWA } from 'vite-plugin-pwa';
 import { SANDBOX_BOOTSTRAP } from './src/code/sandbox-html.ts';
 import { runtimeDependencies } from './src/app/dependencies.ts';
@@ -159,6 +160,24 @@ const embedEntry = (): Plugin => ({
   },
 });
 
+// PLT-011: start a clean, verified precache when upgrading from the legacy worker.
+const shellCache = 'pwo-static';
+// The worker and its repair manifest must update together, even across a cached script import.
+const shellScript = `pwo-shell-${Date.now().toString(36)}.js`;
+const verifyShell: ManifestTransform = (manifest) => {
+  const files = [];
+  for (const entry of manifest) {
+    if (entry.url !== 'index.html' && !/^(?:embed\.js|assets\/[^/]+\.(?:js|css))$/.test(entry.url)) continue;
+    const digest = createHash('sha256').update(readFileSync(resolve('dist', entry.url))).digest();
+    entry.integrity = 'sha256-' + digest.toString('base64');
+    entry.revision ??= digest.toString('hex');
+    files.push([entry.url, entry.revision, entry.integrity]);
+  }
+  const worker = readFileSync(resolve(import.meta.dirname, 'scripts/repair-shell-worker.js'), 'utf8');
+  writeFileSync(resolve('dist', shellScript), `self.pwoShell = ${JSON.stringify({ cachePrefix: shellCache, files })};\n${worker}`);
+  return { manifest };
+};
+
 export default defineConfig({
   base: './',
   define: {
@@ -230,11 +249,13 @@ export default defineConfig({
         } as object),
       },
       workbox: {
+        cacheId: shellCache,
+        manifestTransforms: [verifyShell],
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,bcmap,pfb,ttf}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The Python runtime (~13 MB) and the TypeScript language service (~4 MB)
         // are cached on first use instead (CODE-002, CODE-008).
-        globIgnores: ['pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**', 'assets/ts.worker-*.js', 'assets/lib.*.d-*.js'],
+        globIgnores: ['docs/**', 'pwo-shell-*.js', 'pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**', 'assets/ts.worker-*.js', 'assets/lib.*.d-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('/pyodide/') && url.origin === self.location.origin,
@@ -261,7 +282,7 @@ export default defineConfig({
         navigateFallback: 'index.html',
         // The documentation is published under /docs/ on the same origin.
         navigateFallbackDenylist: [/\/docs(\/|$)/],
-        importScripts: ['share-target.js'],
+        importScripts: ['share-target.js', shellScript],
       },
     }),
   ],

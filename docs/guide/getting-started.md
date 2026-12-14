@@ -28,6 +28,15 @@ Where the browser supports the File Handling API, the installed app registers
 itself for the supported file types, so you can open a file with
 *Open with → Progressive Web Office* from your operating system.
 
+### Recovering a blank installed app
+
+Open [the public recovery page](https://progressive-web-office.github.io/docs/recover.html) in the same browser profile as
+the installed app while connected to the internet. Save any work in other PWO
+windows, then choose **Repair the offline application**. Wait for **Open PWO**.
+The repair verifies application files in PWO's offline cache and fetches a fresh
+copy of damaged files. Local notebooks, drafts, settings and attachments stay
+on the device. For a self-hosted installation, open `docs/recover.html` under the application URL.
+
 ## Start screen
 
 The start screen offers:

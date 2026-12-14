@@ -48,7 +48,8 @@ jobs:
         run: npm run docs:build
       - name: Assemble site
         run: |
-          cp -r docs/.vitepress/dist dist/docs
+          mkdir -p dist/docs
+          cp -R docs/.vitepress/dist/. dist/docs/
           touch dist/.nojekyll
       - uses: actions/configure-pages@v5
         with:
