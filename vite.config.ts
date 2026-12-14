@@ -1,3 +1,4 @@
+import { devNotebook, notebookFiles } from './scripts/ardoisix-shell.ts';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -166,6 +167,9 @@ const embedEntry = (): Plugin => ({
         : { fileName: f.fileName, type: 'asset' },
     );
     const manifest = embedManifest(files, { api: EMBED_API, version: PKG.version, commit: gitCommit() });
+    for (const [file, source] of notebookFiles(manifest.styles)) {
+      this.emitFile({ type: 'asset', fileName: 'ardoisix-shell/' + file, source });
+    }
     this.emitFile({ type: 'asset', fileName: 'embed-manifest.json', source: `${JSON.stringify(manifest, null, 2)}\n` });
   },
 });
@@ -204,6 +208,7 @@ export default defineConfig({
   plugins: [
     csp(),
     embedEntry(),
+    devNotebook(),
     pdfjsAssets(),
     pyodideAssets(),
     VitePWA({
@@ -291,7 +296,7 @@ export default defineConfig({
         ],
         navigateFallback: 'index.html',
         // The documentation is published under /docs/ on the same origin.
-        navigateFallbackDenylist: [/\/docs(\/|$)/],
+        navigateFallbackDenylist: [/\/docs(\/|$)/, /\/ardoisix-shell(\/|$)/],
         importScripts: ['share-target.js', shellScript],
       },
     }),

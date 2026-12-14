@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Open browser vaults in the shared Ardoisix desktop notebook, with visual editing, Markdown, reading, properties, tabs and a conflict-safe return to PWO (MODULE-006).
+
 - Identify each encrypted Ardoisix vault to password managers by its name and stable KDBX UUID (MODULE-005).
 - Exchange saved Markdown notes in new encrypted Ardoisix vaults via password-protected .kdbx files (MODULE-004).
 - Open a local .base definition in the Ardoisix explorer to list and open matching saved notes with the shared Rust engine (MODULE-003).

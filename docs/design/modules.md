@@ -357,3 +357,17 @@ user, not bundled. Every bundled dependency is checked (REUSE, SPDX).
 2. The user validates this note.
 3. EARS requirements on both sides, then tests and code, one feature per
    pull request.
+
+### Shared Ardoisix notebook
+
+After a vault opens, PWO loads the desktop notebook frontend in its own document
+and supplies the selected web vault's note operations. Both clear and encrypted
+vaults use this path. The browser package retains the password and handles
+persistence. The editor receives note IDs, Markdown and opaque revisions. A
+failed save keeps the workspace open when switching vaults, exporting, or
+returning home. The Markdown-only editor remains available for recovery.
+
+The notebook shares the explorer, tabs, visual editor, frontmatter properties,
+Markdown source and reading view. The native calendar, graph, attachment
+services and plugins require additional host integration. The shell's own
+content policy blocks network requests from embedded note images.
