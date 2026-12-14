@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Bring the shared Ardoisix calendar and note links into the web notebook, with a compact vault menu, first-note creation and mobile pane navigation (MODULE-008).
+
 - Delete a selected local Ardoisix vault, clear or encrypted, by confirming its exact name (MODULE-007).
 
 - Open browser vaults in the shared Ardoisix desktop notebook, with visual editing, Markdown, reading, properties, tabs and a conflict-safe return to PWO (MODULE-006).

@@ -54,11 +54,13 @@ Choose **Ardoisix (experimental)** on the start screen. Give each vault a name a
 
 For encrypted vaults the password manager can save **Vault name (UUID)** as the username. Choose the matching entry to fill both the identity and password. The UUID belongs to the file and stays the same when transferred. If you give an imported copy a local alias, that alias appears before the UUID.
 
-Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Save all drafts in a new encrypted vault, then choose **Exporter le coffre chiffré** to download a password-protected copy. From **Mes coffres**, choose **Importer un coffre chiffré (.kdbx)** and enter the file password. If the name already exists, choose another local name. Each import creates an independent copy.
+In an empty vault, choose **Créer la première note** in the middle of the workspace. On desktop the explorer, editor and context panel appear side by side. The calendar opens existing daily notes. Incoming and outgoing links use saved Markdown in the open vault. On a narrow screen, **Notes**, **Éditeur** and **Contexte** switch between these areas while retaining the draft.
+
+Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Actions du coffre → Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Save all drafts in a new encrypted vault, then choose **Exporter le coffre chiffré** to download a password-protected copy. From **Mes coffres**, choose **Importer un coffre chiffré (.kdbx)** and enter the file password. If the name already exists, choose another local name. Each import creates an independent copy.
 
 The shared `notes/1` format carries Markdown notes up to 16 MiB per encrypted file. The native file adapter and the web notebook have exchanged a synthetic file in both directions. Attachments, plain vault export and migration of earlier encrypted vaults are outside this version.
 
-Choose **Ouvrir une vue .base** in the explorer and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This edition lists paths and does not render custom columns or cards. The definition and results stay in memory.
+Choose **Ouvrir une vue .base** under **Actions du coffre** in the shared workspace and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This edition lists paths and does not render custom columns or cards. The definition and results stay in memory.
 
 For example, save this definition as `terrain.base` and open it to find notes with the `terrain` tag:
 
