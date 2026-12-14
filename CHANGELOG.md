@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Offer occurrence-specific attachment actions for images and audio/video inclusions, and inspect existing empty drawings (EMBED-030, DRAW-039, embedding API 1.19.0).
+
 - Report explicit removal of the final drawing object or InkML trace to embedded editors (DRAW-038, embedding API 1.18.0).
 
 - Expose the pressure outline of a replay frame for host applications (embedding API 1.17.0).

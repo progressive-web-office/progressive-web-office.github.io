@@ -181,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.18.0`. It follows
+The embedding API version is `1.19.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -212,6 +212,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `CalendarView` | The calendar |
 | `CanvasView` | The canvas (JSON Canvas) |
 | `editDrawing` | `editDrawing(host, text, { tool, full, title, ink, sketch })`: the drawing editor on the text of an SVG file, a drawing made here, another SVG (its simple shapes editable), the text of an InkML file (its strokes, the freehand tool chosen unless `tool` says otherwise) or `null` for a new drawing; `tool` the tool at the start (`'free'` to draw at once), `full` the whole window (DRAW-022). A drawing changed by another program since it was saved asks first, in the page, whether to start from the SVG as it is or to keep the drawing; cancelled, it resolves with `null` (DRAW-026). Resolves with the text to write back: InkML while a drawing opened from InkML holds only strokes, else the standalone SVG (`drawingFormat` tells which), or `null` when the user cancels; the host reads and writes the file (since 1.5.0). `ink: 'compact'` writes that InkML for a sketch kept in a note: the channels X, Y and F only, coordinates rounded to 0.1 and pressure to 0.01, a single `ink` element without XML declaration nor whitespace; `ink: 'full'`, the default, keeps every channel the pen gave (since 1.7.0). `sketch: true` opens it with the sketch bar (DRAW-027) in place of the toolbar and the properties: pen, eraser, lasso, hand, eight colours and any colour, four widths, a pressure toggle, undo, redo, zoom, fit to the view, recentre, clear, *More tools* for the full rows, and ✕ to finish as Done does; Ordinary InkML opens with it unless `sketch: false` is given (since 1.9.0) |
+| `drawingContent` | Inspect an existing SVG or InkML source for an empty-drawing placeholder (DRAW-039, since 1.19.0). |
 | `drawingFormat` | `drawingFormat(text)`: `'svg'` or `'inkml'` by the root element of the text (an `ink` element of the InkML namespace), `null` for anything else; at once, without a promise (since 1.5.0) |
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
@@ -238,7 +239,35 @@ A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
 
+### Attachment actions in a note
+
+A direct audio/video inclusion has an actions button and a context menu. The image
+context menu uses the same occurrence checks. To integrate a custom menu,
+call `editor.attachmentAt(element)` **when opening it** with the clicked image,
+player, or child of a directly embedded media widget. An undefined result means
+there is no supported occurrence. The returned handle exposes `ref` (file
+reference or null), and synchronous `removeReference()` returning `removed`,
+`stale` or `readOnly`. Discard the handle when the menu closes. Selection
+changes are harmless; an edit, permission or mode change, or a destroyed
+editor invalidates the action. Nested, read-only previews have no handle.
+Removing a reference dispatches one undoable edit and leaves its file alone.
+
+The built-in file action delegates to the optional `linkedFiles().delete(src)`
+for local references. The host resolves the path relative to the note, checks vault
+identity and file revision, confirms, and returns `deleted` or `cancelled` (or
+rejects on failure). Only `deleted` permits removing the captured occurrence.
+If completion is stale, the file has already been deleted and the note is left
+alone. Undo restores the note reference only. The host retains responsibility
+for other notes, files and pending saves.
+
 ### Completing a drawing edit
+
+For existing files or fenced blocks, `drawingContent(source)` returns
+`empty`, `present`, `unsupported` or `invalid`. Show a selectable placeholder
+on `empty`. Metadata may still be present. The function checks PWO composite
+SVG, basic SVG roots containing plain shapes or descriptions, supported flat XY InkML and reproducible PWO ink.
+Other valid XML or unrecognised drawing payloads return `unsupported`.
+This classification describes the source independently of a user's edit.
 
 Pass the original file text (or `null` to create a diagram) to `editDrawingResult`.
 The promise rejects for invalid or unsupported source or editor failure. Handle its successful results separately:

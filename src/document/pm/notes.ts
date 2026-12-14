@@ -12,7 +12,16 @@ import type { Language } from '@codemirror/language';
 import { sanitizeHtml } from '../sanitize-html';
 import { CELL_LANGS } from '../code-langs';
 import type { CodeLang } from '../model';
+import { isMediaInclusion } from '../media-type';
+import { t } from '../../i18n';
 import { renderEmbed, type EmbedContext } from '../embeds';
+
+// Only widgets mounted for a direct document inclusion receive an editable range.
+const mediaRanges = new WeakMap<Element, () => { from: number; to: number; ref: string } | undefined>();
+export function mediaRangeAt(target: Element) {
+  const widget = target.closest('.note-embed');
+  return widget ? mediaRanges.get(widget)?.() : undefined;
+}
 
 const MARKER = /^\[!([A-Za-z][\w-]*)\]([+-])/;
 const CALLOUT = /^\[!([A-Za-z][\w-]*)\]/;
@@ -113,28 +122,38 @@ function decorate(state: EditorState, toggled: Set<number>, embeds?: () => Embed
     }
     // MD-027, MD-028: embeds (`![[note]]`, `![[file.pdf]]`) shown after their link.
     if (embeds) {
-      let last: string | undefined;
+      let start = 0;
       node.forEach((child, offset, index) => {
-        const href = child.marks.find((m) => m.type.name === 'link')?.attrs.href as string | undefined;
-        const ref = href?.startsWith('wiki:!') ? href.slice('wiki:!'.length) : undefined;
-        const next = index + 1 < node.childCount ? node.child(index + 1).marks.find((m) => m.type.name === 'link')?.attrs.href : undefined;
-        if (ref && (next !== href || index + 1 === node.childCount) && last !== `${pos}:${offset}`) {
-          const end = pos + 1 + offset + child.nodeSize;
-          last = `${pos}:${offset}`;
-          out.push(
-            Decoration.widget(
-              end,
-              () => {
-                const ctx = embeds();
-                if (ctx) return renderEmbed(ref, ctx);
-                const span = document.createElement('span');
-                span.hidden = true;
-                return span;
-              },
-              { side: 1, key: `embed-${ref}`, ignoreSelection: true, stopEvent: () => true },
-            ),
-          );
-        }
+        const mark = child.marks.find(m => m.type.name === 'link');
+        const href = mark?.attrs.href as string | undefined;
+        if (!mark || !href?.startsWith('wiki:!')) return;
+        const previous = index > 0 ? node.child(index - 1) : undefined;
+        if (!previous || !mark.isInSet(previous.marks)) start = offset;
+        if (index + 1 < node.childCount && mark.isInSet(node.child(index + 1).marks)) return;
+        const ref = href.slice(6);
+        const length = offset + child.nodeSize - start;
+        out.push(Decoration.widget(pos + 1 + offset + child.nodeSize, (_view, getPos) => {
+          const ctx = embeds();
+          if (!ctx) return document.createElement('span');
+          const el = renderEmbed(ref, ctx);
+          if (isMediaInclusion(href) && mark.attrs.occurrence != null) {
+            mediaRanges.set(el, () => {
+              const end = getPos();
+              return end === undefined ? undefined : { from: end - length, to: end, ref };
+            });
+            if (ctx.attachmentMenu) {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'attachment-actions';
+              button.textContent = '⋮';
+              button.title = t('attachment.actions');
+              button.setAttribute('aria-label', button.title);
+              button.onclick = () => ctx.attachmentMenu!(button);
+              el.querySelector('.note-embed-head')?.append(button);
+            }
+          }
+          return el;
+        }, { side: 1, marks: [], key: JSON.stringify(['embed', ref, mark.attrs.occurrence, length]), ignoreSelection: true, stopEvent: () => true }));
       });
     }
     // MD-021: code coloured by its language.

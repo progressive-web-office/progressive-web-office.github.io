@@ -335,3 +335,25 @@ describe('DRAW-038 explicit completion of a drawing edit', () => {
   });
 
 });
+
+describe('DRAW-039 existing drawing content', () => {
+  it('distinguishes empty, present (including invisible geometry), invalid XML and an unsupported profile', async () => {
+    const { drawingContent } = await import('../src/draw/embed-api');
+    const ns = 'xmlns="http://www.w3.org/2003/InkML"';
+    expect(drawingContent('<ink '+ns+'/>')).toBe('empty');
+    expect(drawingContent('<ink '+ns+'><annotation>still here</annotation></ink>')).toBe('empty');
+    expect(drawingContent('<ink '+ns+'><trace>0 0</trace></ink>')).toBe('present');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>')).toBe('empty');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><title>Keep this title</title></svg>')).toBe('empty');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><rect width="0" height="0" opacity="0"/></svg>')).toBe('present');
+    const scene=emptyDrawing();
+    expect(drawingContent(toSvg(scene))).toBe('empty');
+    scene.shapes.push({id:'invisible',kind:'rect',x:0,y:0,w:0,h:0,opacity:0});
+    expect(drawingContent(toSvg(scene))).toBe('present');
+    expect(drawingContent('<svg xmlns="http://www.w3.org/2000/svg"><defs/></svg>')).toBe('unsupported');
+    expect(drawingContent('<ink '+ns+'><traceGroup/></ink>')).toBe('unsupported');
+    expect(drawingContent('<not-ink/>')).toBe('unsupported');
+    expect(drawingContent('<ink')).toBe('invalid');
+    expect(drawingContent('')).toBe('invalid');
+  });
+});

@@ -7,6 +7,7 @@ import type { Tool } from './editor';
 import { drawingStatus } from './digest';
 import { fromInkml, INKML_NS, toInkml } from './inkml';
 import type { Drawing } from './model';
+import { canEditInkTimeline, InkTimeline } from './ink-timeline';
 import { drawingFromSvg } from './open';
 import { fromSvg, isDrawing, pictureSvg, toSvg } from './svg';
 
@@ -98,6 +99,48 @@ async function editModel(host: HTMLElement, initial: Drawing | undefined, ink: b
   return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}) });
 }
 
+/**
+ * DRAW-039: inspect existing source without opening an editor. Empty means zero
+ * graphic objects or traces; it neither discards metadata nor authorises deletion.
+ */
+export function drawingContent(source: string): 'empty' | 'present' | 'unsupported' | 'invalid' {
+  if (!source.trim()) return 'invalid';
+  const doc = new DOMParser().parseFromString(source, 'application/xml');
+  // Chromium/WebKit insert an XHTML parser error, Firefox uses its own namespace.
+  if ([...doc.getElementsByTagNameNS('*', 'parsererror')].some(el =>
+    el.namespaceURI === 'http://www.w3.org/1999/xhtml' || el.namespaceURI === 'http://www.mozilla.org/newlayout/xml/parsererror.xml')) return 'invalid';
+  if (doc.doctype || [...doc.childNodes].some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE)) return 'unsupported';
+  const root = doc.documentElement;
+  try {
+    if (root.namespaceURI === INKML_NS && root.localName === 'ink') {
+      if (canEditInkTimeline(source)) {
+        // The timeline tolerates character data at root level. For inspection
+        // reject unrecognised data instead of reporting the drawing empty.
+        if ([...root.childNodes].some(n => (n.nodeType === 3 || n.nodeType === 4) && n.textContent?.trim())) return 'unsupported';
+        return new InkTimeline(source).traces.length ? 'present' : 'empty';
+      }
+      const model = fromInkml(source);
+      if (toInkml(model) !== source && toInkml(model, { compact: true }) !== source) return 'unsupported';
+      return model.shapes.length ? 'present' : 'empty';
+    }
+    if (root.namespaceURI === SVG_NS && root.localName === 'svg') {
+      const children = [...root.children];
+      const plain = [...root.attributes].every(a => ['xmlns', 'width', 'height', 'viewBox', 'version'].includes(a.name)) &&
+        [...root.childNodes].every(n => n.nodeType === 1 || n.nodeType === 8 || (n.nodeType === 3 && !n.textContent?.trim()));
+      const descriptions = (el: Element) => el.localName === 'title' || el.localName === 'desc';
+      if (plain && children.every(el => el.namespaceURI === SVG_NS && !el.children.length &&
+          (descriptions(el) || ['rect', 'circle', 'ellipse', 'line', 'polygon', 'polyline', 'path', 'text', 'image'].includes(el.localName)))) {
+        return children.some(el => !descriptions(el)) ? 'present' : 'empty';
+      }
+      const model = fromSvg(source);
+      if (toSvg(model) === source) return model.shapes.length ? 'present' : 'empty';
+    }
+  } catch {
+    // Valid XML with an unrecognised or damaged drawing payload.
+  }
+  return 'unsupported';
+}
+
 /** An emptied result authorises no file operation. The original source stays with the caller. */
 export type DrawingEditResult =
   | { status: 'cancelled' }
@@ -118,7 +161,6 @@ export async function editDrawingResult(host: HTMLElement, source: string | null
       // The digest omits metadata and comments. Only accept the complete writer output here.
       if (toSvg(initial) !== source) throw unsupported();
     } else if (format === 'inkml') {
-      const { canEditInkTimeline, InkTimeline } = await import('./ink-timeline');
       if (canEditInkTimeline(source)) {
         const { editInkTimeline } = await import('./ink-timeline-editor');
         const result = await editInkTimeline(host, source, options.title, true);

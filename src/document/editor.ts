@@ -12,7 +12,7 @@ import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColum
 import { editCaption, pickReference, seqWord, type ReferenceTarget } from './xref-dialog';
 import { manageReferences, pickCitation } from './bib-dialog';
 import { citationsOf, type Citations } from './bibliography';
-import { redo, undo } from 'prosemirror-history';
+import { closeHistory, redo, undo } from 'prosemirror-history';
 import { applyDocumentParts, documentParts, type CollabAdapter, type PeerCursor } from '../collab/parts';
 import { documentTools, type AgentTool } from '../ai/tools';
 import type { PrintSettings } from '../print/settings';
@@ -73,7 +73,7 @@ import { writingKey, writingPlugin } from './pm/writing-plugin';
 import { completionPlugin } from './pm/complete';
 import { noteTagsPlugin, refreshNoteTags } from './pm/note-tags';
 import { calloutPlugin } from './pm/callouts';
-import { notesPlugin, showBlock } from './pm/notes';
+import { mediaRangeAt, notesPlugin, showBlock } from './pm/notes';
 import { markRevealed, revealPlugin } from './pm/reveal';
 import { loadToolbarMode, toolGroup } from '../app/tool-groups';
 import { insertSnippet, snippetStopsPlugin } from './pm/snippet-stops';
@@ -176,8 +176,15 @@ const INPUT_ICONS: Record<InputKind, string> = { text: '▭', checkbox: '☑', d
 const kindLabelOf = (kind: InputKind): string => t(`form.kind.${kind}`);
 const FIELD_ICONS: Record<FieldKind, string> = { date: '📅', time: '🕒', page: '#', pages: 'Σ', title: 'T', author: '👤', filename: '📄' };
 
+export interface AttachmentOccurrence {
+  readonly ref: string | null;
+  removeReference(): 'removed' | 'stale' | 'readOnly';
+}
+
 export class DocumentEditor implements EditorView {
   readonly element: HTMLElement;
+  private attachmentRevision = 0;
+  private deletingAttachment = false;
   private readonly page: HTMLElement;
   readonly view: PmView;
   private readonly styleSelect: HTMLSelectElement;
@@ -318,6 +325,7 @@ export class DocumentEditor implements EditorView {
         scroller,
         view: () => this.view,
         setReviewing: (on) => {
+          this.attachmentRevision++;
           this.reviewing = on;
           this.view.setProps({});
           this.updateToolbar();
@@ -589,6 +597,7 @@ export class DocumentEditor implements EditorView {
       this.sourcePane?.destroy();
       this.sourcePane = undefined;
     }
+    this.attachmentRevision++;
     this.mode = mode;
     this.element.classList.toggle('source-mode', mode === 'source');
     this.element.classList.toggle('reading-mode', mode === 'reading');
@@ -883,6 +892,7 @@ export class DocumentEditor implements EditorView {
     }
     const state = this.view.state.apply(tr);
     this.view.updateState(state);
+    if (tr.docChanged && tr.getMeta(REMOTE)) this.attachmentRevision++;
     if (tr.docChanged && !tr.getMeta(REMOTE)) this.changed();
     else if (tr.selectionSet) this.statusSoon();
     if (tr.docChanged) this.springsSoon();
@@ -1131,6 +1141,12 @@ export class DocumentEditor implements EditorView {
   private showContextMenu(x: number, y: number, target: HTMLElement | null): boolean {
     const view = this.view;
     const editable = !this.readOnly && !this.reviewing;
+    if (target?.closest('.note-embed')) {
+      const occurrence = this.captureAttachment(target);
+      if (!occurrence || !occurrence.current()) return false;
+      openContextMenu(x, y, this.attachmentActions(occurrence), { label: t('attachment.actions'), returnFocus: target.closest('button') ?? view.dom });
+      return true;
+    }
     // A code cell under the pointer.
     const cellEl = target?.closest<HTMLElement>('.code-cell');
     const cellPos = cellEl ? cellHandle(cellEl)?.getPos() : undefined;
@@ -1208,6 +1224,7 @@ export class DocumentEditor implements EditorView {
     const imgEl = target?.closest<HTMLElement>('img');
     const imgPos = imgEl && this.view.dom.contains(imgEl) ? view.posAtDOM(imgEl, 0) : undefined;
     const imgNode = imgPos !== undefined ? view.state.doc.nodeAt(imgPos) : null;
+    const pictureOccurrence = imgEl ? this.captureAttachment(imgEl) : undefined;
     if (imgNode?.type === schema.nodes.image && imgPos !== undefined && imgNode.attrs.image && editable) {
       entries.push(
         { title: t('ctx.picture') },
@@ -1222,14 +1239,14 @@ export class DocumentEditor implements EditorView {
             ]
           : []),
         { label: t('picture.describe'), icon: '🏷', run: () => void this.describeImage(imgPos, imgNode) },
-        // IMG-010: out of the note, its file left alone.
-        { label: t('picture.remove'), icon: '✂', run: () => this.removePicture(imgPos, imgNode) },
-        // EMBED-016: its file deleted, when the storage asks the user itself.
+        ...(pictureOccurrence ? this.attachmentActions(pictureOccurrence) : []),
         // EMBED-025: its file renamed or moved, when the storage makes the links of the notes follow.
         ...(linkedSrc(imgNode) !== undefined && this.ctx.linkedFiles?.()?.rename ? [{ label: t('picture.renameFile'), icon: '✎', run: () => void this.renamePictureFile(imgNode) }] : []),
-        ...(linkedSrc(imgNode) !== undefined && this.ctx.linkedFiles?.()?.delete ? [{ label: t('picture.deleteFile'), icon: '🗑', run: () => void this.deletePictureFile(imgPos, imgNode) }] : []),
         'separator',
       );
+    }
+    if (pictureOccurrence && !imgNode?.attrs.image && editable) {
+      entries.push({ title: t('ctx.picture') }, ...this.attachmentActions(pictureOccurrence), 'separator');
     }
     // FORM-003: a form field under the pointer.
     const inputEl = target?.closest<HTMLElement>('.form-input');
@@ -2205,6 +2222,7 @@ export class DocumentEditor implements EditorView {
       const author = await askAuthor(t('comment.yourName'));
       this.tracking = author ? { author } : {};
     }
+    this.attachmentRevision++;
     this.trackButton.setAttribute('aria-pressed', String(!!this.tracking));
     this.element.classList.toggle('tracking', !!this.tracking);
     this.ctx.statusChanged();
@@ -2245,7 +2263,7 @@ export class DocumentEditor implements EditorView {
       if (otherIsNewer) for (const [key, res] of other.resources) if (!this.doc.resources.has(key)) this.doc.resources.set(key, res);
       this.replaceBlocks(result.doc.blocks, false, true);
       this.changesPanel.refresh();
-      this.ctx.changed();
+      this.noteChanged();
       // Told once the work is done, not while the document is busy.
       void tell(
         [t('compare.done', { inserted: result.inserted, deleted: result.deleted, paragraphs: result.paragraphs }), result.otherBlocks ? t('compare.otherBlocks', { n: result.otherBlocks }) : '', t('compare.howTo')].filter(Boolean).join('\n\n'),
@@ -2355,7 +2373,7 @@ export class DocumentEditor implements EditorView {
     if (tr.docChanged) this.view.dispatch(tr);
     this.renderNamedStyles();
     if (choice.apply) this.command(setNamedStyle(choice.apply));
-    this.ctx.changed();
+    this.noteChanged();
     this.refocus();
   }
 
@@ -2372,6 +2390,7 @@ export class DocumentEditor implements EditorView {
   private review!: DocReview;
 
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnly !== readOnly) this.attachmentRevision++;
     this.readOnly = readOnly;
     this.element.classList.toggle('read-only', readOnly);
     this.view.setProps({});
@@ -2430,6 +2449,10 @@ export class DocumentEditor implements EditorView {
     if (!load) return undefined;
     const keep = (url: string): void => void this.urls.set(`embed:${url}`, url);
     return {
+      attachmentMenu: button => {
+        const { left, bottom } = button.getBoundingClientRect();
+        this.showContextMenu(left, bottom, button);
+      },
       load: (target) => load(target),
       labels: { open: t('embed.open'), missing: (name) => t('embed.missing', { name }), loop: t('embed.loop'), loading: t('embed.loading') },
       open: (ref) => void this.ctx.openLink?.(`wiki:${ref}`),
@@ -2596,7 +2619,7 @@ export class DocumentEditor implements EditorView {
         this.renderFurniture();
         this.renderNamedStyles();
         this.referencesChanged();
-        this.ctx.changed();
+        this.noteChanged();
       },
     };
   }
@@ -2849,8 +2872,13 @@ export class DocumentEditor implements EditorView {
     return undefined;
   }
 
-  private changed(): void {
+  private noteChanged(): void {
+    this.attachmentRevision++;
     this.ctx.changed();
+  }
+
+  private changed(): void {
+    this.noteChanged();
     this.statusSoon();
   }
 
@@ -3210,27 +3238,76 @@ export class DocumentEditor implements EditorView {
     return { attrs: { src }, name: src.split('/').pop() ?? src };
   }
 
-  /** IMG-010: a picture out of the note; its file, if any, stays. */
-  private removePicture(pos: number, node: PmNode): void {
-    const at = this.findPicture(pos, node);
-    if (at === undefined) return;
-    this.view.dispatch(this.view.state.tr.delete(at, at + this.view.state.doc.nodeAt(at)!.nodeSize));
-    this.refocus();
+  /** EMBED-030: a one-use handle for this occurrence in the mounted note. */
+  attachmentAt(target: Element): AttachmentOccurrence | undefined {
+    return this.captureAttachment(target);
   }
 
-  /** EMBED-016: the file of a picture deleted by the storage, which asks the user; once deleted, the picture leaves the note. */
-  private async deletePictureFile(pos: number, node: PmNode): Promise<void> {
-    const src = linkedSrc(node);
-    const remove = this.ctx.linkedFiles?.()?.delete;
-    if (src === undefined || !remove) return;
-    let answer: 'deleted' | 'cancelled';
-    try {
-      answer = await remove(src);
-    } catch (err) {
-      this.ctx.notify?.((err as Error).message);
-      return;
+  private captureAttachment(target: Element) {
+    const view = this.view;
+    if (view.isDestroyed || !view.dom.contains(target)) return undefined;
+    const doc = view.state.doc;
+    let from: number, to: number, ref: string | null;
+    if (target.closest('.note-embed')) {
+      const range = mediaRangeAt(target);
+      if (!range) return undefined;
+      ({ from, to } = range);
+      ref = range.ref.split('#', 1)[0]!;
+    } else {
+      const image = target.closest('img');
+      if (!image) return undefined;
+      from = view.posAtDOM(image, 0);
+      const node = doc.nodeAt(from);
+      if (node?.type !== schema.nodes.image || view.nodeDOM(from) !== image) return undefined;
+      to = from + node.nodeSize;
+      ref = linkedSrc(node) ?? null;
     }
-    if (answer === 'deleted') this.removePicture(pos, node);
+    const revision = this.attachmentRevision;
+    const file = this.ctx.fileName?.();
+    const available = () => !view.isDestroyed && view.dom.isConnected && view.state.doc === doc &&
+      this.attachmentRevision === revision && this.ctx.fileName?.() === file;
+    const writable = () => !this.readOnly && !this.reviewing && !this.tracking && this.editing && view.editable;
+    const current = () => available() && writable();
+    const removeReference = (): 'removed' | 'stale' | 'readOnly' => {
+      if (!available()) return 'stale';
+      if (!writable()) return 'readOnly';
+      const removal = closeHistory(view.state.tr).delete(from, to);
+      view.dispatch(removal);
+      if (view.isDestroyed || !view.state.doc.eq(removal.doc)) return 'stale';
+      view.dispatch(closeHistory(view.state.tr));
+      return 'removed';
+    };
+    return { ref, current, removeReference };
+  }
+
+  private attachmentActions(occurrence: AttachmentOccurrence & { current(): boolean }): MenuAction[] {
+    const entries: MenuAction[] = [{
+      label: t('picture.remove'), icon: '✂', disabled: !occurrence.current(),
+      run: () => {
+        if (occurrence.removeReference() === 'removed') this.refocus();
+        else this.ctx.notify?.(t('attachment.changed'));
+      },
+    }];
+    const src = occurrence.ref;
+    const files = src && isRelativeImage(src) && !/^[\\/]/.test(src) ? this.ctx.linkedFiles?.() : undefined;
+    if (src && files?.delete) entries.push({
+      label: t('picture.deleteFile'), icon: '🗑', disabled: !occurrence.current() || this.deletingAttachment,
+      run: async () => {
+        if (this.deletingAttachment || !occurrence.current()) return;
+        this.deletingAttachment = true;
+        try {
+          if (await files.delete!(src) === 'deleted') {
+            if (occurrence.removeReference() === 'removed') this.refocus();
+            else this.ctx.notify?.(t('attachment.deletedStale'));
+          }
+        } catch (error) {
+          this.ctx.notify?.(error instanceof Error ? error.message : String(error));
+        } finally {
+          this.deletingAttachment = false;
+        }
+      },
+    });
+    return entries;
   }
 
   /**
@@ -3267,20 +3344,6 @@ export class DocumentEditor implements EditorView {
     });
     if (tr.docChanged) this.view.dispatch(tr);
     this.refocus();
-  }
-
-  /** Where the picture `node` (found at `pos`) is now: there, else the first picture with its link and its bytes. */
-  private findPicture(pos: number, node: PmNode): number | undefined {
-    const doc = this.view.state.doc;
-    const same = (n: PmNode | null | undefined): boolean => n?.type === schema.nodes.image && n.attrs.image === node.attrs.image && n.attrs.src === node.attrs.src;
-    if (pos < doc.content.size && same(doc.nodeAt(pos))) return pos;
-    let found: number | undefined;
-    doc.descendants((n, p) => {
-      if (found !== undefined) return false;
-      if (same(n)) found = p;
-      return true;
-    });
-    return found;
   }
 
   /** IMG-007, IMG-008: the metadata of a picture of the document, changed without re-encoding it; undone like any change. */
