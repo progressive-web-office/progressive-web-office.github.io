@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-test('MODULE-001 / MODULE-002 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
+test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Ardoisix (experimental)', exact: true }).click();
   await expect(page).toHaveURL(/\?module=ardoisix$/);
@@ -10,6 +10,10 @@ test('MODULE-001 / MODULE-002 open the notebook from PWO and recover saved Markd
   await page.getByLabel('Nom du coffre').fill('Projet synthétique');
   await page.getByLabel('Chiffré',{exact:true}).check();
   await expect(page.getByText(/vos notes chiffrées seront irrécupérables/)).toBeVisible();
+  const login = page.getByRole('textbox', { name: 'Identifiant du coffre' });
+  await expect(login).toHaveAttribute('autocomplete', 'username');
+  const username = await login.inputValue();
+  expect(username).toMatch(/^Projet synthétique \([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\)$/);
   await page.getByLabel('Mot de passe', {exact:true}).fill('Test carnet synthétique');
   await page.getByLabel('Confirmer le mot de passe').fill('Test carnet synthétique');
   await page.getByRole('button', {name:'Créer le carnet'}).click();
@@ -19,6 +23,7 @@ test('MODULE-001 / MODULE-002 open the notebook from PWO and recover saved Markd
   await page.getByRole('button', {name:'Enregistrer', exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('Note enregistrée.');
   await page.reload();
+  await expect(login).toHaveValue(username);
   await page.getByLabel('Mot de passe', {exact:true}).fill('Test carnet synthétique');
   await page.getByRole('button', {name:'Ouvrir le carnet'}).click();
   await page.getByRole('button', {name:'Choisir une note'}).click();

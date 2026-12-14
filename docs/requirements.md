@@ -1047,6 +1047,7 @@ files.
 | MODULE-002 | M | Next | When the standalone start screen offers Ardoisix, its visible and accessible tile name shall identify the web notebook as experimental in the active language. |
 | MODULE-003 | M | Next | When the notebook user opens a local .base definition, the bundled web module shall use Ardoisix Core to list matching saved notes in the current vault and allow opening a result. |
 | MODULE-004 | M | Next | When the user imports a supported password-protected notes/1 file, the notebook shall open a separate named vault and retain its saved Markdown. When the user exports that vault without editing, the file shall be byte-identical to the imported ciphertext. |
+| MODULE-005 | M | Next | When the user creates or opens an encrypted notebook, its password form shall identify the vault by its name and stable KDBX UUID, so a password manager can distinguish saved credentials on the same origin. |
 
 ## 10. Out of scope (Won't, this time)
 
