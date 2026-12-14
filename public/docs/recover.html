@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Progressive Web Office · Recovery</title>
+  <style>
+    body { font: 1rem/1.6 system-ui, sans-serif; max-width: 35rem; margin: 8vh auto; padding: 0 1.3rem; }
+    h1 { line-height: 1.15; }
+    button, a { display: inline-block; font: inherit; padding: .6rem .9rem; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>Progressive Web Office</p>
+    <h1>Recover the installed app</h1>
+    <p id="instructions">Connect to the internet and save any open work. Repair updates the offline application files. Your documents, drafts and settings stay on this device.</p>
+    <button type="button" disabled>Repair the offline application</button>
+    <p id="status" role="status"></p>
+    <p id="error" role="alert" hidden></p>
+    <a href="../" hidden>Open PWO</a>
+    <noscript>Enable JavaScript to repair the application.</noscript>
+  </main>
+  <script src="./recover.js" defer></script>
+</body>
+</html>

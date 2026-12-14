@@ -585,6 +585,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Recover an installed application from a damaged offline shell while preserving local documents and drafts (PLT-011).
+
 - Recover visibly from startup module failures and publish new JavaScript URLs for each Pages release (PLT-010).
 
 - Property suggestions open on focus or click and omit values already in the list (NOTE-010, embed API 1.12.1).
