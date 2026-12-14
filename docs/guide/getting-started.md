@@ -52,7 +52,9 @@ The start screen offers:
 
 Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
 
-Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Use replaceable notes while the experimental edition lacks export. The native vault format is separate.
+Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Save all drafts in a new encrypted vault, then choose **Exporter le coffre chiffré** to download a password-protected copy. From **Mes coffres**, choose **Importer un coffre chiffré (.kdbx)** and enter the file password. If the name already exists, choose another local name. Each import creates an independent copy.
+
+The shared `notes/1` format carries Markdown notes up to 16 MiB per encrypted file. The native file adapter and the web notebook have exchanged a synthetic file in both directions. Attachments, plain vault export and migration of earlier encrypted vaults are outside this version.
 
 Choose **Ouvrir une vue .base** in the explorer and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This edition lists paths and does not render custom columns or cards. The definition and results stay in memory.
 
