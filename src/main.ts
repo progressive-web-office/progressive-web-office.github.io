@@ -48,15 +48,24 @@ const idle = loadLock()?.idleMinutes;
 if (idle) void import('./lock/manager').then(({ lockWhenIdle }) => lockWhenIdle(idle));
 // EMBED-004: in a host application, its vault is the folder.
 const host = await hostApplication();
-const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
-installRecent(app);
-installPwa(app);
-if (host) await app.openHostVault(host);
-if (inExam()) {
-  void import('./exam/ui').then(({ examBanner }) => {
-    const banner = examBanner(root);
-    sayRefused = banner.say;
-    document.body.classList.add('exam-mode');
-    document.body.prepend(banner.element);
-  });
+if (!host && !inExam() && new URLSearchParams(location.search).get('module') === 'ardoisix') {
+  const { mountNotebook } = await import('@progressive-web-office/ardoisix-web');
+  const notebook = document.createElement('main');
+  notebook.lang = 'fr';
+  document.title = 'Ardoisix — Progressive Web Office';
+  root.replaceChildren(notebook);
+  await mountNotebook(notebook, { home: './' });
+} else {
+  const app = new App(root, { drafts: { save: saveDraft, load: loadDraft, clear: clearDraft } });
+  installRecent(app);
+  installPwa(app);
+  if (host) await app.openHostVault(host);
+  if (inExam()) {
+    void import('./exam/ui').then(({ examBanner }) => {
+      const banner = examBanner(root);
+      sayRefused = banner.say;
+      document.body.classList.add('exam-mode');
+      document.body.prepend(banner.element);
+    });
+  }
 }

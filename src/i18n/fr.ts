@@ -41,6 +41,7 @@ export const fr: Record<MessageKey, string> = {
   'app.header': 'Application',
   'app.language': 'Langue',
   'start.newDocument': 'Nouveau document',
+  'start.ardoisix': 'Ouvrir le carnet Markdown chiffré de ce navigateur',
   'start.newSpreadsheet': 'Nouveau classeur',
   'start.newPresentation': 'Nouvelle présentation',
   'start.open': 'Ouvrir un fichier…',

@@ -233,6 +233,10 @@ The code is TypeScript without a UI framework, built with Vite. See
 [docs/architecture.md](docs/architecture.md). Requirements are listed in
 [docs/requirements.md](docs/requirements.md).
 
+## Ardoisix notebook
+
+Choose **Ardoisix** on the start screen to create or unlock a browser notebook. Save a Markdown note, reopen the notebook with its password and use the note picker to find the saved text. Notes are kept in an encrypted KDBX file in this browser profile. Clearing site data removes the notebook. The initial French-language module supports a single browser notebook. Native Ardoisix vaults are a separate format. See the [module source and browser tests](https://github.com/progressive-web-office/ardoisix-web).
+
 ## Roadmap
 
 - Offline synchronisation of spreadsheets; comments and changes shared in

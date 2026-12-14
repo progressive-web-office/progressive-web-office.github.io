@@ -41,6 +41,7 @@ export const zh: Record<MessageKey, string> = {
   'app.header': '应用程序',
   'app.language': '语言',
   'start.newDocument': '新建文档',
+  'start.ardoisix': '打开此浏览器中的加密 Markdown 笔记本（法语界面）',
   'start.newSpreadsheet': '新建电子表格',
   'start.newPresentation': '新建演示文稿',
   'start.open': '打开文件…',
