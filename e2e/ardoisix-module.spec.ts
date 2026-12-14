@@ -194,7 +194,7 @@ test('MODULE-008 compact frame, actionable empty notebook and real calendar', as
   await page.getByLabel('Nom du coffre',{exact:true}).fill('Terrain');
   await page.getByRole('button',{name:'Créer le carnet'}).click();
   const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
-  const first=ui.getByRole('button',{name:'Créer la première note'});
+  const first=ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:/Nouvelle note/});
   await expect(first).toBeVisible({timeout:4000});
   const frame=await page.locator('iframe').boundingBox();
   expect(frame!.y).toBeLessThan(55);
@@ -239,7 +239,7 @@ test('MODULE-009 browser documents lists independent vaults and selects the lock
   await page.getByLabel('Confirmer le mot de passe').fill('Exemple synthétique');
   await page.getByRole('button',{name:'Créer le carnet'}).click();
   const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
-  await ui.getByRole('button',{name:'Créer la première note'}).click();
+  await ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:/Nouvelle note/}).click();
   await ui.getByLabel('Titre de la note').fill('Titre confidentiel de test');
   await ui.locator('#create-note').click();
   await expect(ui.locator('.note-file-title')).toContainText('confidentiel');
@@ -247,7 +247,7 @@ test('MODULE-009 browser documents lists independent vaults and selects the lock
   await page.getByRole('button',{name:'Nouveau coffre'}).click();
   await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
   await page.getByRole('button',{name:'Créer le carnet'}).click();
-  await expect(ui.getByRole('button',{name:'Créer la première note'})).toBeVisible();
+  await expect(ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:/Nouvelle note/})).toBeVisible();
   await page.goto('./');
   await page.getByRole('button',{name:'In this browser',exact:true}).click();
   const vaults=page.getByRole('region',{name:'Vaults'});
@@ -290,4 +290,89 @@ test('MODULE-009 the single Documents vault keeps existing nested files in place
     return Array.from(new Uint8Array(await file.arrayBuffer()));
   });
   expect(bytes).toEqual([0,31,255]);
+});
+
+test('MODULE-010 dock panels move between sides and resize without discarding the editor', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Panneaux');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  const left=ui.getByRole('complementary',{name:'Panneau latéral gauche'});
+  const right=ui.getByRole('complementary',{name:'Panneau latéral droit'});
+  const separator=ui.getByRole('separator',{name:'Largeur du panneau gauche'});
+  await expect(separator).toBeVisible({timeout:4000});
+  const original=(await left.boundingBox())!.width;
+  await separator.press('ArrowRight');
+  expect((await left.boundingBox())!.width).toBe(original+16);
+  const handle=(await separator.boundingBox())!;
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x+60,handle.y+handle.height/2,{steps:5});
+  await page.mouse.up();
+  expect((await left.boundingBox())!.width).toBeGreaterThan(original+55);
+  await right.getByRole('button',{name:'Options du panneau Calendrier'}).click();
+  await ui.getByRole('menuitem',{name:'Déplacer à gauche'}).click();
+  await expect(left.locator('.daily-month')).toBeVisible();
+  await expect(right.locator('.daily-month')).toHaveCount(0);
+  await left.getByRole('button',{name:'Options du panneau Calendrier'}).press('Enter');
+  await ui.getByRole('menuitem',{name:'Déplacer à droite'}).press('Enter');
+  await expect(right.locator('.daily-month')).toBeVisible();
+});
+
+test('MODULE-010 native start actions, searchable settings and About share the notebook document',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  const start=ui.getByRole('navigation',{name:'Aucune note ouverte'});
+  await expect(start.getByRole('button',{name:/Nouvelle note/})).toBeVisible({timeout:4000});
+  await expect(start.getByRole('button',{name:/Palette de commandes/})).toBeVisible();
+  await start.getByRole('button',{name:/Aller au fichier/}).focus();
+  await page.keyboard.press('Control+,');
+  const settings=ui.getByRole('dialog',{name:'Paramètres',exact:true});
+  await settings.getByRole('searchbox').fill('wikiliens');
+  await expect(settings.locator('[data-setting=showWikiBrackets]')).toBeVisible();
+  await settings.locator('[data-setting=showWikiBrackets] input').check();
+  await expect(ui.locator('body')).toHaveClass(/show-wiki-brackets/);
+  await settings.getByRole('button',{name:'Fermer les paramètres'}).click();
+  await ui.getByRole('button',{name:'À propos',exact:true}).click();
+  const about=ui.getByRole('dialog',{name:'À propos d’Ardoisix'});
+  await expect(about).toContainText('Progressive Web Office');
+  await expect(about).toContainText('navigateur');
+  await about.getByRole('button',{name:'Fermer',exact:true}).click();
+  await start.getByRole('button',{name:/Nouvelle note/}).focus();
+  await page.keyboard.press('Control+n');
+  await expect(ui.getByLabel('Titre de la note')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+p');
+  await expect(ui.getByRole('dialog',{name:'Palette de commandes'})).toBeVisible();
+});
+
+test('MODULE-010 touch docking keeps the draft and can reopen a closed panel', async ({browser})=>{
+  const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  try {
+    const page=await context.newPage();
+    await page.goto('http://localhost:4173/?module=ardoisix');
+    await page.getByLabel('Nom du coffre',{exact:true}).fill('Terrain');
+    await page.getByRole('button',{name:'Créer le carnet'}).tap();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    await ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:/Nouvelle note/}).tap();
+    await ui.getByLabel('Titre de la note').fill('Observation');
+    await ui.locator('#create-note').tap();
+    await ui.locator('#note-modes [data-mode=code]').tap();
+    await ui.locator('.note-source').fill('Brouillon sur le terrain');
+    await ui.locator('[data-area=context]').tap();
+    await ui.getByRole('button',{name:'Options du panneau Calendrier'}).tap();
+    await ui.getByRole('menuitem',{name:'Déplacer à gauche'}).tap();
+    await ui.locator('[data-area=library]').tap();
+    await expect(ui.locator('.daily-month')).toBeVisible();
+    await ui.getByRole('button',{name:'Options du panneau Calendrier'}).tap();
+    await ui.getByRole('menuitem',{name:'Fermer le panneau'}).tap();
+    await ui.locator('[data-area=editor]').tap();
+    await expect(ui.locator('.note-source')).toHaveValue('Brouillon sur le terrain');
+    await ui.getByText('Panneaux',{exact:true}).tap();
+    await ui.locator('.browser-panel-picker').getByRole('button',{name:'Calendrier'}).tap();
+    await expect(ui.locator('.daily-month')).toBeVisible();
+  } finally {await context.close()}
 });
