@@ -181,7 +181,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.17.0`. It follows
+The embedding API version is `1.18.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -216,6 +216,7 @@ A test checks that `embed.js` exports exactly the names of this table.
 | `drawingSvg` | `drawingSvg(text)`, a promise of the picture of a drawing as a standalone SVG, for a host to show as an image (from a Blob URL) without opening the editor: an SVG drawing made here or InkML ink drawn as the editor draws it (pressure outlines, brushes), an SVG made elsewhere or changed by another program as it shows; without the editable drawing, scripts nor event handlers; `null` for a text that is not a drawing (since 1.7.0) |
 | `isDrawing` | Whether the text of an SVG holds a drawing made here, editable as it was drawn (since 1.5.0) |
 | `prepareInkReplay` | Read measured ink samples from InkML or the ink layer of a PWO diagram, without changing the source (1.16.0). |
+| `editDrawingResult` | `editDrawingResult(host, source, options?)` edits a supported drawing with an explicit completion result (DRAW-038, 1.18.0). |
 | `inkPressurePath` | Generate the filled SVG outline for a pressure-sensitive stroke or its visible prefix (1.17.0). |
 | `flattenInkTiming` | Produce a separate editable copy without the recorded ink timing (1.16.0). |
 | `canEditInkTimeline` | Tests whether the original InkML can be edited without conversion. See [Untimed InkML stroke timeline](#untimed-inkml-stroke-timeline-draw-033-embedding-api-1-13-0) (since 1.13.0). |
@@ -236,6 +237,34 @@ A test checks that `embed.js` exports exactly the names of this table.
 A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
+
+### Completing a drawing edit
+
+Pass the original file text (or `null` to create a diagram) to `editDrawingResult`.
+The promise rejects for invalid or unsupported source or editor failure. Handle its successful results separately:
+
+| Status | Host action |
+| --- | --- |
+| **cancelled** | Leave the note and attachment as they were. |
+| **unchanged** | No write, including when Done leaves a new or previously empty surface empty. |
+| **saved** | Offer the returned `text` through the host's revision-checked save. Inspect its format when an InkML sketch acquires a diagram object. |
+| **emptied** | Done removed the last object or trace of a previously populated drawing. No replacement bytes are returned. The original source is still with the host. |
+
+The editor counts objects and traces, including transparent objects and single samples.
+The embedded API performs no filesystem operation. For an inline drawing the host
+can remove the exact edited occurrence in one undoable transaction. For linked
+files it must confirm file and reference removal separately, bind the decision
+to the vault, file and affected note revisions, and keep the original on refusal or conflict.
+An editor undo restores an occurrence and cannot restore a file deleted by the host.
+
+Supported sources are exact PWO SVG writer output (including composite diagrams),
+full or compact InkML which PWO can reproduce exactly, and the flat XY InkML profile
+of the source-preserving timeline. That timeline edits trace elements in the original
+XML and keeps document annotations, comments and remaining identifiers. Simple XY
+opens in the timeline. Existing compact/full capture format is preserved.
+Other SVG/InkML sources require a separate copy or another editor. A missing,
+malformed or unsupported source must never be treated as an empty drawing.
+The original `editDrawing` signature and behavior remain available.
 
 ### Synchronisation and update by the host
 

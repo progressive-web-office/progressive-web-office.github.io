@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Report explicit removal of the final drawing object or InkML trace to embedded editors (DRAW-038, embedding API 1.18.0).
+
 - Expose the pressure outline of a replay frame for host applications (embedding API 1.17.0).
 - Record freehand sample times and pauses in full InkML for a mouse, drawing touch or pen, including with pressure disabled (DRAW-035).
 - Replay measured ink samples in a reopened sketch or the ink layer of a diagram (DRAW-036, embedding API 1.16.0).

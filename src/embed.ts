@@ -22,7 +22,7 @@ export { blocksToDom } from './document/html';
 export { flattenInkTiming } from './draw/flatten-ink';
 export { inkPressurePath, prepareInkReplay, type InkReplay, type ReplayStroke } from './draw/ink-replay';
 export { canEditInkTimeline } from './draw/ink-timeline';
-export { drawingFormat, drawingStatus, drawingSvg, editDrawing, isDrawing } from './draw/embed-api';
+export { drawingFormat, drawingStatus, drawingSvg, editDrawing, editDrawingResult, type DrawingEditResult, isDrawing } from './draw/embed-api';
 export { readMarkdown } from './document/markdown-reader';
 export { writeMarkdown } from './document/markdown-writer';
 export { allParagraphs, paragraphText, wordCount } from './document/model';

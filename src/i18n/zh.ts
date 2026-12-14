@@ -23,6 +23,7 @@ export const zh: Record<MessageKey, string> = {
   'ink.flattenAlready': "此文件没有可移除的时间记录。",
   'ink.flattenUnsupported': "此文件的绘图或时间格式无法安全展平。",
   'ink.timeline': "笔画时间线",
+  'draw.unsupportedEdit': '无法在保留源文件内容的情况下编辑此绘图。原文件已保留。',
   'ink.unsupported': "此时间线支持没有时间戳、使用显式 XY 坐标的平面 InkML。源文件已保留。",
   'ink.preview': "笔画预览",
   'ink.ordinal': "没有时间戳。位置按文件中的笔画顺序排列。",

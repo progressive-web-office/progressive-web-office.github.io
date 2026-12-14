@@ -83,15 +83,67 @@ export async function editDrawing(host: HTMLElement, text: string | null, option
   // DRAW-026: a drawing changed elsewhere asks which one to edit; cancelled, nothing is edited.
   else initial = text?.trim() ? await drawingFromSvg(text) : undefined;
   if (initial === null) return null;
-  const { full, title, ink: inkForm } = options;
+  const drawing = await editModel(host, initial, ink, options);
+  if (!drawing) return null;
+  // As the application saves an .inkml file: ink while it is only strokes.
+  return ink && drawing.shapes.every((s) => s.kind === 'free') ? toInkml(drawing, { compact: options.ink === 'compact' }) : toSvg(drawing);
+}
+
+async function editModel(host: HTMLElement, initial: Drawing | undefined, ink: boolean, options: HostDrawOptions): Promise<Drawing | null> {
+  const { full, title } = options;
   const tool = options.tool ?? (ink ? 'free' : undefined);
   // EMBED-026: ink opens with the sketch bar, as it opens with the freehand tool, unless told otherwise.
   const sketch = options.sketch ?? ink;
   const { editDrawing: openEditor } = await import('./editor');
-  const drawing = await openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}) });
-  if (!drawing) return null;
-  // As the application saves an .inkml file: ink while it is only strokes.
-  return ink && drawing.shapes.every((s) => s.kind === 'free') ? toInkml(drawing, { compact: inkForm === 'compact' }) : toSvg(drawing);
+  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}) });
+}
+
+/** An emptied result authorises no file operation. The original source stays with the caller. */
+export type DrawingEditResult =
+  | { status: 'cancelled' }
+  | { status: 'unchanged' }
+  | { status: 'emptied' }
+  | { status: 'saved'; text: string };
+
+/** DRAW-038: edit only sources that the chosen editor can preserve. */
+export async function editDrawingResult(host: HTMLElement, source: string | null, options: HostDrawOptions = {}): Promise<DrawingEditResult> {
+  const format = source === null ? null : drawingFormat(source);
+  const unsupported = () => new Error(t('draw.unsupportedEdit'));
+  let initial: Drawing | undefined;
+  let compact = false;
+  if (options.timeline && format !== 'inkml') throw unsupported();
+  if (source !== null) {
+    if (format === 'svg') {
+      initial = fromSvg(source);
+      // The digest omits metadata and comments. Only accept the complete writer output here.
+      if (toSvg(initial) !== source) throw unsupported();
+    } else if (format === 'inkml') {
+      const { canEditInkTimeline, InkTimeline } = await import('./ink-timeline');
+      if (canEditInkTimeline(source)) {
+        const { editInkTimeline } = await import('./ink-timeline-editor');
+        const result = await editInkTimeline(host, source, options.title, true);
+        if (result === null) return { status: 'cancelled' };
+        if (result === source) return { status: 'unchanged' };
+        const before = new InkTimeline(source).traces.length;
+        const after = new InkTimeline(result).traces.length;
+        if (!after) return { status: before ? 'emptied' : 'unchanged' };
+        return { status: 'saved', text: result };
+      }
+      if (options.timeline) throw unsupported();
+      initial = fromInkml(source);
+      compact = toInkml(initial, { compact: true }) === source;
+      if (!compact && toInkml(initial) !== source) throw unsupported();
+      // Keep the existing capture format, including its time and pressure channels.
+    } else throw unsupported();
+  }
+  const count = initial?.shapes.length ?? 0;
+  const before = JSON.stringify(initial);
+  const drawing = await editModel(host, initial, format === 'inkml', options);
+  if (!drawing) return { status: 'cancelled' };
+  if (!drawing.shapes.length) return { status: count ? 'emptied' : 'unchanged' };
+  if (JSON.stringify(drawing) === before) return { status: 'unchanged' };
+  const onlyInk = format === 'inkml' && drawing.shapes.every(s => s.kind === 'free' && s.points.length > 0);
+  return { status: 'saved', text: onlyInk ? toInkml(drawing, { compact }) : toSvg(drawing) };
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

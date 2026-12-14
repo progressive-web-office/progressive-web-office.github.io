@@ -24,7 +24,7 @@ function frame(lines: Pt[][]): [number, number, number, number] {
 }
 
 /** DRAW-033: positions in this timeline are trace ordinals, never elapsed seconds. */
-export async function editInkTimeline(host: HTMLElement, text: string, title?: string): Promise<string | null> {
+export async function editInkTimeline(host: HTMLElement, text: string, title?: string, allowRemove = false): Promise<string | null> {
   let ink: InkTimeline;
   try {
     ink = new InkTimeline(text);
@@ -131,6 +131,12 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
     render();
     field.focus();
   });
+  const remove = button(t('draw.delete'), () => {
+    ink.remove(current);
+    current = Math.max(0, Math.min(current, ink.traces.length - 1));
+    preview = false;
+    render();
+  });
   const allPoints = () => ink.traces.map((el) => timelinePoints(el.textContent ?? ''));
   function paint(fit: boolean): void {
     const lines = allPoints();
@@ -179,6 +185,7 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
     const playing = timer !== undefined;
     play.textContent = play.title = t(playing ? 'ink.pauseSequence' : 'ink.playSequence');
     play.disabled = pendingNew || traces.length < 2;
+    remove.disabled = playing || pendingNew || !traces.length;
     pace.disabled = add.disabled = playing;
     earlier.disabled = playing || pendingNew || current === 0;
     later.disabled = playing || pendingNew || current >= traces.length - 1;
@@ -286,7 +293,7 @@ export async function editInkTimeline(host: HTMLElement, text: string, title?: s
       h('div', { class: 'ink-transport' }, play, h('label', {}, t('ink.pace'), pace), zoomOut, zoomIn),
       strip,
       h('div', { class: 'ink-scrub' }, scrub, ordinal),
-      h('div', { class: 'ink-order' }, h('label', {}, t('ink.order'), order), earlier, later, add),
+      h('div', { class: 'ink-order' }, h('label', {}, t('ink.order'), order), earlier, later, add, ...(allowRemove ? [remove] : [])),
       h('label', {}, t('ink.xy'), field),
       alert,
       h(

@@ -23,6 +23,7 @@ export const fr: Record<MessageKey, string> = {
   'ink.flattenAlready': "Ce fichier ne contient aucun temps enregistré à supprimer.",
   'ink.flattenUnsupported': "Le format du dessin ou de sa chronologie ne permet pas de l’aplatir en toute sécurité.",
   'ink.timeline': "Chronologie des tracés",
+  'draw.unsupportedEdit': 'Ce dessin ne peut pas être modifié en préservant sa source. L’original a été conservé.',
   'ink.unsupported': "Cette chronologie accepte les tracés InkML simples, sans horodatage, avec des coordonnées XY explicites. Le fichier source est conservé.",
   'ink.preview': "Aperçu des tracés",
   'ink.ordinal': "Aucun horodatage. Les positions suivent l’ordre des tracés dans le fichier.",

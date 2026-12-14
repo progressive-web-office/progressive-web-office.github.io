@@ -21,6 +21,7 @@ export const en = {
   'ink.flattenAlready': "This file has no recorded timing to remove.",
   'ink.flattenUnsupported': "This file uses a timing or drawing format that cannot be flattened safely.",
   'ink.timeline': "Stroke timeline",
+  'draw.unsupportedEdit': 'This drawing cannot be edited while preserving its source. The original has been kept.',
   'ink.unsupported': "This timeline supports flat, untimed InkML with explicit XY coordinates. The source has been kept.",
   'ink.preview': "Stroke preview",
   'ink.ordinal': "No timestamps. Positions follow the order of the strokes in the file.",

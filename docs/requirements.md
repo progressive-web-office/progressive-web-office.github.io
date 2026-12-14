@@ -769,6 +769,7 @@ place, so that the eyes do not move.
 | DRAW-035 | M | 0.2.0 | When the user draws freehand with a pen, mouse or drawing touch, the editor shall record the measured sample times and pauses between strokes in that capture session in full InkML, including with pen pressure disabled. It shall keep separate sessions independent and leave previously untimed strokes untimed. |
 | DRAW-036 | M | 0.2.0 | When a host reopens a captured InkML sketch or the ink layer of a PWO diagram, the system shall provide the measured sample times and the pauses recorded against a common session reference. It shall distinguish unknown gaps and return no timed sequence for untimed ink. |
 | DRAW-037 | M | 0.2.0 | When the user confirms the irreversible removal of recorded timing, the drawing viewer shall offer a separate copy of supported InkML with the timing removed. The host API shall also flatten verified PWO SVG drawings, preserving stroke order, geometry, non-time pen data, annotations and other drawing objects. |
+| DRAW-038 | M | 0.2.0 | When the user finishes editing a supported drawing after removing its last drawable object or trace, the host API shall report that transition separately from cancellation, an unchanged empty drawing, and failure. Invisible objects shall count. The editor shall preserve the original source for the host to retain and shall perform no file deletion. |
 
 ## 9u. Plugins (PLUG) — proposal
 
