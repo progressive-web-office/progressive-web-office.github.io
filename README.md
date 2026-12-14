@@ -237,6 +237,8 @@ The code is TypeScript without a UI framework, built with Vite. See
 
 Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
 
+For encrypted vaults the password manager can save **Vault name (UUID)** as the username. Choose the matching entry to fill both the identity and password. The UUID belongs to the file and stays the same when transferred. If you give an imported copy a local alias, that alias appears before the UUID.
+
 Save Markdown notes with **Enregistrer**. Use the explorer to search titles and note text, the tabs to switch drafts, and **Changer de coffre** to open another vault. The original encrypted web notebook appears as **Mon carnet**. Vaults are specific to this browser profile. Clearing site data removes them. Save all drafts in a new encrypted vault, then choose **Exporter le coffre chiffré** to download a password-protected copy. From **Mes coffres**, choose **Importer un coffre chiffré (.kdbx)** and enter the file password. If the name already exists, choose another local name. Each import creates an independent copy.
 
 The shared `notes/1` format carries Markdown notes up to 16 MiB per encrypted file. The native file adapter and the web notebook have exchanged a synthetic file in both directions. Attachments, plain vault export and migration of earlier encrypted vaults are outside this version.
