@@ -20,6 +20,8 @@ import { readTasks, writeTask } from './vtodo';
 import { askConfirm, tell } from '../app/dialogs';
 
 export interface CalendarHost {
+  /** A local-only notebook can disable calendar servers, including automatic sync. */
+  serverSync?: boolean;
   /** The notes linking to a note (the interactions of the agents' tools). */
   backlinks?(path: string): Promise<{ from: string; context: string }[]>;
   /** CONTACT-006: add a line to the daily note of a day (written first if needed); its path. */
@@ -264,8 +266,8 @@ export class CalendarView implements EditorView {
       h('h2', { class: 'calendar-title', 'aria-live': 'polite' }, this.title()),
       modes,
       button(dated ? t('cal.new') : t('task.newTitle'), () => this.newItem(), { icon: '＋', className: 'primary' }),
-      button(t('pimsync.sync'), () => void this.syncServers(), { text: '⟳', className: 'icon calendar-sync' }),
-      button(t('pimsync.servers'), () => void import('./servers').then(({ chooseCollections }) => chooseCollections(this.element, KIND, () => this.host.addAccount?.() ?? Promise.resolve())).then((saved) => (saved ? this.syncServers() : undefined)), { text: '☁', className: 'icon' }),
+      this.host.serverSync !== false ? button(t('pimsync.sync'), () => void this.syncServers(), { text: '⟳', className: 'icon calendar-sync' }) : '',
+      this.host.serverSync !== false ? button(t('pimsync.servers'), () => void import('./servers').then(({ chooseCollections }) => chooseCollections(this.element, KIND, () => this.host.addAccount?.() ?? Promise.resolve())).then((saved) => (saved ? this.syncServers() : undefined)), { text: '☁', className: 'icon' }) : '',
       button(t('cal.import'), () => this.importIcs(), { text: '⇪', className: 'icon' }),
       button(t('cal.export'), () => this.exportIcs(), { text: '⇩', className: 'icon' }),
     );
@@ -618,7 +620,7 @@ export class CalendarView implements EditorView {
       h(
         'div',
         { class: 'dialog-actions' },
-        stored ? button(t('cal.delete'), () => void remove(), { className: 'danger' }) : '',
+        stored && this.host.provider.capabilities.remove !== false ? button(t('cal.delete'), () => void remove(), { className: 'danger' }) : '',
         stored
           ? button(t('cal.openNote'), () => {
               close();
@@ -646,7 +648,7 @@ export class CalendarView implements EditorView {
 
   /** CAL-006, CONTACT-005: the chosen collections of the servers synchronised with the notes; none chosen: choose them. */
   private async syncServers(auto = false): Promise<void> {
-    if (this.syncing) return;
+    if (this.host.serverSync === false || this.syncing) return;
     const { loadChosen, synchroniseKind, chooseCollections, reportText, syncErrorMessage } = await import('./servers');
     if (!loadChosen().some((c) => c.kind === KIND)) {
       if (auto) return;

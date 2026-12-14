@@ -180,7 +180,7 @@ export class TasksList {
       h(
         'div',
         { class: 'dialog-actions' },
-        stored ? button(t('cal.delete'), () => void remove(), { className: 'danger' }) : '',
+        stored && this.host.provider.capabilities.remove !== false ? button(t('cal.delete'), () => void remove(), { className: 'danger' }) : '',
         stored
           ? button(t('cal.openNote'), () => {
               close();

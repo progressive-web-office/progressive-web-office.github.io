@@ -382,3 +382,68 @@ test('MODULE-010 touch docking keeps the draft and can reopen a closed panel', a
     await expect(ui.locator('.daily-month')).toBeVisible();
   } finally {await context.close()}
 });
+
+for (const encrypted of [false,true]) {
+  test(`MODULE-011 calendar creates and reopens daily notes in a ${encrypted ? 'KDBX' : 'clear'} vault`,async ({page},info)=>{
+    await page.goto('./?module=ardoisix');
+    await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+    if (encrypted) {
+      await page.getByLabel('Chiffré',{exact:true}).check();
+      await page.getByLabel('Mot de passe',{exact:true}).fill('Exemple synthétique');
+      await page.getByLabel('Confirmer le mot de passe').fill('Exemple synthétique');
+    }
+    await page.getByRole('button',{name:'Créer le carnet'}).click();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    const start=ui.getByRole('navigation',{name:'Aucune note ouverte'});
+    await expect(start.locator('.ardoisix-start-choice')).toHaveCount(encrypted ? 5 : 7);
+    const calendar=ui.locator('.ardoisix-calendar');
+    await expect(calendar.locator('.daily-head')).toHaveCSS('flex-wrap','wrap');
+    await expect(calendar.locator('.daily-grid')).toHaveCSS('display','grid');
+    await expect(calendar.locator('[aria-current=date]')).toBeEnabled();
+    await expect(ui.locator('.ardoisix-ribbon [data-ribbon=today]')).toBeVisible();
+    await calendar.getByRole('button',{name:'Calendrier des événements'}).click();
+    await expect(ui.locator('dialog.ardoisix-events .calendar-view')).toBeVisible();
+    await expect(ui.locator('dialog.ardoisix-events .calendar-sync')).toHaveCount(0);
+    await ui.getByRole('button',{name:'Fermer le calendrier'}).click();
+    const gear=calendar.getByRole('button',{name:'Réglages des notes du jour'});
+    await gear.click();
+    await calendar.getByLabel('Dossier',{exact:true}).fill('Journal');
+    await calendar.getByLabel('Dossier',{exact:true}).press('Tab');
+    await gear.click();
+    const day=calendar.locator('.daily-day[data-day$="-08"]');
+    const key=await day.getAttribute('data-day');
+    await day.click();
+    await expect(day).toHaveClass(/has-note/);
+    await expect(ui.locator('.note-file-title:visible')).toContainText(key!);
+    await ui.locator('[data-mode=code]').click();
+    const source=ui.locator('.note-source:visible');
+    await expect(source).toHaveValue(new RegExp('date: '+key));
+    const text=await source.inputValue()+'\nObservation enregistrée.\n';
+    await source.fill(text);
+    await ui.locator('#save').click();
+    await calendar.locator('.daily-day[data-day$="-09"]').click();
+    await day.click();
+    await expect(source).toHaveValue(text);
+    const files=await day.evaluate(()=>(globalThis as unknown as {ardoisixShell:{notes():string[]}}).ardoisixShell.notes());
+    expect(files.filter((path:string)=>path.includes(key!))).toEqual(['Journal/'+key!.slice(0,4)+'/'+key!.slice(5,7)+'/'+key+'.md']);
+    await expect(calendar.locator('.daily-actions svg')).toHaveCount(2);
+    await page.setViewportSize({width:1440,height:900});
+    await page.emulateMedia({colorScheme:'dark'});
+    await calendar.screenshot({path:info.outputPath('calendrier-web.png')});
+    await ui.locator('#settings-open, #settings, [data-ribbon=settings]').last().click();
+    const settings=ui.getByRole('dialog',{name:'Paramètres',exact:true});
+    await expect(settings.locator('.ardoisix-settings-nav')).toBeVisible();
+    await settings.screenshot({path:info.outputPath('parametres-web.png')});
+  });
+}
+
+for (const [label,view] of [['Nouvelle base','.ardoisix-base-table'],['Nouveau canevas','.canvas-view']] as const) {
+  test(`MODULE-011 start opens the real ${label} view`,async ({page})=>{
+    await page.goto('./?module=ardoisix');
+    await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+    await page.getByRole('button',{name:'Créer le carnet'}).click();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    await ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:label}).click();
+    await expect(ui.locator(view)).toBeVisible();
+  });
+}
