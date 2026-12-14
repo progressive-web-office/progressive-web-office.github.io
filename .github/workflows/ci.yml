@@ -44,6 +44,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run test:embed-repro
       - run: npm run docs:build
       - uses: fsfe/reuse-action@v5
 
