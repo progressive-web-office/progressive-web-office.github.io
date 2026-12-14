@@ -117,7 +117,7 @@ export async function saveEvent(provider: StorageProvider, event: StoredEvent, a
   // Moved to another day: its note goes to the folder of that day, under the same name (its links still find it).
   const day = eventFolder(folder, item.start);
   const inEvents = !folder || path.startsWith(`${folder}/`);
-  if (at && inEvents && path.slice(0, path.lastIndexOf('/')) !== day) {
+  if (at && provider.capabilities.remove !== false && inEvents && path.slice(0, path.lastIndexOf('/')) !== day) {
     path = await freePath(provider, `${day}/${path.slice(path.lastIndexOf('/') + 1)}`);
     await provider.write(path, new Blob([text]));
     await provider.remove(at.path);

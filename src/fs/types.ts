@@ -18,6 +18,8 @@ export interface Entry {
 export interface ProviderCapabilities {
   /** Files can be written, moved and removed. */
   write: boolean;
+  /** A host that permits writes but cannot delete files sets this to false. */
+  remove?: boolean;
   /** Access survives a reload (a remembered handle, the browser's private storage, a server). */
   persistentAccess: boolean;
 }

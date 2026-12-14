@@ -56,7 +56,7 @@ Choose **Ardoisix (experimental)** on the start screen. Give each vault a name a
 
 For encrypted vaults the password manager can save **Vault name (UUID)** as the username. Choose the matching entry to fill both the identity and password. The UUID belongs to the file and stays the same when transferred. If you give an imported copy a local alias, that alias appears before the UUID.
 
-With no note open, the desktop start page offers **Nouvelle note**, **Aller au fichier**, content search and the command palette. On desktop the explorer, editor and context panel appear side by side. The calendar opens existing daily notes. Incoming and outgoing links use saved Markdown in the open vault. On a narrow screen, **Notes**, **Éditeur** and **Contexte** switch between these areas while retaining the draft.
+With no note open, the desktop start page offers **Nouvelle note**, **Note du jour**, **Aller au fichier**, content search and the command palette. Clear vaults also offer **Nouvelle base** and **Nouveau canevas**, which create editable documents in the vault. On desktop the explorer, editor and context panel appear side by side. Click a calendar day to open its daily note. If it is missing, the calendar creates the note with its initial text. A dot marks days with a note. **Aujourd’hui** opens today’s note, the calendar icon opens local events, and the gear sets the folder, name format, heading and template for this session. The vertical ribbon also opens the daily note and calendar. Incoming and outgoing links use saved Markdown in the open vault. On a narrow screen, **Notes**, **Éditeur** and **Contexte** switch between these areas while retaining the draft.
 
 Use the **⋯** menu beside a panel tab to move it to the opposite side or join another group. Drag a side separator to widen the explorer or calendar, or focus it and press the arrow keys. **Panneaux** reopens closed panels and restores the initial layout. Use the gear for searchable settings, including seven themes, and **À propos** for the browser build and licence.
 
@@ -66,7 +66,7 @@ Save Markdown notes with **Enregistrer**. Use the explorer to search titles and 
 
 The shared `notes/1` format carries Markdown notes up to 16 MiB per encrypted file. The native file adapter and the web notebook have exchanged a synthetic file in both directions. Attachments, plain vault export and migration of earlier encrypted vaults are outside this version.
 
-Choose **Ouvrir une vue .base** under **Actions du coffre** in the shared workspace and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This edition lists paths and does not render custom columns or cards. The definition and results stay in memory.
+Choose **Ouvrir une vue .base** under **Actions du coffre** in the shared workspace and select a local YAML definition. Ardoisix Core evaluates the first view against saved notes in the open vault. Select a result to open the note. This file picker shows matching paths. A base opened inside a clear vault uses the full base renderer. The definition and results stay in memory.
 
 For example, save this definition as `terrain.base` and open it to find notes with the `terrain` tag:
 
