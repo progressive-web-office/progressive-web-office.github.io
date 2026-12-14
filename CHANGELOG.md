@@ -10,6 +10,7 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Manage named browser vaults in the experimental Ardoisix module. New vaults default to clear storage with optional password protection. Search note text in the explorer and keep drafts in separate tabs (MODULE-002).
 - Open Ardoisix from the PWO start screen to create, edit and reopen Markdown notes in a password-protected browser notebook (MODULE-001).
 
 ## [0.2.0] - 2026-12-14
