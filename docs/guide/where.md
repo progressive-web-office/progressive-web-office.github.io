@@ -113,3 +113,13 @@ name and contents. The application stores no permission to reopen it.
 On browsers without a writable file picker, select the file to compare. For an
 outgoing change save the download and select it again to verify its bytes. An
 unrelated native editor can still modify the file during a browser write.
+
+For **A paired device**, both devices must be online and have completed PWO
+device pairing. Open **Actions → Synchronise** on one vault on each side.
+Choose **Send** on one device and **Receive** on the other, then select each
+other's device. Create a private session code on one and enter it on the other
+using a separate, trusted channel. Confirm the exchange on both screens. The
+session transfers one whole backup (up to 16 MiB). Each receiving device can
+create a separate vault, or keep its current version as a named safety copy
+and replace the selected vault. The sender's acknowledgement means that the
+recipient received the bytes. The recipient confirms its own storage result.

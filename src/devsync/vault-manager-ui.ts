@@ -29,8 +29,12 @@ export async function importVault(){
   try{await manager.restore(file,String(data.get('name')),secret);}finally{manager.close();}
 }
 async function sync(vault:BrowserVault,manager:BrowserVaultManager){
-  const choice=await askChoice(t('vault.syncTo',{name:vault.name}),[t('vault.disk'),'GitHub']);
+  const choice=await askChoice(t('vault.syncTo',{name:vault.name}),[t('vault.disk'),t('vault.peer'),'GitHub']);
   if(choice===null)return;
+  if(choice===1){
+    const {syncPairedVault}=await import('./paired-vault-ui');
+    return syncPairedVault(vault,manager);
+  }
   const encrypted=vault.kind==='encrypted';
   const suffix=encrypted?'.kdbx':'.ardoisix.json';
   let remote:BackupRemote,target:string,dispose:(()=>void)|undefined;
