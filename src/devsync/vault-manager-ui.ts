@@ -34,13 +34,14 @@ async function sync(vault:BrowserVault,manager:BrowserVaultManager){
   const encrypted=vault.kind==='encrypted';
   const suffix=encrypted?'.kdbx':'.ardoisix.json';
   let remote:BackupRemote,target:string,dispose:(()=>void)|undefined;
-  let handle:FileSystemFileHandle|undefined;
+  let destination:string;
   if(choice===0){
     const picker=(window as Window & {showSaveFilePicker?:(options:object)=>Promise<FileSystemFileHandle>}).showSaveFilePicker;
     const limit=(encrypted?16:64)*1024*1024;
     if(picker){
-      handle=await picker.call(window,{suggestedName:vault.name+suffix});
+      const handle=await picker.call(window,{suggestedName:vault.name+suffix});
       if(!handle.name.toLowerCase().endsWith(suffix))throw Error('invalid-input');
+      destination=handle.name;
       target='file:'+handle.name;
       remote=fileRemote(handle,limit);
     }else{
@@ -50,6 +51,7 @@ async function sync(vault:BrowserVault,manager:BrowserVaultManager){
       const file=selected.name?selected:null;
       if(file&&!file.name.toLowerCase().endsWith(suffix))throw Error('invalid-input');
       const name=file?.name??vault.name+suffix;
+      destination=name;
       target='manual-file:'+name;
       remote=manualFileRemote(file,limit,async bytes=>{
         download(new Blob([bytes]),name);
@@ -67,12 +69,13 @@ async function sync(vault:BrowserVault,manager:BrowserVaultManager){
     const [owner,repo]=repository.split('/');
     if(!owner||!repo||repository.split('/').length!==2||!path.toLowerCase().endsWith(suffix))throw Error('invalid-input');
     const transport=createGitHubBackup({owner,repo,branch,path,token:String(data.get('token'))});
+    destination=repository+' · '+branch+' · '+path;
     target=JSON.stringify(['github',repository.toLowerCase(),branch,path]);
     remote=transport;dispose=()=>transport.dispose();
   }
   try{
-    const result=await manager.sync(vault.id,target,remote,{handle,password,confirm:direction=>
-      askConfirm(t(direction==='receive'?'vault.pull':encrypted?'vault.pushEncrypted':'vault.pushClear',{name:vault.name}),t('vault.sync'),{focusCancel:true})});
+    const result=await manager.sync(vault.id,target,remote,{password,confirm:direction=>
+      askConfirm(t(direction==='receive'?'vault.pull':encrypted?'vault.pushEncrypted':'vault.pushClear',{name:vault.name,destination}),t('vault.sync'),{focusCancel:true})});
     if(result!=='cancelled')await tell(t(({unchanged:'vault.unchanged',sent:'vault.sent',received:'vault.received'} as const)[result]));
   }finally{dispose?.();}
 }

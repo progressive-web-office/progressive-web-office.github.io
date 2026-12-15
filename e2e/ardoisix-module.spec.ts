@@ -667,3 +667,31 @@ test('MODULE-015 GitHub sync sends the selected clear vault only after consent a
   expect(commits[0]).toMatchObject({path:'Git.ardoisix.json',head});
   expect(JSON.parse(commits[0]!.body)).toEqual({format:'ardoisix/clear-backup/1',name:'Git',files:[]});
 });
+
+test('MODULE-014 restores a KDBX and deletes the locked copy only after its exact name is entered',async({page})=>{
+  await page.goto('./?view=vaults');
+  await page.getByRole('button',{name:'Import a vault',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Import a vault'});
+  const fixture='node_modules/@progressive-web-office/ardoisix-web/tests/fixtures/native-return.kdbx';
+  await form.locator('input[type=file]').setInputFiles(fixture);
+  await form.getByLabel('New vault name').fill('Orbit locked');
+  await form.getByRole('button',{name:'Import a vault'}).click();
+  const unlock=page.getByRole('dialog',{name:'Unlock the backup'});
+  await unlock.getByLabel('Vault password').fill('Ardoisix test 2026');
+  await unlock.getByRole('button',{name:'Unlock the backup'}).click();
+  const row=page.locator('.browser-vaults li').filter({has:page.getByRole('link',{name:'Orbit locked',exact:true})});
+  await row.getByText('Actions',{exact:true}).click();
+  const download=page.waitForEvent('download');
+  await row.getByRole('button',{name:'Export backup'}).click();
+  expect(await readFile((await (await download).path())!)).toEqual(await readFile(fixture));
+  for (const answer of ['Orbit','Orbit locked']) {
+    await row.getByText('Actions',{exact:true}).click();
+    await row.getByRole('button',{name:'Delete',exact:true}).click();
+    const confirmation=page.getByRole('dialog').last();
+    await confirmation.getByRole('textbox').fill(answer);
+    await confirmation.getByRole('button',{name:'Delete',exact:true}).click();
+    if(answer==='Orbit')await expect(row).toBeVisible();
+  }
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Documents',exact:true})).toBeVisible();
+});

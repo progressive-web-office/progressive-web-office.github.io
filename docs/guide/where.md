@@ -108,6 +108,8 @@ replacing the local documents. On subsequent exchanges, divergent changes
 stop the operation. Export both copies before resolving a conflict. After a
 lost GitHub acknowledgement, inspect the remote file before retrying.
 
+For file synchronisation, select the same file each time. The baseline uses its
+name and contents. The application stores no permission to reopen it.
 On browsers without a writable file picker, select the file to compare. For an
 outgoing change save the download and select it again to verify its bytes. An
 unrelated native editor can still modify the file during a browser write.
