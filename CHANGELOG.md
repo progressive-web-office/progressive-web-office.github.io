@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Open linked raster images, audio and video in a shared Ardoisix notebook tab or download a copy from an imported browser vault.
+
 - Escape closes the link toolbar in the visual editor and returns focus to the note when a toolbar button had focus.
 
 - Open linked drawing actions from the preview in Ardoisix. Generated captions disappear when the drawing loads. Removing one occurrence keeps the drawing file, and deleting the file requires confirmation.
