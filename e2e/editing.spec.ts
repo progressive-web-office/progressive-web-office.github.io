@@ -1,6 +1,36 @@
 import { expect, test } from '@playwright/test';
 import { fakeFolder, openApp, openFile, openLocalFolder, saveAs } from './helpers';
 
+test('Escape dismisses the active link bubble and leaves the next media link clickable (DOC-055)', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'orbits.md', '[Invalid](../../x.mp4)\n\n[Accent](../M%C3%A9dias/x.mp4)\n', 'text/markdown');
+  const editor = page.locator('.doc-page');
+  const first = editor.getByRole('link', { name: 'Invalid' });
+  const next = editor.getByRole('link', { name: 'Accent' });
+  const bubble = page.getByRole('toolbar', { name: 'Link', exact: true });
+  const selection = () => editor.evaluate(el => {
+    const sel = el.ownerDocument.getSelection()!;
+    return [sel.anchorNode?.textContent, sel.anchorOffset, sel.focusNode?.textContent, sel.focusOffset];
+  });
+
+  await first.click();
+  await expect(bubble).toContainText('../../x.mp4');
+  const before = await selection();
+  await page.keyboard.press('Escape');
+  await expect(bubble).toBeHidden();
+  expect(await selection()).toEqual(before);
+  await next.click();
+  await expect(bubble).toContainText('dias/x.mp4');
+  const nextSelection = await selection();
+  await bubble.getByRole('button', { name: 'Copy the address' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(bubble).toBeHidden();
+  await expect(editor).toBeFocused();
+  expect(await selection()).toEqual(nextSelection);
+  await next.click();
+  await expect(bubble).toBeVisible();
+});
+
 test('a click shows the link in a bubble, Ctrl+click follows it, and the setting can make a click follow it (DOC-055)', async ({ page }) => {
   const errors = await openApp(page);
   await fakeFolder(page, { 'Home.md': '# Home\n\nSee [[Plan]] and [the site](https://example.org/page).\n', 'Plan.md': '# Plan\n\nThe goals of the plan.\n' });
