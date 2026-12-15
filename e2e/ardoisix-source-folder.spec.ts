@@ -60,3 +60,34 @@ for(const notebook of [false,true]) test('MODULE-021 directory drop opens '+(not
     await expect.poll(()=>page.locator('.ProseMirror img[src^="blob:"]').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(1);
   }
 });
+
+test('MODULE-022 copies a note to a second vault and opens it after reload',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Lune');
+  await ui.locator('#create-note').click();
+  await ui.locator('#view .ProseMirror').last().fill('Copie de contrôle');
+  await ui.locator('#save').click();
+  await expect(ui.locator('#status')).toContainText('Enregistré');
+  await page.reload();
+  await page.getByRole('button',{name:'Nouveau coffre'}).click();
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Archives');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await ui.locator('#new').waitFor();
+  await page.reload();
+  await page.getByText('Copier des fichiers entre coffres',{exact:true}).click();
+  await page.getByLabel('Coffre source').selectOption({label:'Atelier'});
+  await page.getByLabel('Coffre de destination').selectOption({label:'Archives'});
+  await page.getByRole('button',{name:'Choisir les fichiers'}).click();
+  await page.getByLabel('Lune.md',{exact:true}).check();
+  await page.getByRole('button',{name:'Vérifier la sélection'}).click();
+  await page.getByRole('button',{name:'Confirmer la copie'}).click();
+  await expect(page.getByText('1 fichier copié dans Archives.')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+  await ui.locator('#tree button.fs-file').filter({hasText:'Lune.md'}).click();
+  await expect(ui.locator('#view .ProseMirror').last()).toContainText('Copie de contrôle');
+});
