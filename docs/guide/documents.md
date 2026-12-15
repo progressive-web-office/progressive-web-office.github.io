@@ -588,7 +588,7 @@ the next note.
 While editing, a **click on a link** shows it in a bubble under it — its
 address, or the note it points to — with **Open**, **Edit**, **Copy the
 address** and **Remove the link**; the cursor stays in the text, so a link
-can be clicked to change its words. <kbd>Ctrl</kbd>+click
+can be clicked to change its words. Press <kbd>Escape</kbd> to dismiss the bubble and keep the cursor in the text. <kbd>Ctrl</kbd>+click
 (<kbd>Cmd</kbd>+click on a Mac) follows the link, and a click follows it
 while reading. To make a click follow links, choose **Follow the link** in
 the **View** menu or in *Settings → Writing → Click on a link*.
