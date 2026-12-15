@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Exchange a selected Ardoisix vault between two paired devices with confirmation at both ends and a safety copy before replacement (DEVSYNC-014).
+
 - Manage named Ardoisix vaults in **In this browser**. Rename, export, restore or delete a selected vault and exchange version-checked backups with a file or GitHub (MODULE-014, MODULE-015).
 
 - Use the shared Ardoisix phone toolbar, tab switcher and floating menu. Return from the Markdown recovery editor to the same saved note (MODULE-012).

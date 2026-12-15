@@ -4,6 +4,26 @@ description: Find the documents kept in the browser on your other devices — pe
 
 # Syncing my devices
 
+## Exchanging one browser vault
+
+The host may offer an explicit exchange for one selected browser vault. Both
+devices must already have the pairing, choose each other from their known
+devices and confirm the exchange. A freshly generated session code must be
+communicated over a separate trusted channel. Confirm the other person's
+identity over that channel: the older device pairing uses a shared secret,
+not an individually signed device identity. A device that knows both the
+pairing and session code can participate in that session.
+
+The recipient can keep the incoming vault as an independent copy, or replace
+the selected vault after preserving its previous version as another copy.
+If the selected vault changed since confirmation, replacement is refused.
+The file is bounded to 16 MiB. Encrypted vault replacement requires the same
+KDBX identity and a password accepted by both snapshots. The receiver can
+continue saving after the sender disconnects once the file has been verified.
+The sender's receipt acknowledgement means that the bytes arrived; it does not
+confirm that the recipient saved them. A cancellation cannot undo a storage
+transaction that the browser has already started.
+
 The documents kept **in the browser** (*Open a folder › Browser storage*)
 can be found on your other devices — a laptop, a phone, a tablet — copied
 **directly between them** while the application is open on both, without
