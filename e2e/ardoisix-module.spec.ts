@@ -866,7 +866,9 @@ test('MODULE-016 a sketch with a rectangle is kept as an editable separate SVG i
   await ui.locator('#tree button.fs-file').filter({hasText:'Plan.md'}).click();
   await ui.locator('#note-modes [data-mode=reading]').click();
   await expect.poll(()=>ui.locator('.note-reading .ardoisix-drawing-preview img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await ui.locator('.note-reading a[href$=".svg"]').click();
+  await expect(ui.locator('.note-reading a[href$=".svg"]')).toBeHidden();
+  await ui.getByRole('button',{name:'Actions du dessin',exact:true}).click();
+  await ui.getByRole('dialog',{name:'Actions du dessin'}).getByRole('button',{name:'Ouvrir',exact:true}).click();
   await expect(ui.getByRole('button',{name:'Modifier le schéma'})).toBeVisible();
   await ui.getByRole('button',{name:'Modifier le schéma'}).click();
   await expect(dialog).toBeVisible();

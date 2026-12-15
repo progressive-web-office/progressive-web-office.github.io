@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Open linked drawing actions from the preview in Ardoisix. Generated captions disappear when the drawing loads. Removing one occurrence keeps the drawing file, and deleting the file requires confirmation.
+
 - Copy selected notes and their attachments between two clear Ardoisix browser vaults from the vault chooser.
 
 - Open entire Markdown folders in Ardoisix from the file picker or PWO drop target. The shared Rust resolver preserves relative images across Unicode spellings and Windows separators. Public GitHub/GitLab sources can be compared and pulled into an unchanged local copy.

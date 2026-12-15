@@ -91,3 +91,80 @@ test('MODULE-022 copies a note to a second vault and opens it after reload',asyn
   await ui.locator('#tree button.fs-file').filter({hasText:'Lune.md'}).click();
   await expect(ui.locator('#view .ProseMirror').last()).toContainText('Copie de contrôle');
 });
+
+test('MODULE-023 touch and keyboard actions target one linked drawing and confirm file deletion',async ({browser})=>{
+  const name='Dessin 2026-12-15 092331.inkml';
+  const address=encodeURIComponent(name);
+  const source='Avant\n\n[Ma légende]('+address+')\n\nMilieu\n\n[Croquis]('+address+')\n\nAprès';
+  const ctx=await browser.newContext({colorScheme:'dark',hasTouch:true,viewport:{width:390,height:844},permissions:['clipboard-read','clipboard-write']});
+  try {
+    const page=await ctx.newPage();
+    await page.goto('http://localhost:4173/?module=ardoisix');
+    await page.getByRole('button',{name:'Créer le carnet'}).waitFor();
+    await page.evaluate(async ({name,source})=>{
+      const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+        const request=indexedDB.open('ardoisix-web-v1',1);
+        request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+      });
+      const transaction=db.transaction('notebook','readwrite');
+      const table=transaction.objectStore('notebook');
+      table.put([{id:'synthetic',kind:'clear',name:'Dessins'}],'catalogue');
+      table.put({generation:'r1',records:[
+        {path:'Note.md',noteId:'origin',revision:'r1',source},
+        {path:name,noteId:'drawing',revision:'r1',source:'<ink xmlns="http://www.w3.org/2003/InkML"><trace>0 0,10 10</trace></ink>'}
+      ]},'synthetic');
+      await new Promise<void>((ok,fail)=>{transaction.oncomplete=()=>ok();transaction.onabort=()=>fail(transaction.error);});
+      db.close();
+    },{name,source});
+    await page.reload();
+    await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    await expect(ui.locator('.note-file-title')).toHaveText('Note');
+    const drawing=ui.getByRole('button',{name:'Actions du dessin',exact:true});
+    await expect(drawing).toHaveCount(2);
+    // Sample the composited preview. CSS filters on the page and the image
+    // can otherwise make black ink disappear even when image decoding succeeds.
+    const picture=await drawing.first().locator('img').screenshot();
+    const paper=await page.evaluate(async png=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+png;
+      await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(image,0,0);
+      const rgba=ctx.getImageData(0,0,image.width,image.height).data;
+      let white=0;
+      for(let i=0;i<rgba.length;i+=4) if (Math.min(rgba[i]!,rgba[i+1]!,rgba[i+2]!)>230) white++;
+      return white/(rgba.length/4);
+    },picture.toString('base64'));
+    expect(paper).toBeGreaterThan(0.5);
+    await expect(ui.locator('.ProseMirror a:visible').filter({hasText:'Croquis'})).toHaveCount(0);
+    await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
+    await drawing.last().tap();
+    const panel=ui.getByRole('dialog',{name:'Actions du dessin'});
+    await panel.getByRole('button',{name:'Copier l’adresse'}).click();
+    await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(address);
+    await drawing.last().focus();
+    await page.keyboard.press('Enter');
+    await panel.getByRole('button',{name:'Retirer le lien'}).click();
+    await expect(drawing).toHaveCount(1);
+    await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
+    await expect(ui.locator('.ProseMirror')).toContainText('Milieu');
+    await page.keyboard.press('Control+z');
+    await expect(drawing).toHaveCount(2);
+    await drawing.first().tap();
+    await panel.getByRole('button',{name:'Supprimer le fichier',exact:true}).click();
+    await panel.getByRole('button',{name:'Annuler'}).click();
+    await expect(drawing).toHaveCount(2);
+    await drawing.first().tap();
+    await panel.getByRole('button',{name:'Supprimer le fichier',exact:true}).click();
+    await panel.getByRole('button',{name:'Confirmer la suppression'}).click();
+    await expect(drawing).toHaveCount(0);
+    await expect(ui.getByRole('link',{name:'Croquis',exact:true})).toBeVisible();
+    await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
+    await page.reload();
+    await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+    await expect(ui.locator('#tree button.fs-file').filter({hasText:name})).toHaveCount(0);
+  } finally {await ctx.close();}
+});
