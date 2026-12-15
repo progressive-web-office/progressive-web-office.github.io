@@ -64,5 +64,5 @@ export function mountBrowserExtensions({host, shell, container, loadDefinition =
   dialog.addEventListener('close',disable);
   dialog.append(title,explanation,activate,label,search,deactivate,status,results,close);
   container.append(trigger); doc.body.append(dialog);
-  return {dispose(){if (destroyed) return;disable();destroyed=true;if (dialog.open) dialog.close();dialog.remove();trigger.remove();}};
+  return {open(){if (!destroyed && !dialog.open) dialog.showModal();},dispose(){if (destroyed) return;disable();destroyed=true;if (dialog.open) dialog.close();dialog.remove();trigger.remove();}};
 }

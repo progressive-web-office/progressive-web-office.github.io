@@ -6,7 +6,7 @@ async function openPhoneSide(ui:FrameLocator, side:'left'|'right') {
   await ui.locator(`[data-ribbon="${side}"]`).click();
 }
 
-for (const width of [1440,390]) test(`MODULE-017 enables the bundled title filter at ${width}px`, async ({page}) => {
+for (const width of [1440,390]) test(`MODULE-017 / MODULE-018 enables the bundled title filter at ${width}px`, async ({page}) => {
   await page.setViewportSize({width,height:844});
   await page.goto('./?module=ardoisix');
   await page.getByLabel('Nom du coffre',{exact:true}).fill('Coffre synthétique');
@@ -16,7 +16,12 @@ for (const width of [1440,390]) test(`MODULE-017 enables the bundled title filte
   await ui.getByLabel('Titre de la note').fill('Terrain Lune');
   await ui.locator('#create-note').click();
   await expect(ui.locator('.note-file-title')).toContainText('Terrain Lune');
-  await ui.getByRole('button',{name:'Modules complémentaires'}).click();
+  await ui.locator('.ProseMirror').first().click();
+  const mod=await page.evaluate(()=>/Mac|iPad|iPhone/.test(navigator.platform)) ? 'Meta' : 'Control';
+  await page.keyboard.press(mod+'+,');
+  const settings=ui.getByRole('dialog',{name:'Paramètres',exact:true});
+  await settings.getByRole('searchbox').fill('Filtre de titres');
+  await settings.getByRole('button',{name:'Filtre de titres',exact:true}).click();
   const dialog=ui.getByRole('dialog',{name:'Modules complémentaires'});
   await dialog.getByRole('button',{name:'Activer le filtre de titres'}).click();
   await dialog.getByLabel('Titre contenant').fill('terrain');
@@ -27,6 +32,32 @@ for (const width of [1440,390]) test(`MODULE-017 enables the bundled title filte
   await expect(dialog.getByRole('button',{name:'Terrain Lune'})).toHaveCount(0);
   await dialog.getByRole('button',{name:'Fermer'}).click();
   await expect(dialog).toBeHidden();
+});
+
+test('MODULE-020 renames a note through the native title control and reopens its saved draft',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Avant');
+  await ui.locator('#create-note').click();
+  await ui.locator('#view .ProseMirror').last().fill('Mon brouillon');
+  const title=ui.locator('.note-file-title');
+  await title.click();
+  const input=ui.getByRole('textbox',{name:/Nouveau nom de la note/});
+  await input.fill('Après');
+  await input.press('Escape');
+  await expect(title).toHaveText('Avant');
+  await title.focus();
+  await title.press('F2');
+  await input.fill('Après');
+  await input.press('Enter');
+  await expect(title).toHaveText('Après');
+  await page.reload();
+  await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+  await ui.locator('#tree button.fs-file').filter({hasText:'Après.md'}).click();
+  await expect(ui.locator('#view .ProseMirror').last()).toContainText('Mon brouillon');
 });
 
 test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
@@ -756,7 +787,7 @@ test('MODULE-016 shared format bar edits a note and keeps the selected local pic
   await expect(ui.locator('textarea.note-source')).toHaveValue(/data:image\/png;base64,/);
 });
 
-test('MODULE-016 freehand capture keeps two recorded strokes and replays after reload',async ({page})=>{
+for(const place of ['note','fichier']) test(`MODULE-019 freehand capture in ${place} keeps two recorded strokes and replays after reload`,async ({page})=>{
   await page.goto('./?module=ardoisix');
   await page.getByLabel('Nom du coffre',{exact:true}).fill('Croquis');
   await page.getByRole('button',{name:'Créer le carnet'}).click();
@@ -771,7 +802,7 @@ test('MODULE-016 freehand capture keeps two recorded strokes and replays after r
   await page.keyboard.press('Escape');
   await expect(ui.locator('.ardoisix-drawing-preview')).toHaveCount(0);
   await ui.getByRole('button',{name:'Où mettre ce croquis'}).click();
-  await ui.getByRole('menuitem',{name:'Croquis dans la note'}).click();
+  await ui.getByRole('menuitem',{name:place==='note'?'Croquis dans la note':'Croquis dans un fichier'}).click();
   const stage=await dialog.locator('.draw-stage').boundingBox();
   if (!stage) throw Error('Missing drawing surface');
   for(const offset of [0,50]) {
@@ -792,8 +823,11 @@ test('MODULE-016 freehand capture keeps two recorded strokes and replays after r
   await expect(ui.getByText('Temps enregistré',{exact:true})).toBeVisible();
   await ui.locator('#note-modes [data-mode=code]').click();
   const source=await ui.locator('textarea.note-source').inputValue();
-  expect(source).toContain('```inkml');
-  expect(source.match(/<trace[\s>]/g)).toHaveLength(2);
+  if (place==='note') {
+    expect(source).toContain('```inkml');
+    expect(source.match(/<trace[\s>]/g)).toHaveLength(2);
+  } else expect(source).toMatch(/\[Croquis\]\(Dessins\/Croquis-[a-f0-9-]+\.inkml\)/);
+
 });
 
 test('MODULE-016 a sketch with a rectangle is kept as an editable separate SVG in a clear vault',async ({page})=>{
@@ -824,11 +858,14 @@ test('MODULE-016 a sketch with a rectangle is kept as an editable separate SVG i
   const close=dialog.locator('.draw-sketch-close');
   await (await close.isVisible() ? close : dialog.locator('.dialog-actions button.primary')).click();
   await expect(ui.locator('.ProseMirror a[href$=".svg"]')).toHaveText('Schéma');
+  await expect(ui.locator('.ardoisix-drawing-preview img')).toHaveJSProperty('complete',true);
+  await expect.poll(()=>ui.locator('.ardoisix-drawing-preview img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await ui.locator('#save').click();
   await page.reload();
   await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
   await ui.locator('#tree button.fs-file').filter({hasText:'Plan.md'}).click();
   await ui.locator('#note-modes [data-mode=reading]').click();
+  await expect.poll(()=>ui.locator('.note-reading .ardoisix-drawing-preview img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await ui.locator('.note-reading a[href$=".svg"]').click();
   await expect(ui.getByRole('button',{name:'Modifier le schéma'})).toBeVisible();
   await ui.getByRole('button',{name:'Modifier le schéma'}).click();

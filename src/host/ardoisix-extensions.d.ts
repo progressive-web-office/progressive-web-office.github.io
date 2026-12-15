@@ -7,4 +7,4 @@ export function mountBrowserExtensions(options:{
   shell:{open(path:string):Promise<unknown>};
   container:HTMLElement | null;
   loadDefinition?:()=>Promise<{parsePluginDefinition(text:string):{needle:string}}>;
-}):{dispose():void};
+}):{open():void;dispose():void};
