@@ -32,6 +32,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Fixed
 
+- Open the matching Ardoisix notebook after a browser update even when the previous shell is still cached (MODULE-013).
+
 - Honor SOURCE_DATE_EPOCH for reproducible embedding distribution metadata (EMBED-031).
 
 ## [0.2.0] - 2026-12-14

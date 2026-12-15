@@ -1,6 +1,8 @@
 import { BUILD } from '../app/build-info';
 import type { MountWorkspace, WorkspacePane } from '@progressive-web-office/ardoisix-web';
 
+declare const __ARDOISIX_SHELL_DIRECTORY__: string;
+
 interface NotebookWindow extends Window {
   mountArdoisixWorkspace?: (options: Parameters<MountWorkspace>[1] & {openExternal:(href:string)=>void}) => Promise<WorkspacePane>;
 }
@@ -9,7 +11,8 @@ interface NotebookWindow extends Window {
 export const mountDesktopWorkspace: MountWorkspace = async (container, options) => {
   const frame = document.createElement('iframe');
   frame.title = 'Espace de notes Ardoisix';
-  frame.src = new URL('./ardoisix-shell/index.html', document.baseURI).href;
+  const directory = import.meta.env.DEV ? 'ardoisix-shell' : __ARDOISIX_SHELL_DIRECTORY__;
+  frame.src = new URL('./' + directory + '/index.html', document.baseURI).href;
   frame.referrerPolicy = 'no-referrer';
   frame.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-modals');
   frame.style.visibility = 'hidden';

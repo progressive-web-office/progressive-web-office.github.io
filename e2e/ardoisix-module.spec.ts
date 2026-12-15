@@ -517,3 +517,20 @@ test('MODULE-012 phone opens the citing note from a YAML wikilink and finds an u
   await links.getByRole('button',{name:'Journal',exact:true}).click();
   await expect(ui.locator('#path')).toHaveText('Journal');
 });
+
+test('MODULE-013 a fresh host never mounts the preceding cached phone shell',async({page})=>{
+  const stale:string[]=[];
+  for(const path of ['/ardoisix-shell/index.html','/ardoisix-shell/browser-entry.js','/embed.js']) {
+    await page.route(url=>url.pathname===path,route=>{
+      stale.push(path);
+      return route.fulfill({contentType:path.endsWith('.html')?'text/html':'text/javascript',body:'/* obsolete notebook */'});
+    });
+  }
+  await page.setViewportSize({width:393,height:873});
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Deux versions');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await expect(ui.getByRole('button',{name:'Menu',exact:true})).toBeVisible();
+  expect(stale).toEqual([]);
+});

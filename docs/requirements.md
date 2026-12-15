@@ -1055,6 +1055,7 @@ files.
 | MODULE-010 | M | Next | When a browser vault opens, the notebook shall use the native start, settings, About and dock components with browser-supported actions. Users shall be able to move and resize panels and run notebook shortcuts while the workspace has focus. |
 | MODULE-011 | M | Next | When the user selects a calendar day in a writable clear or encrypted web vault, the shared calendar shall create its daily note or reopen the existing note unchanged. The start page and ribbon shall expose supported actions, including new base and canvas documents in clear vaults. |
 | MODULE-012 | M | Next | When a phone opens a named vault, the notebook shall use the shared phone editor, tab switcher and command sheet. When the user returns from the simple editor, the notebook shall retain unacknowledged edits and reopen the saved active note. In visual and reading mode, the notebook shall show incoming links below the active note and find unlinked mentions on request within the unlocked vault. |
+| MODULE-013 | M | Next | When a new PWO build opens a browser vault, the notebook shall load the matching shell and editor even if the previous release’s unversioned responses remain fresh in the HTTP cache, and shall keep the saved notes available. |
 
 ## 10. Out of scope (Won't, this time)
 
