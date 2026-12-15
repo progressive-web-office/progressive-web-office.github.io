@@ -677,3 +677,11 @@ Click a date field or press Alt+Down to open its month calendar. Use the arrow k
 Focus or click a text or list property to browse its available values. Values already in the list are omitted. Tab moves on without choosing until you use an arrow key. To search by name, type `[[` and part of a note name to search the whole vault. Other text matches previous values of the same property, most used first. Use the arrows and Enter or Tab to choose, or Escape to keep typing.
 
 In an embedded tasks tab, each note has its own list, with open tasks first. Type words or `#tags` to filter by task text, path and note tags. Select the text to open its source line, or use the checkbox to update the note. The tab reports a refused or conflicting save.
+
+### Open a folder as an Ardoisix notebook
+
+Drop one directory on the PWO home screen and choose **Ardoisix · unencrypted local copy**, or open Ardoisix and select **Mes coffres → Ouvrir un dossier de notes**. Select the directory containing both the Markdown note and its pictures. A Markdown file selected alone gives the browser access to that file only.
+
+The notebook keeps the original filenames and opaque files in its local backup. For local raster images, both the word processor and the notebook resolve the path relative to the note, including canonically equivalent Unicode names and literal Windows image separators. Ambiguous file trees are refused at notebook import. The source folder is never changed by importing it.
+
+For public repositories, use **Ouvrir un dépôt GitHub ou GitLab** and choose a branch or commit. To pull subsequent source changes, select the local vault, choose the source again and compare before applying. Existing local changes require a separate named copy. This workflow does not push changes upstream. See the [Ardoisix source folder contract](https://github.com/progressive-web-office/ardoisix-web#local-source-folders-and-public-repositories) for file types and size limits.

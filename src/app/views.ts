@@ -212,6 +212,7 @@ export async function openView(
           ctx.choose(t('mdz.chooseTitle'), t('mdz.chooseMessage'), candidates, preselected),
         ...(resolveImage ? { resolveImage } : {}),
         keepImageLinks,
+        exactImageReferences:keepImageLinks,
       });
       return new DocumentEditor(doc, ctx);
     }

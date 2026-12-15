@@ -1064,6 +1064,7 @@ files.
 | MODULE-018 | M | Next | When a browser notebook supplies a bundled extension, the shared settings shall expose its management action under complementary modules and through settings search, with the same explicit per-session activation as the toolbar. |
 | MODULE-019 | M | Next | When a browser note contains a link generated for a local drawing, visual and reading modes shall preview the authorised drawing inline after reopening while preserving the original Markdown and access to the editable drawing file. |
 | MODULE-020 | M | Next | When the user edits a browser note title, the shared desktop title control shall rename the same note with a revision check and retain its contents across reopening. |
+| MODULE-021 | M | Next | When the user selects or drops a folder to import as a browser vault, the application shall preserve every supplied file in one local copy, resolve authorised relative images through the shared Rust source tree and refuse ambiguous paths without creating a partial vault. |
 
 ## 10. Out of scope (Won't, this time)
 
