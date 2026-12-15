@@ -1,5 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type FrameLocator } from '@playwright/test';
+
+async function openPhoneSide(ui:FrameLocator, side:'left'|'right') {
+  await ui.getByRole('button',{name:'Menu',exact:true}).click();
+  await ui.locator(`[data-ribbon="${side}"]`).click();
+}
 
 test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
   await page.goto('./');
@@ -30,8 +35,7 @@ test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recove
   await page.getByRole('button', {name:'Ouvrir le carnet'}).click();
   await page.getByText('Actions du coffre',{exact:true}).click()
   await page.getByRole('button', {name:'Éditeur Markdown simple'}).click();
-  await page.getByRole('button', {name:'Choisir une note'}).click();
-  await page.getByRole('option', {name:'Essai navigateur'}).click();
+  await expect(page.getByRole('tab',{name:/Essai navigateur/})).toHaveAttribute('aria-selected','true');
   await expect(page.getByLabel('Texte Markdown')).toHaveValue('Parcours synthétique PWO');
   await page.getByRole('link',{name:'Accueil PWO'}).click();
   await expect(page.getByRole('button',{name:'Ardoisix (experimental)',exact:true})).toBeVisible();
@@ -149,13 +153,15 @@ test('MODULE-006 touch editing in an encrypted vault blocks external images and 
     await page.getByRole('button', {name:'Créer le carnet'}).tap();
     const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
     await expect(ui.locator('.scope')).toContainText('Coffre chiffré');
-    await ui.getByRole('navigation',{name:'Volets du carnet'}).getByRole('button',{name:'Notes',exact:true}).tap();
+    await openPhoneSide(ui,'left');
     await ui.locator('#new').tap();
     await ui.getByLabel('Titre de la note').fill('Lune');
     await ui.locator('#create-note').tap();
     await ui.locator('[data-mode=code]').tap();
     const text='Une observation.\n\n![Image](https://image.invalid/prive.png)\n';
     await ui.locator('.note-source').fill(text);
+    await ui.getByRole('button',{name:'Menu',exact:true}).tap();
+    await ui.locator('.ardoisix-sheet-scrim').tap({position:{x:10,y:15}});
     await ui.locator('#save').tap();
     await ui.locator('[data-mode=visual]').tap();
     await expect(ui.locator('.ProseMirror').first()).toContainText('Une observation');
@@ -222,7 +228,7 @@ test('MODULE-008 compact frame, actionable empty notebook and real calendar', as
   await expect(outgoing.getByRole('button',{name:'Relevé'})).toBeVisible();
   await page.setViewportSize({width:390,height:844});
   const sections=ui.getByRole('navigation',{name:'Volets du carnet'});
-  await sections.getByRole('button',{name:'Contexte'}).click();
+  await openPhoneSide(ui,'right');
   await expect(month).toBeVisible();
   await expect(ui.locator('.desk')).toBeHidden();
   await sections.getByRole('button',{name:'Notes',exact:true}).click();
@@ -368,7 +374,7 @@ test('MODULE-010 touch docking keeps the draft and can reopen a closed panel', a
     await ui.locator('#create-note').tap();
     await ui.locator('#note-modes [data-mode=code]').tap();
     await ui.locator('.note-source').fill('Brouillon sur le terrain');
-    await ui.locator('[data-area=context]').tap();
+    await openPhoneSide(ui,'right');
     await ui.getByRole('button',{name:'Options du panneau Calendrier'}).tap();
     await ui.getByRole('menuitem',{name:'Déplacer à gauche'}).tap();
     await ui.locator('[data-area=library]').tap();
@@ -447,3 +453,67 @@ for (const [label,view] of [['Nouvelle base','.ardoisix-base-table'],['Nouveau c
     await expect(ui.locator(view)).toBeVisible();
   });
 }
+
+test('MODULE-012 phone opens the shared editor and can return from simple mode to the same note', async ({browser},info)=>{
+  const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:393,height:873},colorScheme:'dark'});
+  try {
+    const page=await context.newPage();
+    await page.goto('http://localhost:4173/?module=ardoisix');
+    await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+    await page.getByRole('button',{name:'Créer le carnet'}).tap();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    const menu=ui.getByRole('button',{name:'Menu',exact:true});
+    await expect(menu).toBeVisible({timeout:4000});
+    await ui.locator('.ardoisix-start-choice').filter({hasText:'Nouvelle note'}).tap();
+    await ui.getByLabel('Titre de la note').fill('Observation');
+    await ui.locator('#create-note').tap();
+    await ui.locator('.ardoisix-phone-tabs').tap();
+    await expect(ui.getByRole('dialog',{name:'Onglets ouverts'})).toContainText('Observation');
+    await ui.locator('.ardoisix-phone-tab-open').tap();
+    await menu.tap();
+    await ui.getByRole('button',{name:'Actions du coffre',exact:true}).tap();
+    await page.getByRole('button',{name:'Éditeur Markdown simple'}).tap();
+    const simple=page.getByRole('textbox',{name:'Texte Markdown'});
+    await simple.fill('# Observation\n\nUne ligne à conserver.');
+    const back=page.getByRole('button',{name:'Revenir au carnet complet'});
+    await back.tap();
+    await expect(simple).toHaveValue(/ligne à conserver/);
+    await page.getByRole('button',{name:'Enregistrer',exact:true}).tap();
+    await back.tap();
+    await expect(ui.locator('.ProseMirror:visible')).toContainText('Une ligne à conserver.');
+    await expect(ui.locator('.ardoisix-phone-tabs')).toHaveText('1');
+    await expect(page.locator('.aw-top')).toBeHidden();
+    await expect(menu).toBeVisible();
+    await page.screenshot({path:info.outputPath('pixel-carnet.png')});
+  } finally {await context.close()}
+});
+
+test('MODULE-012 phone opens the citing note from a YAML wikilink and finds an unlinked mention', async ({page},info)=>{
+  await page.setViewportSize({width:393,height:873});
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.getByRole('button',{name:'Menu',exact:true}).waitFor();
+  await ui.locator('#notebook').evaluate(async()=>{
+    type Host=import('@progressive-web-office/ardoisix-web').WorkspaceHost;
+    const {host,sync,open}=(globalThis as unknown as {ardoisixShell:{host:Host;sync():Promise<void>;open(path:string):Promise<boolean>}}).ardoisixShell;
+    for (const [title,source] of [['Lune','Une observation.'],['Journal','---\ntype: "[[Lune]]"\n---\n\nUne nuit claire.'],['Carnet','La Lune est visible.']] as const) {
+      const result=await host.create(title);
+      if(result.kind!=='created') throw new Error('Fixture creation failed');
+      const written=await host.write({noteId:result.noteId,baseRevision:result.revision,source});
+      if(written.kind!=='saved') throw new Error('Fixture write failed');
+    }
+    await sync();
+    await open('Lune.md');
+  });
+  const links=ui.getByRole('region',{name:'Liens entrants de la note'});
+  await expect(links.getByText('Liens entrants (1)',{exact:true})).toBeVisible();
+  await expect(links.locator('mark')).toHaveText('[[Lune]]');
+  await page.screenshot({path:info.outputPath('pixel-liens.png')});
+  await links.getByText('Mentions non liées',{exact:true}).click();
+  await expect(links.getByRole('button',{name:'Carnet',exact:true})).toBeVisible();
+  await links.getByRole('button',{name:'Journal',exact:true}).click();
+  await expect(ui.locator('#path')).toHaveText('Journal');
+});
