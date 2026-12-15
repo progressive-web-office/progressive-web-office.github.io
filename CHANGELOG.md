@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Manage named Ardoisix vaults in **In this browser**. Rename, export, restore or delete a selected vault and exchange version-checked backups with a file or GitHub (MODULE-014, MODULE-015).
+
 - Use the shared Ardoisix phone toolbar, tab switcher and floating menu. Return from the Markdown recovery editor to the same saved note (MODULE-012).
 
 - Create and reopen daily notes from the shared Ardoisix calendar, open local events, configure the daily note template, and use the desktop ribbon. Clear vaults also create base and canvas documents (MODULE-011).

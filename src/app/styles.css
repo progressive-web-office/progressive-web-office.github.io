@@ -2516,3 +2516,14 @@ button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-l
 .browser-vaults {list-style:none;padding:0;max-height:30vh;overflow:auto}
 .browser-vaults li {display:flex;flex-wrap:wrap;align-items:baseline;gap:.45rem 1rem;margin:.25rem 0}
 .browser-vaults a {overflow-wrap:anywhere}
+
+.browser-docs-dialog .browser-vaults {max-height:42dvh}
+.browser-vaults > li {border-bottom:1px solid var(--border);padding:.4rem 0}
+.browser-vaults .vault-actions {margin-inline-start:auto}
+.vault-actions summary {cursor:pointer;padding:.35rem .5rem}
+.vault-actions[open] {flex-basis:100%}
+.vault-actions button {margin:.2rem}
+.vault-fields {max-width:min(28rem,92vw)}
+.vault-fields label {display:grid;gap:.3rem;margin-block:.6rem}
+.vault-fields input {width:100%;min-width:0;box-sizing:border-box}
+.card .vault-count {display:block;font-size:.8em;font-weight:normal}

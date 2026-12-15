@@ -87,3 +87,27 @@ or spoilt on one device is deleted or spoilt on all of them.
   storage, a repository or the cloud when they came from there.
 - **📤 Share** gathers sending, links, collaboration and synchronising by QR
   code; **🔁 Sync** your devices; **💾** backups, with the age of the last one.
+
+### Managing an Ardoisix vault
+
+**In this browser** lists the PWO Documents folder and the named Ardoisix vaults
+stored by this browser profile on this site. Use **Refresh vaults** after a
+change in another tab. Open **Actions** on the desired vault to rename it,
+export a backup, synchronise it or delete it by typing its displayed name.
+
+**Import a vault** restores a backup under a new name. A clear backup contains
+the Markdown, base and canvas documents. A KDBX backup is the encrypted file;
+exporting requires no unlock. Restoring it requires its password. Keep a backup
+outside the browser if losing this device would lose your only copy.
+
+**Synchronise** works on one whole vault. Choose a file or a repository, branch
+and file on GitHub. GitHub needs a token that can access repository contents.
+Sending an unencrypted vault exposes its text to readers of the destination
+and its history. The first exchange with a different existing file asks before
+replacing the local documents. On subsequent exchanges, divergent changes
+stop the operation. Export both copies before resolving a conflict. After a
+lost GitHub acknowledgement, inspect the remote file before retrying.
+
+On browsers without a writable file picker, select the file to compare. For an
+outgoing change save the download and select it again to verify its bytes. An
+unrelated native editor can still modify the file during a browser write.

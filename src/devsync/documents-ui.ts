@@ -7,6 +7,7 @@
 import { button, h, setStatus } from '../app/dom';
 import { t } from '../i18n';
 import type { BrowserVault } from '@progressive-web-office/ardoisix-web/catalogue';
+import {importVault,vaultActions} from './vault-manager-ui';
 import type { StorageProvider } from '../fs';
 import { listTrash, scan } from './engine';
 import { documentStatuses, type DocRow } from './overview';
@@ -55,6 +56,7 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
     const status = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
     let stop: (() => void) | undefined;
     const finish = (): void => {
+      window.removeEventListener('focus', onFocus);
       stop?.();
       dialog.close();
       dialog.remove();
@@ -126,18 +128,37 @@ export function showBrowserDocuments(host: HTMLElement, opts: DocumentsOptions):
     const vaultList = h('ul', { class: 'browser-vaults' }, documentsRow);
     const vaultSection = h('section', { 'aria-labelledby': 'browser-vaults-title' },
       h('h3', { id: 'browser-vaults-title' }, t('docs.vaults')), vaultList);
+    const vaultStatus=h('p',{class:'hint',role:'status'});
+    let loadNumber=0;
+    const report=(error:unknown)=>{
+      if(error instanceof DOMException && error.name==='AbortError')return;
+      const reason=error instanceof Error?error.message:'error';
+      const code=(error as {code?:string})?.code??reason;
+      setStatus(vaultStatus,code==='conflict'?t('vault.conflict'):code==='outcome-unknown'?t('vault.unknown'):t('vault.failed',{reason}),true);
+    };
     const renderVaults = async (): Promise<void> => {
       if (!opts.listVaults) return;
+      const load=++loadNumber;
       try {
-        for (const {id,name,kind} of await opts.listVaults()) {
-          const href = './?module=ardoisix#' + new URLSearchParams({vault:id});
-          vaultList.append(h('li', {}, h('a', {href}, name),
-            h('span', {class:'hint'}, t(kind === 'encrypted' ? 'docs.encryptedVault' : 'docs.clearVault'))));
-        }
+        const vaults=await opts.listVaults();
+        if(load!==loadNumber || !dialog.isConnected)return;
+        vaultList.replaceChildren(documentsRow,...vaults.map(vault=>{
+          const href='./?module=ardoisix#'+new URLSearchParams({vault:vault.id});
+          return h('li',{},h('a',{href},vault.name),h('span',{class:'hint'},t(vault.kind==='encrypted'?'docs.encryptedVault':'docs.clearVault')),
+            vaultActions(vault,renderVaults,report));
+        }));
+        setStatus(vaultStatus,vaults.length?'':t('vault.empty'));
       } catch {
-        vaultList.append(h('li', {class:'hint'}, t('docs.vaultsUnavailable')));
+        if(load===loadNumber)setStatus(vaultStatus,t('docs.vaultsUnavailable'),true);
       }
     };
+    const onFocus=()=>{if(dialog.matches(':modal') && !dialog.querySelector('details[open]'))void renderVaults();};
+    if(opts.listVaults){
+      vaultSection.append(h('div',{class:'dialog-actions start'},
+        button(t('vault.import'),async()=>{try{await importVault();await renderVaults();}catch(error){report(error);}}),
+        button(t('vault.refresh'),()=>void renderVaults())),vaultStatus);
+      window.addEventListener('focus',onFocus);
+    }
     const sync = opts.syncNow
       ? button(t('devsync.now'), async () => {
           setStatus(status, t('devsync.connecting'));

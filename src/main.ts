@@ -63,6 +63,7 @@ if (!host && !inExam() && new URLSearchParams(location.search).get('module') ===
   installRecent(app);
   installPwa(app);
   if (host) await app.openHostVault(host);
+  if (!host && !inExam() && new URLSearchParams(location.search).get("view") === "vaults") void app.openBrowserDocuments();
   if (inExam()) {
     void import('./exam/ui').then(({ examBanner }) => {
       const banner = examBanner(root);
