@@ -3031,39 +3031,40 @@ export class App {
    */
   private async noteImages(path: string, text: string, readRelative?: (path: string) => Promise<Uint8Array | undefined>): Promise<Map<string, { data: Uint8Array; mediaType: string; name: string }>> {
     const out = new Map<string, { data: Uint8Array; mediaType: string; name: string }>();
-    const [{ imageRefs }, { mediaTypeForName }, { resolve }] = await Promise.all([import('../document/markdown-reader'), import('../document/model'), import('../fs')]);
+    const [{ imageRefs }, { mediaTypeForName }] = await Promise.all([import('../document/markdown-reader'), import('../document/model')]);
     const refs = imageRefs(text);
     const folder = this.folder;
-    let all: string[] | undefined;
-    for (const ref of refs) {
-      let decoded = ref;
-      try {
-        decoded = decodeURI(ref);
-      } catch {
-        /* kept */
-      }
-      let bytes: Uint8Array | undefined;
-      if (/^https?:\/\//i.test(ref)) {
-        // A picture on the web: embedded when the server allows it, so that exports keep it.
-        bytes = await fetchPicture(ref);
-      } else if (!/^(data:|[a-z][a-z0-9+.-]*:)/i.test(ref)) {
-        let target: string | undefined;
-        try {
-          target = resolve(path, decoded.replace(/^\.\//, ''));
-        } catch {
-          target = undefined;
-        }
-        if (target && readRelative) bytes = await readRelative(target).catch(() => undefined);
-        if (!bytes && folder && !decoded.includes('/')) {
-          // An embed names a picture anywhere in the folder.
-          const { listFiles, readBytes } = await import('../fs');
-          all ??= await listFiles(folder.provider);
-          const found = all.find((p) => p.split('/').pop()!.toLowerCase() === decoded.toLowerCase());
-          if (found) bytes = await readBytes(folder.provider, found).catch(() => undefined);
-        }
-      }
-      if (bytes) out.set(ref, { data: bytes, mediaType: mediaTypeForName(decoded.replace(/[?#].*$/, '')), name: decoded.split('/').pop()!.replace(/[?#].*$/, '') });
+    let all: string[] = [];
+    let index: {resolve(note:string,reference:string):{ok:boolean;value?:{path:string}};resolveWindowsImage(note:string,reference:string):{ok:boolean;value?:{path:string}};dispose():void} | undefined;
+    if (folder && readRelative && refs.some(ref=>!/^([a-z][a-z0-9+.-]*:|\/)/i.test(ref))) {
+      const [{sourceTree},{listFiles}]=await Promise.all([import('@progressive-web-office/ardoisix-web/sources'),import('../fs')]);
+      all=await listFiles(folder.provider);
+      const prepared=(await sourceTree()).prepare(all.map(path=>({path,kind:'file'})));
+      if (prepared.ok) index=prepared.index;
     }
+    try {
+      for (const ref of refs) {
+        let decoded = ref;
+        try {
+          decoded = decodeURI(ref);
+        } catch {
+          /* kept */
+        }
+        let bytes: Uint8Array | undefined;
+        if (/^https?:\/\//i.test(ref)) {
+          // A picture on the web: embedded when the server allows it, so that exports keep it.
+          bytes = await fetchPicture(ref);
+        } else if (!/^(data:|[a-z][a-z0-9+.-]*:)/i.test(ref)) {
+          const resolved=ref.includes('\\') ? index?.resolveWindowsImage(path,ref) : index?.resolve(path,ref);
+          if (resolved?.ok && resolved.value && readRelative) bytes=await readRelative(resolved.value.path).catch(()=>undefined);
+          if (!bytes && index && readRelative && !/[\/\\:?#%]/.test(decoded)) {
+            const matches=all.filter(p=>p.split('/').pop()!.toLowerCase()===decoded.toLowerCase());
+            if (matches.length===1) bytes=await readRelative(matches[0]!).catch(()=>undefined);
+          }
+        }
+        if (bytes) out.set(ref, { data: bytes, mediaType: mediaTypeForName(decoded.replace(/[?#].*$/, '')), name: decoded.split('/').pop()!.replace(/[?#].*$/, '') });
+      }
+    } finally {index?.dispose();}
     return out;
   }
 
@@ -3599,6 +3600,22 @@ export class App {
 
   /** FILE-027: dropped files or a dropped folder in the folder panel; the first document opens. */
   private async openDroppedFolder(drop: import('../fs/drop').CapturedDrop): Promise<void> {
+    const root=drop.entries.length===1 ? drop.entries[0] : null;
+    if (!this.hostVault && !inExam() && root?.isDirectory) {
+      const {askChoice}=await import('./dialogs');
+      const choice=await askChoice(t('drop.notebookChoice'),[t('drop.pwoFolder'),t('drop.ardoisixCopy')]);
+      if (choice===null) return;
+      if (choice===1) {
+        const name=await askText(t('drop.localCopyName'),root.name);
+        if (!name || !(await this.confirmDiscard())) return;
+        try {
+          const {importDroppedDirectory}=await import('@progressive-web-office/ardoisix-web/sources');
+          const id=await this.withBusy(()=>importDroppedDirectory(name,root));
+          location.assign('./?module=ardoisix#'+new URLSearchParams({vault:id}));
+        } catch(error) {this.showError(t('folder.error',{message:(error as Error).message}));}
+        return;
+      }
+    }
     const folder = await this.withBusy(() => droppedFolder(drop, (n) => t('drop.several', { n }))).catch((err: Error) => {
       this.showError(t('folder.error', { message: err.message }));
       return null;
@@ -3630,10 +3647,8 @@ export class App {
       // FILE-027: several files or a folder open as a folder; what a drop carries is only reachable now.
       const drop = captureDrop(e.dataTransfer);
       const file = drop.files[0];
-      if (!file) return;
-      e.preventDefault();
-      if (isFolderDrop(drop)) void this.openDroppedFolder(drop);
-      else void this.openFile(file);
+      if (isFolderDrop(drop)) {e.preventDefault();void this.openDroppedFolder(drop);}
+      else if (file) {e.preventDefault();void this.openFile(file);}
     });
     // DRAW-022: the ⌘ button of an editor taking the whole window.
     window.addEventListener('pwo:palette', () => void this.openPalette());

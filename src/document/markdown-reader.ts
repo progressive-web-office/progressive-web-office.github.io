@@ -64,6 +64,8 @@ export interface MarkdownReadOptions {
   rewriteLink?: (href: string) => string;
   /** Keep the relative link of resolved pictures, to write it back (a note saved into its folder). */
   keepImageLinks?: boolean;
+  /** A source-tree resolver performs strict URL decoding itself. */
+  exactImageReferences?: boolean;
 }
 
 /** `$...$` (inline) and `$$...$$` (display) TeX math, pandoc-style rules (MATH-003). */
@@ -254,6 +256,15 @@ let parser: MarkdownIt | undefined;
 function getParser(): MarkdownIt {
   if (!parser) {
     parser = new MarkdownItCallable('commonmark', { html: true }).enable(['table', 'strikethrough']).use(footnotePlugin);
+    // markdown-it URL-encodes a literal Windows separator as %5C. Keep that
+    // distinction for relative local image names, including reference-style
+    // destinations. The vault resolver decides whether the path is allowed.
+    const normalizeLink=parser.normalizeLink.bind(parser);
+    parser.normalizeLink=value=>{
+      if (/^[^/\\:?#]+\\/.test(value) && !value.includes(':') && /\.(png|jpe?g|gif|webp)$/i.test(value))
+        return value.split('\\').map(normalizeLink).join('\\');
+      return normalizeLink(value);
+    };
     parser.inline.ruler.after('escape', 'math_inline', mathInline);
     parser.inline.ruler.after('emphasis', 'mark', highlightInline);
     parser.inline.ruler.before('escape', 'md_comment', commentInline);
@@ -317,6 +328,7 @@ export const isRelativeImage = (src: string): boolean => !!src && !/^(data:|[a-z
 /** The picture of a reference: the exact reference, else its decoded path (accents, spaces). */
 function resolveImage(src: string, opts: MarkdownReadOptions): ResolvedImage | undefined {
   if (src.startsWith('data:')) return decodeDataUri(src);
+  if (opts.exactImageReferences) return opts.resolveImage?.(src);
   let decoded = src;
   try {
     decoded = decodeURI(src);
