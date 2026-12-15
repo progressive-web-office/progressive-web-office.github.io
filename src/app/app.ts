@@ -1477,6 +1477,14 @@ export class App {
         recent,
       ),
     );
+    const browserCard=this.main.querySelector<HTMLButtonElement>('.card.browser-docs');
+    if(browserCard && !exam && !this.hostVault){
+      void import('@progressive-web-office/ardoisix-web/catalogue').then(m=>m.listBrowserVaults()).then(vaults=>{
+        if(!browserCard.isConnected || inExam() || !vaults.length)return;
+        browserCard.setAttribute('aria-label',t('start.browserDocs'));
+        browserCard.append(h('small',{class:'vault-count'},t('vault.count',{n:vaults.length})));
+      }).catch(()=>{ /* The catalogue dialog reports unavailable storage. */ });
+    }
     this.renderStart?.(recent);
     void this.offerDraft(recent);
     if (!this.hostVault) void this.offerLastFolder(recent);

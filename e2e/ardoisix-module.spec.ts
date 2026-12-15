@@ -534,3 +534,164 @@ test('MODULE-013 a fresh host never mounts the preceding cached phone shell',asy
   await expect(ui.getByRole('button',{name:'Menu',exact:true})).toBeVisible();
   expect(stale).toEqual([]);
 });
+
+test('MODULE-014 manage a named vault from In this browser and restore an independent backup',async({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atlas');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.goto('./');
+  await page.locator('.browser-docs.card').click();
+  const row=page.locator('.browser-vaults li').filter({has:page.getByRole('link',{name:'Atlas',exact:true})});
+  await row.getByText('Actions',{exact:true}).click();
+  await row.getByRole('button',{name:'Rename'}).click();
+  await page.getByRole('dialog').last().getByRole('textbox').fill('Sciences');
+  await page.getByRole('button',{name:'OK',exact:true}).click();
+  const changed=page.locator('.browser-vaults li').filter({has:page.getByRole('link',{name:'Sciences',exact:true})});
+  await changed.getByText('Actions',{exact:true}).click();
+  const download=page.waitForEvent('download');
+  await changed.getByRole('button',{name:'Export backup'}).click();
+  const path=await (await download).path();
+  const data=await readFile(path!);
+  await page.getByRole('button',{name:'Import a vault'}).click();
+  const form=page.getByRole('dialog').last();
+  await form.locator('input[type=file]').setInputFiles({name:'Sciences.ardoisix.json',mimeType:'application/json',buffer:data});
+  await form.getByLabel('New vault name').fill('Copy');
+  await form.getByRole('button',{name:'Import a vault'}).click();
+  await expect(page.getByRole('link',{name:'Copy',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Sciences',exact:true})).toBeVisible();
+});
+
+test('MODULE-015 file sync persists a real file, receives a change and refuses concurrent edits',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:async()=>{
+      const root=await navigator.storage.getDirectory();
+      return root.getFileHandle('Local.ardoisix.json',{create:true});
+    }});
+  });
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Local');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.goto('./?view=vaults');
+  const dialog=page.locator('.browser-docs-dialog');
+  const exchange=async()=>{
+    await dialog.locator('li').filter({has:page.getByRole('link',{name:'Local',exact:true})}).getByText('Actions',{exact:true}).click();
+    await dialog.getByRole('button',{name:'Synchronise',exact:true}).click();
+    await page.getByRole('dialog').last().getByRole('button',{name:'OK',exact:true}).click();
+  };
+  await exchange();
+  await page.getByRole('dialog').last().getByRole('button',{name:'Synchronise',exact:true}).click();
+  await expect(page.getByText('The selected destination has been updated.')).toBeVisible();
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  const setFile=async(source:string)=>page.evaluate(async text=>{
+    const file=await (await navigator.storage.getDirectory()).getFileHandle('Local.ardoisix.json');
+    const data=JSON.parse(await (await file.getFile()).text());
+    data.files=[{path:'Test.md',source:text}];
+    const writer=await file.createWritable();await writer.write(JSON.stringify(data));await writer.close();
+  },source);
+  await setFile('Remote A');
+  await exchange();
+  await page.getByRole('dialog').last().getByRole('button',{name:'Synchronise',exact:true}).click();
+  await expect(page.getByText(/The local vault has been updated/)).toBeVisible();
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.goto('./?module=ardoisix');
+  // Rename changes the local generation without touching the file.
+  await page.goto('./?view=vaults');
+  await dialog.getByText('Actions',{exact:true}).click();
+  await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+  await page.getByRole('dialog').last().getByRole('textbox').fill('Edited');
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  await setFile('Remote B');
+  await dialog.getByText('Actions',{exact:true}).click();
+  await dialog.getByRole('button',{name:'Synchronise',exact:true}).click();
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  await expect(dialog.getByText(/Operation refused/)).toBeVisible();
+});
+
+test('MODULE-015 verifies the downloaded mobile file before recording a synchronisation',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Pixel');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.goto('./?view=vaults');
+  await page.getByText('Actions',{exact:true}).click();
+  await page.getByRole('button',{name:'Synchronise',exact:true}).click();
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  await page.getByRole('dialog').last().getByRole('button',{name:'A file on this device'}).click();
+  const download=page.waitForEvent('download');
+  await page.getByRole('dialog').last().getByRole('button',{name:'Synchronise'}).click();
+  const data=await readFile((await (await download).path())!);
+  const verify=page.getByRole('dialog',{name:'Verify the saved file'});
+  await verify.locator('input[type=file]').setInputFiles({name:'Pixel.ardoisix.json',mimeType:'application/json',buffer:data});
+  await verify.getByRole('button',{name:'Verify the saved file'}).click();
+  await expect(page.getByText('The selected destination has been updated.')).toBeVisible();
+});
+test('MODULE-015 GitHub sync sends the selected clear vault only after consent and checks expected head',async({page})=>{
+  const head='a'.repeat(40), tree='b'.repeat(40);
+  const commits:{path:string;body:string;head:string}[]=[];
+  await page.route('https://api.github.com/**',async route=>{
+    const url=new URL(route.request().url());
+    let json:unknown;
+    if(url.pathname==='/graphql'){
+      const input=route.request().postDataJSON().variables.input;
+      const file=input.fileChanges.additions[0];
+      commits.push({path:file.path,body:Buffer.from(file.contents,'base64').toString('utf8'),head:input.expectedHeadOid});
+      json={data:{createCommitOnBranch:{commit:{oid:'c'.repeat(40)}}}};
+    }else if(url.pathname.endsWith('/git/ref/heads/main'))json={object:{type:'commit',sha:head}};
+    else if(url.pathname.endsWith('/git/commits/'+head))json={tree:{sha:tree}};
+    else if(url.pathname.endsWith('/git/trees/'+tree))json={tree:[],truncated:false};
+    else throw Error('Unexpected request '+url.pathname);
+    await route.fulfill({json});
+  });
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Git');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.goto('./?view=vaults');
+  await page.getByText('Actions',{exact:true}).click();
+  await page.getByRole('button',{name:'Synchronise',exact:true}).click();
+  await page.getByLabel('GitHub',{exact:true}).check();
+  await page.getByRole('dialog').last().getByRole('button',{name:'OK'}).click();
+  const form=page.getByRole('dialog').last();
+  await form.getByLabel('Repository (owner/repository)').fill('example/fixtures');
+  await form.getByLabel(/Access token/).fill('synthetic');
+  await form.getByRole('button',{name:'Choose a GitHub backup file'}).click();
+  await expect(page.getByText(/Send “Git” unencrypted/)).toBeVisible();
+  expect(commits).toHaveLength(0);
+  await page.getByRole('dialog').last().getByRole('button',{name:'Synchronise'}).click();
+  await expect(page.getByText('The selected destination has been updated.')).toBeVisible();
+  expect(commits).toHaveLength(1);
+  expect(commits[0]).toMatchObject({path:'Git.ardoisix.json',head});
+  expect(JSON.parse(commits[0]!.body)).toEqual({format:'ardoisix/clear-backup/1',name:'Git',files:[]});
+});
+
+test('MODULE-014 restores a KDBX and deletes the locked copy only after its exact name is entered',async({page})=>{
+  await page.goto('./?view=vaults');
+  await page.getByRole('button',{name:'Import a vault',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Import a vault'});
+  const fixture='node_modules/@progressive-web-office/ardoisix-web/tests/fixtures/native-return.kdbx';
+  await form.locator('input[type=file]').setInputFiles(fixture);
+  await form.getByLabel('New vault name').fill('Orbit locked');
+  await form.getByRole('button',{name:'Import a vault'}).click();
+  const unlock=page.getByRole('dialog',{name:'Unlock the backup'});
+  await unlock.getByLabel('Vault password').fill('Ardoisix test 2026');
+  await unlock.getByRole('button',{name:'Unlock the backup'}).click();
+  const row=page.locator('.browser-vaults li').filter({has:page.getByRole('link',{name:'Orbit locked',exact:true})});
+  await row.getByText('Actions',{exact:true}).click();
+  const download=page.waitForEvent('download');
+  await row.getByRole('button',{name:'Export backup'}).click();
+  expect(await readFile((await (await download).path())!)).toEqual(await readFile(fixture));
+  for (const answer of ['Orbit','Orbit locked']) {
+    await row.getByText('Actions',{exact:true}).click();
+    await row.getByRole('button',{name:'Delete',exact:true}).click();
+    const confirmation=page.getByRole('dialog').last();
+    await confirmation.getByRole('textbox').fill(answer);
+    await confirmation.getByRole('button',{name:'Delete',exact:true}).click();
+    if(answer==='Orbit')await expect(row).toBeVisible();
+  }
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Documents',exact:true})).toBeVisible();
+});
