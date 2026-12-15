@@ -10,6 +10,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Use the shared Ardoisix phone toolbar, tab switcher and floating menu. Return from the Markdown recovery editor to the same saved note (MODULE-012).
+
 - Create and reopen daily notes from the shared Ardoisix calendar, open local events, configure the daily note template, and use the desktop ribbon. Clear vaults also create base and canvas documents (MODULE-011).
 
 - Share Ardoisix’s start page, searchable settings and About window with the native application. The browser notebook now uses dockable, resizable panels and handles notebook shortcuts (MODULE-010).
