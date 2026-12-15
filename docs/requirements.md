@@ -1061,6 +1061,9 @@ files.
 | MODULE-015 | M | Next | When the user selects a named vault and a file, paired device or GitHub destination, the application shall synchronise that vault on request and retain both versions on a divergent change. |
 | MODULE-016 | M | Next | When editing a browser note visually, the user shall have the shared native formatting commands and be able to insert a local picture, diagram or timed ink sketch, save the note, and open it again with its source preserved. |
 | MODULE-017 | M | Next | When the user explicitly enables the bundled declarative title-filter extension in a browser vault, the application shall let the user find and open authorised note titles, without executing installed code or reading the vault before a request, and shall revoke outstanding results when the extension is disabled or the vault closes. |
+| MODULE-018 | M | Next | When a browser notebook supplies a bundled extension, the shared settings shall expose its management action under complementary modules and through settings search, with the same explicit per-session activation as the toolbar. |
+| MODULE-019 | M | Next | When a browser note contains a link generated for a local drawing, visual and reading modes shall preview the authorised drawing inline after reopening while preserving the original Markdown and access to the editable drawing file. |
+| MODULE-020 | M | Next | When the user edits a browser note title, the shared desktop title control shall rename the same note with a revision check and retain its contents across reopening. |
 
 ## 10. Out of scope (Won't, this time)
 

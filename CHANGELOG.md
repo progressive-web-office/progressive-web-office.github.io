@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Ardoisix browser notebooks support renaming via the desktop title control, inline previews of linked sketches, and managing the bundled title filter through shared settings.
+
 ### Added
 
 - Ardoisix visual notes share the native formatting bar and note menu. Local pictures, editable SVG scenes and timed InkML survive reopening and vault backup (MODULE-016).

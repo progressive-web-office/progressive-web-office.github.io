@@ -903,3 +903,11 @@ document and read back when it is opened again:
   when the document has properties beyond a title equal to its first heading.
 
 See [MDZ packages](../formats/mdz.md) for the package format.
+
+### Browser notebook
+
+In Ardoisix, click a Markdown note's title, or focus it and press F2, to rename it. Enter confirms and Escape cancels. Clear browser vaults and portable notes/1 vaults keep the note's ID. Links from other notes are not rewritten in this version.
+
+A drawing saved by the pen tool as a file has a preview in visual and reading modes. Its Markdown link still opens the editable file. Recorded InkML offers playback after reopening the note.
+
+Under **Paramètres → Modules complémentaires → Installer et gérer**, the bundled title filter can be opened and activated for the current vault. Settings search also finds **Filtre de titres**. It reads permitted titles on request. Installation of third-party JavaScript plugins is a separate native capability.

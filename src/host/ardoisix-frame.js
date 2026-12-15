@@ -2,8 +2,10 @@
 import {mountSharedNotebook} from './ardoisix-shared-shell.mjs';
 import {mountBrowserExtensions} from './ardoisix-extensions.js';
 window.mountArdoisixWorkspace = async ({host, name, protection, openExternal}) => {
-  const pane = await mountSharedNotebook({host, name, capabilities:{protection,openExternal}});
   let extensions;
+  const capabilities={protection,openExternal};
+  if (typeof host.listIndexable === 'function') capabilities.openTitleFilter=()=>extensions?.open();
+  const pane = await mountSharedNotebook({host, name, capabilities});
   try {
     extensions = mountBrowserExtensions({host,shell:window.ardoisixShell,container:document.querySelector('.deskbar')});
   } catch (error) {pane.dispose();throw error;}
