@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 
@@ -151,7 +151,7 @@ test('MODULE-023 touch and keyboard actions target one linked drawing and confir
     await expect(drawing).toHaveCount(1);
     await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
     await expect(ui.locator('.ProseMirror')).toContainText('Milieu');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await expect(drawing).toHaveCount(2);
     await drawing.first().tap();
     await panel.getByRole('button',{name:'Supprimer le fichier',exact:true}).click();
@@ -167,4 +167,57 @@ test('MODULE-023 touch and keyboard actions target one linked drawing and confir
     await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
     await expect(ui.locator('#tree button.fs-file').filter({hasText:name})).toHaveCount(0);
   } finally {await ctx.close();}
+});
+
+test('MODULE-024 opens relative media in the shared notebook or downloads the original bytes', async ({page}) => {
+  const dir = await mkdtemp(join(tmpdir(), 'notebook-media-'));
+  const mediaDir = join(dir, 'Médias'.normalize('NFD'));
+  const bytes = Buffer.alloc(44 + 8000, 128);
+  bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write('WAVEfmt ', 8); bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24); bytes.writeUInt32LE(8000, 28);
+  bytes.writeUInt16LE(1, 32); bytes.writeUInt16LE(8, 34);
+  bytes.write('data', 36); bytes.writeUInt32LE(8000, 40);
+  try {
+    await mkdir(mediaDir);
+    await writeFile(join(mediaDir, 'lune.wav'), bytes);
+    await writeFile(join(dir, 'Cours.md'), '[Invalid](../lune.wav)\n\n[Accent](M%C3%A9dias/lune.wav)');
+    await page.goto('./?module=ardoisix');
+    await page.getByText('Ouvrir un dossier de notes', {exact:true}).click();
+    await page.locator('input[webkitdirectory]').setInputFiles(dir);
+    await page.getByLabel('Nom de la copie locale').fill('Observations');
+    await page.getByRole('button', {name:'Importer le dossier'}).click();
+    const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    await ui.locator('#tree button.fs-file').filter({hasText:'Cours.md'}).click();
+    const editor = ui.locator('#view .ProseMirror');
+    await editor.getByRole('link', {name:'Invalid'}).click();
+    await expect(ui.locator('#status')).toContainText('Ouverture de la pièce jointe refusée');
+    await expect(ui.locator('.link-bubble:visible')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(ui.locator('.link-bubble:visible')).toHaveCount(0);
+    await expect(ui.getByRole('tab', {name:/Cours/})).toHaveAttribute('aria-selected', 'true');
+    const link = editor.getByRole('link', {name:'Accent'});
+    await link.click();
+    const player = ui.locator('#view audio');
+    await expect(player).toBeVisible();
+    await expect.poll(() => player.evaluate(audio => (audio as HTMLAudioElement).duration)).toBe(1);
+    await ui.locator('#note-tabs .note-tab-group').filter({hasText:'lune.wav'}).getByRole('button', {name:/Fermer/}).click();
+    await expect(link).toBeVisible();
+    await link.focus();
+    await page.keyboard.press('ControlOrMeta+,');
+    const settings = ui.getByRole('dialog', {name:'Paramètres', exact:true});
+    await settings.getByRole('button', {name:'Fichiers et liens', exact:true}).click();
+    await settings.locator('#ardoisix-setting-attachmentOpen').selectOption('download');
+    await settings.getByRole('button', {name:'Fermer les paramètres'}).click();
+    const downloading = page.waitForEvent('download');
+    await link.click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('lune.wav');
+    const saved = (await download.path())!;
+    expect(await readFile(saved)).toEqual(bytes);
+    await expect(ui.getByRole('tab', {name:/Cours/})).toHaveAttribute('aria-selected', 'true');
+  } finally {
+    await rm(dir, {recursive:true, force:true});
+  }
 });
