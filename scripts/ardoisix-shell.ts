@@ -30,6 +30,7 @@ export function notebookFiles(styles: string[], development = false) {
   files.set('index.html', page.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`));
   if (development) files.set('modules.js', files.get('modules.js')!.toString().replaceAll('../embed.js', '../src/embed.ts'));
   files.set('browser-entry.js', readFileSync(new URL('../src/host/ardoisix-frame.js', import.meta.url)));
+  files.set('ardoisix-extensions.js', readFileSync(new URL('../src/host/ardoisix-extensions.js', import.meta.url)));
   return files;
 }
 

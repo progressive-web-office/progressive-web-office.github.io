@@ -50,6 +50,15 @@ The start screen offers:
 
 ### Ardoisix notebook
 
+In the shared notebook, **Modules complémentaires** offers a bundled,
+declarative title-filter view. Enable it explicitly, enter a literal title
+fragment and request a search; only titles authorised by the open vault are
+shown. Disabling the view, closing its dialogue or leaving the vault clears
+its results and invalidates pending requests. The view does not install code,
+read note bodies or use the network. Its permission lasts only for the open
+dialogue. The native application's isolated third-party extension host and
+the semantic Atlas plugin are not provided by this browser view.
+
 On the PWO start screen, **In this browser** lists one **Documents** vault for all files and folders already saved to PWO’s browser storage. Choose it to open the existing folder. The same list shows each named Ardoisix vault and its protection type. Choosing an encrypted vault brings up its password prompt. The Documents trash, history and device synchronisation apply to the Documents vault.
 
 Choose **Ardoisix (experimental)** on the start screen. Give each vault a name and choose its storage when creating it. **Non chiffré** is the default. **Chiffré** requires a password at each opening. Losing it makes the notes unrecoverable. Vault names stay visible in the selector.
@@ -78,6 +87,22 @@ views:
   - type: table
     name: Terrain
 ```
+
+### Formatting and drawings in Ardoisix
+
+In Visual mode, the formatting bar provides note links, lists, tables, equations,
+images and drawing tools. Use Settings → Editor to choose or reorder its tools.
+“Actions de la note” opens the current note's menu.
+
+The image button imports a local PNG, JPEG, GIF or WebP (up to 2 MiB per file)
+into the Markdown. It also accepts SVG and InkML as drawing sources. On a clear
+vault the pen creates a separate file under `Dessins/` next to the note.
+Its arrow lets you keep the sketch inside the note instead. An ink-only sketch
+keeps its InkML. Adding shapes keeps the whole scene as SVG. To replay timed
+ink, open the drawing and select “Lire le tracé”. Untimed ink has no recorded
+clock. A clear backup containing drawing files uses format version 2.
+In an encrypted notes/1 vault, drawings stay inside the encrypted Markdown.
+
 
 ## Languages
 

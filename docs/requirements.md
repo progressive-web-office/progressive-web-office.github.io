@@ -1059,6 +1059,8 @@ files.
 | MODULE-013 | M | Next | When a new PWO build opens a browser vault, the notebook shall load the matching shell and editor even if the previous release’s unversioned responses remain fresh in the HTTP cache, and shall keep the saved notes available. |
 | MODULE-014 | M | Next | When the user opens In this browser, the application shall list each local named vault, allow refresh and offer operations scoped to its identity, including rename, confirmed deletion and a downloadable restorable backup. Import shall create an independent vault without overwriting an existing one. |
 | MODULE-015 | M | Next | When the user selects a named vault and a file, paired device or GitHub destination, the application shall synchronise that vault on request and retain both versions on a divergent change. |
+| MODULE-016 | M | Next | When editing a browser note visually, the user shall have the shared native formatting commands and be able to insert a local picture, diagram or timed ink sketch, save the note, and open it again with its source preserved. |
+| MODULE-017 | M | Next | When the user explicitly enables the bundled declarative title-filter extension in a browser vault, the application shall let the user find and open authorised note titles, without executing installed code or reading the vault before a request, and shall revoke outstanding results when the extension is disabled or the vault closes. |
 
 ## 10. Out of scope (Won't, this time)
 
