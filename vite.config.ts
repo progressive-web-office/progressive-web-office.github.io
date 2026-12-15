@@ -36,6 +36,11 @@ function buildDate(epoch: string | undefined): string {
   return date.toISOString();
 }
 
+const builtAt = buildDate(process.env.SOURCE_DATE_EPOCH);
+const notebookRevision = createHash('sha256').update(gitCommit()).update(builtAt)
+  .update(readFileSync(resolve(import.meta.dirname, 'package-lock.json'))).digest('hex').slice(0, 20);
+const notebookDirectory = `ardoisix-shell/${notebookRevision}`;
+
 /** Content-Security-Policy injected in production builds only (PLT-008). */
 const CSP = [
   "default-src 'self'",
@@ -167,8 +172,19 @@ const embedEntry = (): Plugin => ({
         : { fileName: f.fileName, type: 'asset' },
     );
     const manifest = embedManifest(files, { api: EMBED_API, version: PKG.version, commit: gitCommit() });
+    const entry = bundle[EMBED_FILE];
+    if (entry?.type !== 'chunk') throw new Error('Missing notebook editor entry');
+    // Keep this alias beside embed.js so the editor's relative chunk imports still resolve.
+    const digest = createHash('sha256').update(entry.code).digest('hex').slice(0, 20);
+    const editor = `ardoisix-embed-${digest}.js`;
+    this.emitFile({ type: 'asset', fileName: editor, source: entry.code });
     for (const [file, source] of notebookFiles(manifest.styles)) {
+      // Clients running an older host can still request its original paths.
       this.emitFile({ type: 'asset', fileName: 'ardoisix-shell/' + file, source });
+      let versioned = source;
+      if (file === 'index.html') versioned = source.toString().replaceAll('href="../assets/', 'href="../../assets/');
+      if (file === 'modules.js') versioned = source.toString().replaceAll('"../embed.js"', JSON.stringify('../../' + editor));
+      this.emitFile({ type: 'asset', fileName: notebookDirectory + '/' + file, source: versioned });
     }
     this.emitFile({ type: 'asset', fileName: 'embed-manifest.json', source: `${JSON.stringify(manifest, null, 2)}\n` });
   },
@@ -197,7 +213,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(PKG.version),
     __GIT_COMMIT__: JSON.stringify(gitCommit()),
-    __BUILD_DATE__: JSON.stringify(buildDate(process.env.SOURCE_DATE_EPOCH)),
+    __BUILD_DATE__: JSON.stringify(builtAt),
+    __ARDOISIX_SHELL_DIRECTORY__: JSON.stringify(notebookDirectory),
     // UI-017: the open-source components and their installed versions.
     __DEPENDENCIES__: JSON.stringify(runtimeDependencies(import.meta.dirname)),
   },
@@ -270,7 +287,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The Python runtime (~13 MB) and the TypeScript language service (~4 MB)
         // are cached on first use instead (CODE-002, CODE-008).
-        globIgnores: ['docs/**', 'pwo-shell-*.js', 'pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**', 'assets/ts.worker-*.js', 'assets/lib.*.d-*.js'],
+        globIgnores: ['ardoisix-shell/*.*', 'ardoisix-shell/vendor/**', 'docs/**', 'pwo-shell-*.js', 'pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**', 'assets/ts.worker-*.js', 'assets/lib.*.d-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('/pyodide/') && url.origin === self.location.origin,

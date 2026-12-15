@@ -367,6 +367,8 @@ persistence. The editor receives note IDs, Markdown and opaque revisions. A
 failed save keeps the workspace open when switching vaults, exporting, or
 returning home. The Markdown-only editor remains available for recovery.
 
+The production host opens the notebook under a build-specific directory so an HTTP cache can retain an older release without mixing its shell files with the current release. The editor entry has a content-addressed alias beside the public embed entry. The service worker precaches the versioned notebook. Older hosts keep their original online paths. Both versions use the same browser vault catalogue and records (MODULE-013).
+
 The notebook shares the explorer, tabs, visual editor, frontmatter properties,
 Markdown source and reading view. The calendar, note links, start page, settings, About window and dock are shared native UI components. Browser adapters supply supported actions and data. Graph visualization, native attachment services and plugins require their own adapters. The shell's own
 content policy blocks network requests from embedded note images.
