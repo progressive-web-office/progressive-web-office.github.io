@@ -896,7 +896,9 @@ test('MODULE-016 encrypted phone note retains an imported InkML source and expos
     await ui.getByRole('button',{name:'Insérer une image'}).tap();
     const xml='<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="description">Calque original</annotation><trace xml:id="t1">0 0,10 10</trace></ink>';
     await (await choose).setFiles({name:'exemple.inkml',mimeType:'application/inkml+xml',buffer:Buffer.from(xml)});
+    await expect(ui.locator('.ardoisix-drawing-preview img')).toBeVisible();
     await ui.locator('#save').tap();
+    await expect(ui.locator('#status')).toHaveText('Enregistré dans le coffre');
     await page.reload();
     await page.getByLabel('Mot de passe',{exact:true}).fill('synthetic-ink-fixture');
     await page.getByRole('button',{name:'Ouvrir le carnet'}).tap();
