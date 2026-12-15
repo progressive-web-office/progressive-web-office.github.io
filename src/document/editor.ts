@@ -3155,9 +3155,10 @@ export class DocumentEditor implements EditorView {
     this.refocus();
   }
 
-  private async insertImageFile(file: File, pos?: number, describe = true): Promise<void> {
+  private async insertImageFile(file: File, pos?: number, describe = true, scope?: { valid(): boolean }): Promise<void> {
     if (!file.type.startsWith('image/')) return;
     const data = new Uint8Array(await file.arrayBuffer());
+    if (this.view.isDestroyed || (scope && !scope.valid())) return;
     const key = addResource(this.doc, data, file.type, file.name);
     const node = schema.nodes.image!.create({ image: key, alt: null });
     const at = pos ?? this.view.state.selection.from;

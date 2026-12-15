@@ -6,6 +6,29 @@ async function openPhoneSide(ui:FrameLocator, side:'left'|'right') {
   await ui.locator(`[data-ribbon="${side}"]`).click();
 }
 
+for (const width of [1440,390]) test(`MODULE-017 enables the bundled title filter at ${width}px`, async ({page}) => {
+  await page.setViewportSize({width,height:844});
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Coffre synthétique');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.getByRole('navigation',{name:'Aucune note ouverte'}).getByRole('button',{name:/Nouvelle note/}).click();
+  await ui.getByLabel('Titre de la note').fill('Terrain Lune');
+  await ui.locator('#create-note').click();
+  await expect(ui.locator('.note-file-title')).toContainText('Terrain Lune');
+  await ui.getByRole('button',{name:'Modules complémentaires'}).click();
+  const dialog=ui.getByRole('dialog',{name:'Modules complémentaires'});
+  await dialog.getByRole('button',{name:'Activer le filtre de titres'}).click();
+  await dialog.getByLabel('Titre contenant').fill('terrain');
+  await dialog.getByRole('button',{name:'Rechercher les titres'}).click();
+  await expect(dialog.getByRole('button',{name:'Terrain Lune'})).toBeVisible();
+  await dialog.getByRole('button',{name:'Terrain Lune'}).click();
+  await dialog.getByRole('button',{name:'Désactiver'}).click();
+  await expect(dialog.getByRole('button',{name:'Terrain Lune'})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Fermer'}).click();
+  await expect(dialog).toBeHidden();
+});
+
 test('MODULE-001 / MODULE-002 / MODULE-005 open the notebook from PWO and recover saved Markdown after reloading', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Ardoisix (experimental)', exact: true }).click();
@@ -340,7 +363,9 @@ test('MODULE-010 native start actions, searchable settings and About share the n
   await expect(start.getByRole('button',{name:/Nouvelle note/})).toBeVisible({timeout:4000});
   await expect(start.getByRole('button',{name:/Palette de commandes/})).toBeVisible();
   await start.getByRole('button',{name:/Aller au fichier/}).focus();
-  await page.keyboard.press('Control+,');
+  const apple=await page.evaluate(()=>/Mac|iPad|iPhone/.test(navigator.platform));
+  const mod=apple ? 'Meta' : 'Control';
+  await page.keyboard.press(mod+'+,');
   const settings=ui.getByRole('dialog',{name:'Paramètres',exact:true});
   await settings.getByRole('searchbox').fill('wikiliens');
   await expect(settings.locator('[data-setting=showWikiBrackets]')).toBeVisible();
@@ -353,11 +378,11 @@ test('MODULE-010 native start actions, searchable settings and About share the n
   await expect(about).toContainText('navigateur');
   await about.getByRole('button',{name:'Fermer',exact:true}).click();
   await start.getByRole('button',{name:/Nouvelle note/}).focus();
-  await expect(start.getByRole('button',{name:/Nouvelle note/})).toContainText('Ctrl+Alt+N');
-  await page.keyboard.press('Control+Alt+n');
+  await expect(start.getByRole('button',{name:/Nouvelle note/})).toContainText(apple ? '⌘ ⌥ N' : 'Ctrl+Alt+N');
+  await page.keyboard.press(mod+'+Alt+n');
   await expect(ui.getByLabel('Titre de la note')).toBeFocused();
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+p');
+  await page.keyboard.press(mod+'+p');
   await expect(ui.getByRole('dialog',{name:'Palette de commandes'})).toBeVisible();
 });
 
@@ -694,4 +719,153 @@ test('MODULE-014 restores a KDBX and deletes the locked copy only after its exac
   }
   await expect(row).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Documents',exact:true})).toBeVisible();
+});
+
+test('MODULE-016 shared format bar edits a note and keeps the selected local picture after reopening',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Atelier');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Figures');
+  await ui.locator('#create-note').click();
+  const bar=ui.getByRole('toolbar',{name:'Barre de mise en forme',exact:true});
+  await expect(bar).toBeVisible({timeout:4000});
+  for(const name of ['Barré','Lien vers une note [[ ]]','Équation','Croquis à main levée','Insérer une image','Code en ligne','Insérer un lien','Insérer un tableau','Effacer la mise en forme','Insérer une ligne horizontale','Rechercher et remplacer'])
+    await expect(bar.getByRole('button',{name,exact:true})).toBeVisible();
+  await ui.getByRole('button',{name:'Actions de la note',exact:true}).click();
+  await expect(ui.getByRole('menuitemradio',{name:'Mode lecture'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  const editor=ui.locator('.ProseMirror[contenteditable=true]').first();
+  await editor.click();
+  await bar.getByRole('button',{name:'Barré',exact:true}).click();
+  await page.keyboard.type('Mars');
+  await expect(editor.locator('s,del')).toContainText('Mars');
+  const picker=page.waitForEvent('filechooser');
+  await bar.getByRole('button',{name:'Insérer une image',exact:true}).click();
+  await (await picker).setFiles({name:'pixel.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=','base64')});
+  await expect(editor.locator('img[data-resource]')).toHaveJSProperty('naturalWidth',1);
+  await page.keyboard.press('Escape');
+  await ui.locator('#save').click();
+  await page.reload();
+  await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+  await ui.locator('#tree button.fs-file').filter({hasText:'Figures'}).click();
+  await ui.locator('#note-modes [data-mode=reading]').click();
+  await expect(ui.locator('.note-reading img')).toHaveJSProperty('naturalWidth',1);
+  await ui.locator('#note-modes [data-mode=code]').click();
+  await expect(ui.locator('textarea.note-source')).toHaveValue(/data:image\/png;base64,/);
+});
+
+test('MODULE-016 freehand capture keeps two recorded strokes and replays after reload',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Croquis');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Trajectoire');
+  await ui.locator('#create-note').click();
+  const pen=ui.getByRole('button',{name:'Croquis à main levée',exact:true});
+  await pen.click();
+  const dialog=ui.locator('dialog.draw-dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ui.locator('.ardoisix-drawing-preview')).toHaveCount(0);
+  await ui.getByRole('button',{name:'Où mettre ce croquis'}).click();
+  await ui.getByRole('menuitem',{name:'Croquis dans la note'}).click();
+  const stage=await dialog.locator('.draw-stage').boundingBox();
+  if (!stage) throw Error('Missing drawing surface');
+  for(const offset of [0,50]) {
+    await page.mouse.move(stage.x+30,stage.y+30+offset);
+    await page.mouse.down();
+    await page.mouse.move(stage.x+80,stage.y+55+offset,{steps:8});
+    await page.mouse.up();
+    if (!offset) await page.waitForTimeout(300);
+  }
+  await dialog.locator('.draw-sketch-close').click();
+  await expect(ui.getByRole('button',{name:'Lire le tracé'})).toBeVisible();
+  await ui.locator('#save').click();
+  await page.reload();
+  await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+  await ui.locator('#tree button.fs-file').filter({hasText:'Trajectoire'}).click();
+  await ui.locator('#note-modes [data-mode=reading]').click();
+  await ui.getByRole('button',{name:'Lire le tracé'}).click();
+  await expect(ui.getByText('Temps enregistré',{exact:true})).toBeVisible();
+  await ui.locator('#note-modes [data-mode=code]').click();
+  const source=await ui.locator('textarea.note-source').inputValue();
+  expect(source).toContain('```inkml');
+  expect(source.match(/<trace[\s>]/g)).toHaveLength(2);
+});
+
+test('MODULE-016 a sketch with a rectangle is kept as an editable separate SVG in a clear vault',async ({page})=>{
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre',{exact:true}).fill('Dessins');
+  await page.getByRole('button',{name:'Créer le carnet'}).click();
+  const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill('Plan');
+  await ui.locator('#create-note').click();
+  await ui.getByRole('button',{name:'Où mettre ce croquis'}).click();
+  await ui.getByRole('menuitem',{name:'Croquis dans un fichier'}).click();
+  const dialog=ui.locator('dialog.draw-dialog');
+  const box=await dialog.locator('.draw-stage').boundingBox();
+  if (!box) throw Error('Missing drawing surface');
+  await page.mouse.move(box.x+50,box.y+50);
+  await page.mouse.down();
+  await page.mouse.move(box.x+110,box.y+110,{steps:8});
+  await page.mouse.up();
+  await dialog.getByRole('button',{name:'Plus d’outils'}).click();
+  await dialog.getByRole('button',{name:'Rectangle',exact:true}).first().click();
+  const expanded=await dialog.locator('.draw-stage').boundingBox();
+  if (!expanded) throw Error('Missing expanded drawing surface');
+  await page.mouse.move(expanded.x+160,expanded.y+110);
+  await page.mouse.down();
+  await page.mouse.move(expanded.x+210,expanded.y+150,{steps:4});
+  await page.mouse.up();
+  const close=dialog.locator('.draw-sketch-close');
+  await (await close.isVisible() ? close : dialog.locator('.dialog-actions button.primary')).click();
+  await expect(ui.locator('.ProseMirror a[href$=".svg"]')).toHaveText('Schéma');
+  await ui.locator('#save').click();
+  await page.reload();
+  await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+  await ui.locator('#tree button.fs-file').filter({hasText:'Plan.md'}).click();
+  await ui.locator('#note-modes [data-mode=reading]').click();
+  await ui.locator('.note-reading a[href$=".svg"]').click();
+  await expect(ui.getByRole('button',{name:'Modifier le schéma'})).toBeVisible();
+  await ui.getByRole('button',{name:'Modifier le schéma'}).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await ui.locator('#note-modes [data-mode=code]').click();
+  const source=await ui.locator('textarea.note-source').inputValue();
+  expect(source).toContain('<metadata');
+  expect(source).toContain('<rect');
+});
+
+test('MODULE-016 encrypted phone note retains an imported InkML source and exposes inline storage only',async ({browser})=>{
+  const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:393,height:860}});
+  try {
+    const page=await context.newPage();
+    await page.goto('http://localhost:4173/?module=ardoisix');
+    await page.getByLabel('Nom du coffre',{exact:true}).fill('Terrain privé');
+    await page.getByLabel('Chiffré',{exact:true}).check();
+    await page.getByLabel('Mot de passe',{exact:true}).fill('synthetic-ink-fixture');
+    await page.getByLabel('Confirmer le mot de passe').fill('synthetic-ink-fixture');
+    await page.getByRole('button',{name:'Créer le carnet'}).tap();
+    const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+    await ui.locator('.ardoisix-start-choice').filter({hasText:'Nouvelle note'}).tap();
+    await ui.getByLabel('Titre de la note').fill('Trace');
+    await ui.locator('#create-note').tap();
+    await expect(ui.getByRole('button',{name:'Où mettre ce croquis'})).toHaveCount(0);
+    const choose=page.waitForEvent('filechooser');
+    await ui.getByRole('button',{name:'Insérer une image'}).tap();
+    const xml='<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="description">Calque original</annotation><trace xml:id="t1">0 0,10 10</trace></ink>';
+    await (await choose).setFiles({name:'exemple.inkml',mimeType:'application/inkml+xml',buffer:Buffer.from(xml)});
+    await ui.locator('#save').tap();
+    await page.reload();
+    await page.getByLabel('Mot de passe',{exact:true}).fill('synthetic-ink-fixture');
+    await page.getByRole('button',{name:'Ouvrir le carnet'}).tap();
+    await openPhoneSide(ui,'left');
+    await ui.locator('#tree button.fs-file').filter({hasText:'Trace.md'}).tap();
+    await ui.locator('#note-modes [data-mode=code]').tap();
+    await expect(ui.locator('textarea.note-source')).toHaveValue(new RegExp('Calque original.*xml:id="t1"'));
+  } finally {await context.close();}
 });
