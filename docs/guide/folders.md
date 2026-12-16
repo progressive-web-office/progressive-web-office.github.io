@@ -420,6 +420,28 @@ those linking to it: screen readers read it, and every name in it opens its
 note. The map follows the theme, high contrast included, and draws the
 result at once when your system asks for reduced motion.
 
+**Links by meaning.** Once the *meaning of the notes* is on (see below),
+*Links by meaning* also links each note to the notes closest to it in
+meaning. *Semantic neighbours* does the same from the atlas's own analysis.
+These links are dotted and drawn in a colour of their own (teal; in high
+contrast, the colour of links), so they are never taken for written links.
+The legend names them.
+
+- **Pull together by meaning** (off by default, offered while links by
+  meaning are shown): the notes linked by meaning draw closer, with the
+  strength you set. Below the strongest setting, they pull less than written
+  links. Turn it off to get back the layout of the written links alone.
+- **Layout**: *By links* (the default) or *By meaning*, where the notes go
+  where the map by meaning puts them, the written links drawn over them.
+  The notes move from one layout to the other and the selected note stays
+  selected. *By meaning* needs the meaning of the notes. Notes the map has
+  not placed stand in a column on the right.
+- **Group colours**: *Soft*, *Vivid* or *Okabe–Ito*, three palettes that stay
+  distinct with colour-blindness. The choice is kept on this device for
+  every folder.
+
+The other choices of the graph are kept for each folder.
+
 ### Views of the notes, by their meaning
 
 The window of **🕸** has five tabs:
