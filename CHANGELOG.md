@@ -48,6 +48,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Manage named browser vaults in the experimental Ardoisix module. New vaults default to clear storage with optional password protection. Search note text in the explorer and keep drafts in separate tabs (MODULE-002).
 - Open Ardoisix from the PWO start screen to create, edit and reopen Markdown notes in a password-protected browser notebook (MODULE-001).
 
+### Changed
+
+- Semantic atlas: `@semanticatlas/core` 0.26.1 and the PWO adapter 0.9.0, with a single copy of the core shared by the web elements and the adapter. The graph and the views keep their size when resized during a camera move (core 0.26.1).
+
 ### Fixed
 
 - Open the matching Ardoisix notebook after a browser update even when the previous shell is still cached (MODULE-013).
