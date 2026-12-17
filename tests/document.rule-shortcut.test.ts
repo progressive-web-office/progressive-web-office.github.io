@@ -5,6 +5,8 @@ import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
 import { history, undo } from 'prosemirror-history';
 import { blocksToPm, pmToBlocks } from '../src/document/pm/convert';
 import { ruleOnEnter } from '../src/document/pm/commands';
+import { EditorView } from 'prosemirror-view';
+import { typographyRules } from '../src/document/text-tools';
 import type { Block } from '../src/document/model';
 
 const paragraph = (text: string, extra: Record<string, unknown> = {}): Block => ({ type: 'paragraph', style: 'normal', runs: text ? [{ text }] : [], ...extra }) as Block;
@@ -43,6 +45,28 @@ describe('DOC-059 a horizontal rule from `---` and Enter', () => {
   it('keeps the rule as `---` in Markdown', () => {
     const after = enter(at([paragraph('---')], '---'))!;
     expect(pmToBlocks(after.doc)[0]).toEqual({ type: 'rule' });
+  });
+
+  it('turns `---` into a rule with typography on, which makes an em dash of it while typing', () => {
+    const state = at([paragraph('Before'), paragraph('')], '');
+    const view = new EditorView(document.createElement('div'), {
+      state: EditorState.create({ doc: state.doc, selection: state.selection, plugins: [typographyRules({ enabled: () => true, lang: () => 'fr' }), history()] }),
+    });
+    for (const char of '---') {
+      const { from, to } = view.state.selection;
+      const handled = view.someProp('handleTextInput', (f) => f(view, from, to, char, () => view.state.tr.insertText(char, from, to)));
+      if (!handled) view.dispatch(view.state.tr.insertText(char, from, to));
+    }
+    expect(view.state.doc.lastChild!.textContent).toBe('—');
+    const after = enter(view.state);
+    expect(after).not.toBeNull();
+    expect(pmToBlocks(after!.doc).map((b) => b.type)).toEqual(['paragraph', 'rule', 'paragraph']);
+    view.destroy();
+  });
+
+  it('keeps an em dash that opens a line of dialogue, and a lone en dash', () => {
+    expect(enter(at([paragraph('— Bonjour')], '— Bonjour'))).toBeNull();
+    expect(enter(at([paragraph('–')], '–'))).toBeNull();
   });
 
   it('leaves other text, headings, lists, code and mixed characters alone', () => {

@@ -126,11 +126,15 @@ export const enter: Command = (state, dispatch) => {
   })(state, dispatch);
 };
 
-/** `---`, `***` or `___` alone in a paragraph: a thematic break, as in Markdown. */
-const RULE_TEXT = /^(?:-{3,}|\*{3,}|_{3,})\s*$/;
+/**
+ * `---`, `***` or `___` alone in a paragraph: a thematic break, as in Markdown. An em dash
+ * alone is `---` as typography (DOC-031) leaves it while typing.
+ */
+const RULE_TEXT = /^(?:-{3,}|\*{3,}|_{3,}|—)\s*$/;
 
 /**
- * Enter at the end of a paragraph of normal text holding only `---`, `***` or `___`:
+ * Enter at the end of a paragraph of normal text holding only `---` (or the em dash
+ * typography made of it), `***` or `___`:
  * a horizontal rule and an empty paragraph for the cursor (DOC-059). Lists, other
  * styles and places where a rule is not allowed (a table cell) keep the text.
  */
