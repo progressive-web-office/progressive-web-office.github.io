@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- `---` then Enter also inserts a horizontal rule when typography is on, which turns `---` into an em dash while typing (DOC-059).
+
 - `---`, `***` or `___` alone on a line, then Enter, inserts a horizontal rule in the visual editor (DOC-059).
 
 - Escape closes the link toolbar in the visual editor and returns focus to the note when a toolbar button had focus.
