@@ -12,7 +12,7 @@ import { columnResizing, goToNextCell, tableEditing } from 'prosemirror-tables';
 import { findTypedMath } from '../../math/inline';
 import type { ParagraphStyle } from '../model';
 import { searchPlugin } from './search';
-import { backspace, insertRule, changeIndent, clearFormatting, enter, setAlign, setStyle, shiftListLevel, toggleList } from './commands';
+import { backspace, insertRule, ruleOnEnter, changeIndent, clearFormatting, enter, setAlign, setStyle, shiftListLevel, toggleList } from './commands';
 import { schema } from './schema';
 
 /** Paragraph style rule: `# ` → heading, `> ` → quote, `- ` → list… */
@@ -100,7 +100,8 @@ export function editorKeymap(actions: EditorActions): Plugin[] {
       'Mod-Shift-d': run(actions.diagram),
       Tab: chainCommands(goToNextCell(1), shiftListLevel(1)),
       'Shift-Tab': chainCommands(goToNextCell(-1), shiftListLevel(-1)),
-      Enter: enter,
+      // DOC-059: `---`, `***` or `___` then Enter is a horizontal rule.
+      Enter: chainCommands(ruleOnEnter, enter),
       'Shift-Enter': (state, dispatch) => {
         if (dispatch) dispatch(state.tr.replaceSelectionWith(schema.nodes.hard_break!.create()).scrollIntoView());
         return true;
