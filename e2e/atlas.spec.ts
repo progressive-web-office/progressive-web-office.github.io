@@ -148,6 +148,40 @@ test('the links by meaning of the graph are off by default, need the meaning of 
   expect(errors).toEqual([]);
 });
 
+test('the graph of the notes, v2: the colour of the links by meaning, the pull and the layout by meaning offered with the meaning only, group palettes kept on this device (ATLAS-036..ATLAS-039)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await openApp(page);
+  const requests = outside(page);
+  const { panel, dialog } = await openAtlas(page);
+  await expect(dialog.getByRole('status').first()).toContainText('Notes: 13', { timeout: 30_000 });
+  // ATLAS-036: the links by meaning take a colour of their own, apart from the written links.
+  const colours = await dialog.locator('sa-relations').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.getPropertyValue('--sa-semantic').trim(), style.getPropertyValue('--sa-edge').trim()];
+  });
+  expect(colours[0]).not.toBe('');
+  expect(colours[0]).not.toBe(colours[1]);
+  // ATLAS-037, ATLAS-038: without the meaning of the notes, neither the pull nor the layout by meaning.
+  await expect(dialog.getByRole('checkbox', { name: 'Pull together by meaning' })).toBeDisabled();
+  await expect(dialog.getByRole('slider', { name: 'Strength of the pull by meaning' })).toBeDisabled();
+  const layout = dialog.getByRole('combobox', { name: 'Layout' });
+  await expect(layout).toHaveValue('links');
+  await expect(layout.locator('option[value="meaning"]')).toHaveJSProperty('disabled', true);
+  // ATLAS-039: the palette colours the groups (here by folder) and is kept on this device.
+  const palette = dialog.getByRole('combobox', { name: 'Group colours' });
+  await expect(palette).toHaveValue('muted');
+  await dialog.getByRole('combobox', { name: 'Colour by' }).selectOption('folder');
+  await palette.selectOption('okabe-ito');
+  const swatch = dialog.getByRole('list', { name: 'Legend' }).locator('.atlas-swatch').first();
+  await expect(swatch).toHaveAttribute('style', /#E69F00/i);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await panel.getByRole('button', { name: 'Graph of the notes' }).click();
+  await expect(palette).toHaveValue('okabe-ito', { timeout: 30_000 });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 /** With the model's files in ATLAS_MODEL_DIR (the release granite-r2-q8_0-v1): the whole path by meaning. */
 test('by meaning: the map, the structure, the search, the notes close to the open one and a link added (ATLAS-001, ATLAS-003..ATLAS-005, ATLAS-008)', async ({ page }) => {
   const dir = process.env.ATLAS_MODEL_DIR;

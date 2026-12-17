@@ -20,6 +20,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- Graph of the notes: the links by meaning take a colour of their own and are named in the legend (ATLAS-036). On request they pull the notes together, with a strength you set (ATLAS-037). A layout by meaning places the notes as the map does (ATLAS-038). Three group palettes stay distinct with colour-blindness (ATLAS-039).
+
 - Ardoisix visual notes share the native formatting bar and note menu. Local pictures, editable SVG scenes and timed InkML survive reopening and vault backup (MODULE-016).
 
 - Offer the bundled declarative title-filter extension in the shared browser notebook with explicit activation and revocable access to authorised titles (MODULE-017).
@@ -51,6 +53,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 ### Changed
 
 - Semantic atlas: `@semanticatlas/core` 0.26.1 and the PWO adapter 0.9.0, with a single copy of the core shared by the web elements and the adapter. The graph and the views keep their size when resized during a camera move (core 0.26.1).
+
+- Semantic atlas: `@semanticatlas/core` 0.27.0 (meaning-link colour and forces, given layout, group palettes).
 
 ### Fixed
 
