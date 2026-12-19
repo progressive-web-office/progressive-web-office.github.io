@@ -1072,6 +1072,7 @@ files.
 | MODULE-021 | M | Next | When the user selects or drops a folder to import as a browser vault, the application shall preserve every supplied file in one local copy, resolve authorised relative images through the shared Rust source tree and refuse ambiguous paths without creating a partial vault. |
 | MODULE-022 | M | Next | When the user confirms a file selection between two clear browser vaults, the notebook shall copy the selected saved files with unchanged paths and contents, retain the source, and refuse the entire copy if paths collide or either confirmed generation changed. |
 | MODULE-023 | M | Next | When a linked drawing renders, the notebook shall hide its generated link caption and open accessible drawing actions on activation, preserve the file when removing one reference, and require confirmation before deleting the file. |
+| MODULE-024 | M | Next | When the user follows a local raster image, audio or video link in an imported clear Ardoisix folder, the browser notebook shall open a read-only tab or download a copy according to the Files and links setting. An unresolved link shall keep the current note open. |
 
 ## 10. Out of scope (Won't, this time)
 

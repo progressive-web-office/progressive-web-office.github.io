@@ -706,6 +706,8 @@ Drop one directory on the PWO home screen and choose **Ardoisix · unencrypted l
 
 The notebook keeps the original filenames and opaque files in its local backup. For local raster images, both the word processor and the notebook resolve the path relative to the note, including canonically equivalent Unicode names and literal Windows image separators. Ambiguous file trees are refused at notebook import. The source folder is never changed by importing it.
 
+Click a Markdown link to a local picture, audio clip or video to open it in a read-only notebook tab. To download the original file instead, choose **Paramètres → Fichiers et liens → Ouvrir les fichiers du coffre** and select the download option. In the visual editor, Escape closes the link toolbar. A link that leaves the imported tree keeps the note open. This media setting is available for imported unencrypted folders.
+
 For public repositories, use **Ouvrir un dépôt GitHub ou GitLab** and choose a branch or commit. To pull subsequent source changes, select the local vault, choose the source again and compare before applying. Existing local changes require a separate named copy. This workflow does not push changes upstream. See the [Ardoisix source folder contract](https://github.com/progressive-web-office/ardoisix-web#local-source-folders-and-public-repositories) for file types and size limits.
 
 From **Mes coffres → Copier des fichiers entre coffres**, choose two clear browser vaults and select the files to copy. Include referenced images and other attachments, or select all files. The confirmation copies saved versions to their original relative paths. A path collision or concurrent vault modification rejects the entire selection. The originals stay available.
