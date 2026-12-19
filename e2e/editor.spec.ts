@@ -567,6 +567,25 @@ test('corrects the typography as you type and transforms text (DOC-031, DOC-032)
   await expect(editor.locator('p')).toHaveText(['IL DIT «\u00a0OUI\u00a0»\u202f! VOIR\u00a0: LA SUITE… 1–2 LE MOTEUR TOURNE VITE.']);
 });
 
+test('makes text bold or italic from its Markdown delimiters as they are typed (DOC-060)', async ({ page }) => {
+  const editor = await newDocument(page);
+  await page.keyboard.type('Un **mot fort** et un _mot penché_ puis la suite');
+  const p = editor.locator('p').first();
+  await expect(p).toHaveText('Un mot fort et un mot penché puis la suite');
+  await expect(p.locator('strong')).toHaveText('mot fort');
+  await expect(p.locator('em')).toHaveText('mot penché');
+  // Undo right after brings the delimiters back as typed.
+  await page.keyboard.type(' *x*');
+  await expect(p.locator('em')).toHaveText(['mot penché', 'x']);
+  await page.keyboard.press('Control+z');
+  await expect(p).toHaveText('Un mot fort et un mot penché puis la suite *x*');
+  await expect(p.locator('em')).toHaveText('mot penché');
+  // After a backslash, the delimiters stay.
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('\\**brut**');
+  await expect(editor.locator('p').nth(1)).toHaveText('\\**brut**');
+});
+
 test('shows readability, focus mode and a writing goal (DOC-033..DOC-035)', async ({ page }) => {
   const editor = await newDocument(page);
   await page.keyboard.type('The cat sat on the mat. It was warm. The dog ran to it.');

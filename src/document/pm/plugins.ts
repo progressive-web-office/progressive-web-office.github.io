@@ -1,7 +1,7 @@
 /** Keyboard, input rules and decorations of the text editor (DOC-003, COLLAB-003). */
 import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
-import { InputRule, inputRules } from 'prosemirror-inputrules';
+import { InputRule, inputRules, undoInputRule } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
 import { Plugin, PluginKey, TextSelection, type Command, type EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -11,6 +11,7 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { columnResizing, goToNextCell, tableEditing } from 'prosemirror-tables';
 import { findTypedMath } from '../../math/inline';
 import type { ParagraphStyle } from '../model';
+import { revealedBlock } from './live';
 import { searchPlugin } from './search';
 import { backspace, insertRule, ruleOnEnter, changeIndent, clearFormatting, enter, setAlign, setStyle, shiftListLevel, toggleList } from './commands';
 import { schema } from './schema';
@@ -36,6 +37,36 @@ const typedMath = new InputRule(/\$$/, (state, _match, start, end) => {
   return state.tr.replaceWith(from, end, schema.nodes.math!.create({ math: found.latex, display: found.display }));
 });
 
+/**
+ * `**bold**`, `__bold__`, `*italic*` and `_italic_` typed in text take their mark as the
+ * closing delimiter is typed (DOC-060). Not after a backslash, not with a space inside
+ * the delimiters, not for `_` inside a word, and not in code or in the block shown as
+ * Markdown by the live preview (DOC-056). Text typed after it is not marked.
+ */
+function emphasis(re: RegExp, delimiter: number, mark: 'bold' | 'italic'): InputRule {
+  return new InputRule(
+    re,
+    (state, match, start, end) => {
+      const $start = state.doc.resolve(start);
+      if ($start.parent.attrs.style === 'code' || schema.marks.code!.isInSet($start.marks())) return null;
+      if (revealedBlock(state)?.pos === $start.before()) return null;
+      const type = schema.marks[mark]!;
+      const tr = state.tr.delete(end - (delimiter - 1), end).delete(start, start + delimiter);
+      return tr.addMark(start, start + match[1]!.length, type.create()).removeStoredMark(type);
+    },
+  );
+}
+
+const emphasisRules = [
+  emphasis(/(?<![\\*])\*\*(?![\s*])([^*]*?[^\s*\\])\*\*$/, 2, 'bold'),
+  emphasis(/(?<![\\_\p{L}\p{N}])__(?![\s_])([^_]*?[^\s_\\])__$/u, 2, 'bold'),
+  emphasis(/(?<![\\*])\*(?![\s*])([^*]*?[^\s*\\])\*$/, 1, 'italic'),
+  emphasis(/(?<![\\_\p{L}\p{N}])_(?![\s_])([^_]*?[^\s_\\])_$/u, 1, 'italic'),
+];
+
+/** Undo: a conversion typed just before comes back as typed (DOC-060), otherwise the history. */
+export const undoTyping: Command = chainCommands(undoInputRule, undo);
+
 export function editorInputRules(): Plugin {
   const heading = (level: number): ParagraphStyle => `h${level}` as ParagraphStyle;
   return inputRules({
@@ -46,6 +77,7 @@ export function editorInputRules(): Plugin {
       blockRule(/^\s*([-+*])\s$/, () => ({ style: 'normal', listOrdered: false, listLevel: 0 })),
       blockRule(/^(\d+)[.)]\s$/, () => ({ style: 'normal', listOrdered: true, listLevel: 0 })),
       typedMath,
+      ...emphasisRules,
     ],
   });
 }
@@ -67,7 +99,7 @@ export function editorKeymap(actions: EditorActions): Plugin[] {
     };
   return [
     keymap({
-      'Mod-z': undo,
+      'Mod-z': undoTyping,
       'Mod-y': redo,
       'Mod-Shift-z': redo,
       'Mod-b': toggleMark(schema.marks.bold!),
