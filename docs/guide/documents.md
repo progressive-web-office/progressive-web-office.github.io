@@ -553,6 +553,7 @@ At the start of a line, type:
 | `> ` | Quote |
 | ` ``` ` | Code block (<kbd>Enter</kbd> adds a line; <kbd>Enter</kbd> on an empty last line leaves it) |
 | `$x^2$` anywhere | An equation |
+| `---`, `***` or `___`, then <kbd>Enter</kbd> | A horizontal rule (with typography on, `---` shows as an em dash until <kbd>Enter</kbd>) |
 
 <kbd>Enter</kbd> on an empty list item leaves the list, and
 <kbd>Backspace</kbd> at the start of a list item outdents it, then turns it

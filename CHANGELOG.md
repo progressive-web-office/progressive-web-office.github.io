@@ -8,6 +8,10 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- `---` then Enter also inserts a horizontal rule when typography is on, which turns `---` into an em dash while typing (DOC-059).
+
+- `---`, `***` or `___` alone on a line, then Enter, inserts a horizontal rule in the visual editor (DOC-059).
+
 - Open linked raster images, audio and video in a shared Ardoisix notebook tab or download a copy from an imported browser vault.
 
 - Escape closes the link toolbar in the visual editor and returns focus to the note when a toolbar button had focus.
@@ -21,6 +25,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Ardoisix browser notebooks support renaming via the desktop title control, inline previews of linked sketches, and managing the bundled title filter through shared settings.
 
 ### Added
+
+- Graph of the notes: the links by meaning take a colour of their own and are named in the legend (ATLAS-036). On request they pull the notes together, with a strength you set (ATLAS-037). A layout by meaning places the notes as the map does (ATLAS-038). Three group palettes stay distinct with colour-blindness (ATLAS-039).
 
 - Ardoisix visual notes share the native formatting bar and note menu. Local pictures, editable SVG scenes and timed InkML survive reopening and vault backup (MODULE-016).
 
@@ -49,6 +55,12 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Open a local .base definition in the Ardoisix explorer to list and open matching saved notes with the shared Rust engine (MODULE-003).
 - Manage named browser vaults in the experimental Ardoisix module. New vaults default to clear storage with optional password protection. Search note text in the explorer and keep drafts in separate tabs (MODULE-002).
 - Open Ardoisix from the PWO start screen to create, edit and reopen Markdown notes in a password-protected browser notebook (MODULE-001).
+
+### Changed
+
+- Semantic atlas: `@semanticatlas/core` 0.26.1 and the PWO adapter 0.9.0, with a single copy of the core shared by the web elements and the adapter. The graph and the views keep their size when resized during a camera move (core 0.26.1).
+
+- Semantic atlas: `@semanticatlas/core` 0.27.0 (meaning-link colour and forces, given layout, group palettes).
 
 ### Fixed
 

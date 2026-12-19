@@ -126,6 +126,41 @@ export const enter: Command = (state, dispatch) => {
   })(state, dispatch);
 };
 
+/**
+ * `---`, `***` or `___` alone in a paragraph: a thematic break, as in Markdown. An em dash
+ * alone is `---` as typography (DOC-031) leaves it while typing.
+ */
+const RULE_TEXT = /^(?:-{3,}|\*{3,}|_{3,}|—)\s*$/;
+
+/**
+ * Enter at the end of a paragraph of normal text holding only `---` (or the em dash
+ * typography made of it), `***` or `___`:
+ * a horizontal rule and an empty paragraph for the cursor (DOC-059). Lists, other
+ * styles and places where a rule is not allowed (a table cell) keep the text.
+ */
+export const ruleOnEnter: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection;
+  const para = $from.parent;
+  if (!empty || para.type !== schema.nodes.paragraph || $from.parentOffset !== para.content.size) return false;
+  const a = para.attrs;
+  if (a.style !== 'normal' || a.listOrdered !== null) return false;
+  let onlyText = true;
+  para.forEach((child) => {
+    if (!child.isText) onlyText = false;
+  });
+  if (!onlyText || !RULE_TEXT.test(para.textContent)) return false;
+  const rule = schema.nodes.horizontal_rule!;
+  const index = $from.index(-1);
+  if (!$from.node(-1).canReplaceWith(index, index + 1, rule)) return false;
+  if (dispatch) {
+    const pos = $from.before();
+    const tr = state.tr.replaceWith(pos, pos + para.nodeSize, [rule.create(), schema.nodes.paragraph!.create()]);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 2)));
+    dispatch(tr.scrollIntoView());
+  }
+  return true;
+};
+
 /** Backspace at the start of a list item or styled paragraph removes the list or style first. */
 export const backspace: Command = (state, dispatch) => {
   const { $from, empty } = state.selection;
