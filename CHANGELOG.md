@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- `**bold**` or `__bold__`, and `*italic*` or `_italic_`, typed in the visual editor take their formatting as the closing delimiter is typed; Undo right after brings the delimiters back (DOC-060).
+
 - `---` then Enter also inserts a horizontal rule when typography is on, which turns `---` into an em dash while typing (DOC-059).
 
 - `---`, `***` or `___` alone on a line, then Enter, inserts a horizontal rule in the visual editor (DOC-059).
