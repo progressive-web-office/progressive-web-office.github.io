@@ -1,5 +1,6 @@
 /** English messages (reference catalog: every key must exist in all languages). */
 export const en = {
+  'ink.handwritingInput': 'Handwriting input',
   'canvas.showPreview': "Show preview",
   'canvas.hidePreview': "Hide preview",
   'canvas.previewLimit': "Four previews are already open or loading.",

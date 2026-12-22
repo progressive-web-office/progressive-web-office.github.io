@@ -125,7 +125,17 @@ export interface LinkedFiles {
   rename?(src: string, to: string): Promise<string | null>;
 }
 
+/** Optional, host-supplied InkCommons Inputs text panel (EMBED-039). */
+export interface HandwritingInput {
+  manifestUrl: string;
+  mountHandwriting(container: HTMLElement, options: {
+    resources: { manifestUrl: string };
+    onCommit(value: { text: string; outputType: 'text' }): 'inserted' | 'stale' | 'unavailable';
+  }): { dispose(): void };
+}
+
 export interface ViewContext {
+  handwritingInput?: HandwritingInput;
   /** Notify the shell that content changed (sets the modified flag). */
   changed(): void;
   /** Ask the shell to refresh the status bar. */
