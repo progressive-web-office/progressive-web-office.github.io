@@ -580,10 +580,17 @@ test('makes text bold or italic from its Markdown delimiters as they are typed (
   await page.keyboard.press('Control+z');
   await expect(p).toHaveText('Un mot fort et un mot penché puis la suite *x*');
   await expect(p.locator('em')).toHaveText('mot penché');
+  // Composed with an input method: converted once the composition ends, no delimiter left.
+  await page.keyboard.press('Enter');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: '*été*', selectionStart: 5, selectionEnd: 5 });
+  await cdp.send('Input.insertText', { text: '*été*' });
+  await expect(editor.locator('p').nth(1)).toHaveText('été');
+  await expect(editor.locator('p').nth(1).locator('em')).toHaveText('été');
   // After a backslash, the delimiters stay.
   await page.keyboard.press('Enter');
   await page.keyboard.type('\\**brut**');
-  await expect(editor.locator('p').nth(1)).toHaveText('\\**brut**');
+  await expect(editor.locator('p').nth(2)).toHaveText('\\**brut**');
 });
 
 test('shows readability, focus mode and a writing goal (DOC-033..DOC-035)', async ({ page }) => {

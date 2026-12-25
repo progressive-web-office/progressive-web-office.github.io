@@ -99,6 +99,31 @@ describe('DOC-060 bold and italic typed with Markdown delimiters', () => {
     expect(shown(composing)).toBe('*mot*');
   });
 
+  it('converts once a composition ends on the closing delimiter, leaving no delimiter behind', async () => {
+    for (const [typed, result] of [
+      ['*été*', '<i>été</i>'],
+      ['**été**', '<b>été</b>'],
+      ['_été_', '<i>été</i>'],
+      ['Un **mot fort** puis', 'Un <b>mot fort</b> puis'],
+    ]) {
+      const view = editor();
+      // An input method composes the whole text: nothing converts while it composes.
+      Object.defineProperty(view, 'composing', { value: true, configurable: true });
+      type(view, typed!.endsWith(' puis') ? typed!.slice(0, -' puis'.length) : typed!);
+      expect(shown(view), typed).toBe(typed!.endsWith(' puis') ? typed!.slice(0, -' puis'.length) : typed);
+      Object.defineProperty(view, 'composing', { value: false, configurable: true });
+      view.dom.dispatchEvent(new Event('compositionend'));
+      await new Promise((done) => setTimeout(done, 0));
+      if (typed!.endsWith(' puis')) type(view, ' puis');
+      expect(shown(view), typed).toBe(result);
+      // Undo right after the conversion brings back the delimiters.
+      if (!typed!.endsWith(' puis')) {
+        expect(undoTyping(view.state, view.dispatch)).toBe(true);
+        expect(shown(view), typed).toBe(typed);
+      }
+    }
+  });
+
   it('keeps the Markdown typed in the block shown as Markdown in live preview', () => {
     const view = editor({ runs: [{ text: 'Avant' }] }, true);
     view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));

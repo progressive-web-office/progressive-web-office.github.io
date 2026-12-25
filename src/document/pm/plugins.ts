@@ -51,7 +51,16 @@ function emphasis(re: RegExp, delimiter: number, mark: 'bold' | 'italic'): Input
       if ($start.parent.attrs.style === 'code' || schema.marks.code!.isInSet($start.marks())) return null;
       if (revealedBlock(state)?.pos === $start.before()) return null;
       const type = schema.marks[mark]!;
-      const tr = state.tr.delete(end - (delimiter - 1), end).delete(start, start + delimiter);
+      // What of the match is already in the text: all but the key typed, or all of it once a
+      // composition ends (the rules then run with nothing typed).
+      const typed = match[0]!;
+      const shown = end - start;
+      const innerFrom = start + Math.min(delimiter, shown);
+      const innerTo = start + Math.min(shown, typed.length - delimiter);
+      const tr = state.tr.delete(innerTo, end);
+      const rest = typed.slice(Math.max(shown, delimiter), typed.length - delimiter);
+      if (rest) tr.insertText(rest, innerTo);
+      tr.delete(start, innerFrom);
       return tr.addMark(start, start + match[1]!.length, type.create()).removeStoredMark(type);
     },
   );
