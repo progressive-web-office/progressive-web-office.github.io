@@ -30,6 +30,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- An experimental, transport-independent private Moodle Markdown document
+  contract with revision-aware saving and simulated adapter tests (TEACH-008).
+
 - A review of the questions and answer fractions before saving Moodle XML,
   with a way to cancel and correct the document (TEACH-007).
 

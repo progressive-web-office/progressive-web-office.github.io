@@ -68,6 +68,38 @@ changing anything, so that giving up leaves everything as it was.
 `src/`; in end-to-end tests, answer with `answer` or `dismiss` from
 `e2e/helpers.ts`.
 
+## Experimental private Moodle document contract
+
+`src/moodle/document.ts` defines a transport-independent prototype for one
+private Markdown document. An adapter creates a named document, reads a snapshot
+containing an opaque document ID, revision and UTF-8 text, and updates it only
+against the supplied revision. A successful update returns its ID, name and a
+fresh revision. The session keeps edits made during a request and retains its
+local text and last known revision after an error. It rejects overlapping saves.
+
+This is not yet a Moodle connection or an editor command. The only adapter in
+the tests is an in-memory simulation; no Moodle API, authentication, private
+file discovery or course sharing is implemented. `src/moodle/protocol.ts`
+exercises the provisional context/create/read/update messages through an
+injected request function; it supplies no network transport or endpoint and
+never retries requests. The session key is held only during a call. A lost
+response leaves the server state uncertain. In particular, a lost create
+response leaves no known ID and must not be retried automatically: real
+creation needs an agreed, atomically stored idempotency key and retention policy.
+For a lost update response, reread and compare without automatic overwrite;
+matching content alone does not identify the request. A real integration still needs
+an agreed server contract, same-origin session and CSRF handling, permission
+checks, conflict recovery and a strategy for responses lost after a write.
+It must not embed credentials. Moodle XML question export, GIFT and Moodle live
+activities are separate from this private document contract.
+
+Transport should preserve the Markdown UTF-8 bytes; opening and saving through
+the editor can normalise Markdown syntax, so editor round trips are compared by
+content and structure, not necessarily by byte identity. Media, shared course
+resources and version history are outside this first prototype.
+For example, the reader and writer turn a Setext heading into a `#` heading
+and `*` list markers into `-` markers in the synthetic test.
+
 ## Shared ink geometry
 
 The drawing editor measures the distance from the pointer to a segment to
