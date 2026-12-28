@@ -30,6 +30,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- An experimental, unconnected read-only Moodle activity transport with
+  bounded responses and simulated tests; archives are not opened (TEACH-009).
+
 - An experimental, transport-independent private Moodle Markdown document
   contract with revision-aware saving and simulated adapter tests (TEACH-008).
 

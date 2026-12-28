@@ -683,6 +683,7 @@ place, so that the eyes do not move.
 | TEACH-006 | S | 0.2.0 | The system shall draw the step response of a transfer function or of its closed loop with unity feedback (final value, overshoot, 10–90 % rise time, 5 % settling time) and its poles and zeros, and insert them as described SVG pictures. |
 | TEACH-007 | S | 0.2.0 | When a teacher exports a quiz as Moodle XML, the system shall show the recognised questions, their answers and exported grading, and the applicable correction limitations before saving, and let the teacher cancel. |
 | TEACH-008 | S | 0.2.0 | When a private Markdown document is opened or saved through a Moodle adapter, the system shall keep its identifier and revision, send the revision on update, and preserve local content if the write fails or conflicts. |
+| TEACH-009 | S | 0.2.0 | When the experimental Moodle activity is loaded, the system shall request only its context and published package, limit received data, keep the revision, and make no publication request; it shall not open the package before validation. |
 
 ## 9o. Colour (COLOR)
 

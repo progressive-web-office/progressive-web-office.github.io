@@ -100,6 +100,23 @@ resources and version history are outside this first prototype.
 For example, the reader and writer turn a Setext heading into a `#` heading
 and `*` list markers into `-` markers in the synthetic test.
 
+## Experimental Moodle activity read
+
+`src/moodle/activity-read.ts` prepares context and read calls for the
+experimental activity, with same-origin credentials, no redirects and limits
+on the JSON response and decoded package. It returns untrusted bytes and a
+revision; it does not open the archive, run cells, publish or register a service
+worker. Its tests use a simulated request function. Archive validation before
+decompression, the experimental launch UI, sandbox/runtime restrictions and
+the Moodle content security policy remain required before integration.
+
+The normal read-only editor also disables running cells. A living document
+therefore needs an explicitly created local working copy while the server
+remains read-only. The normal application records recent files and drafts, so
+the experiment must address local persistence and disclosure before opening
+course material. Same-origin PWO is itself trusted by Moodle; isolating the
+cell runtime does not isolate the rest of the application.
+
 ## Shared ink geometry
 
 The drawing editor measures the distance from the pointer to a segment to
