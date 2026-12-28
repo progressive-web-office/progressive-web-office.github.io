@@ -24,6 +24,60 @@ const NOTEBOOK = [
   '',
 ].join('\n');
 
+test('keeps a living document runnable after an MDZ round trip', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = await openApp(page);
+  const source = [
+    '# Living document',
+    '',
+    'Energy: $E = P \\times t$.',
+    '',
+    '![Synthetic pixel](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=)',
+    '',
+    '```javascript {run}',
+    'console.log("result", 6 * 7)',
+    '```',
+    '',
+  ].join('\n');
+  await openFile(page, 'living.md', source, 'text/markdown');
+  await expect(page.locator('.doc-page .math[data-latex]')).toHaveAttribute('data-latex', 'E = P \\times t');
+  await expect(page.locator('.doc-page img[alt="Synthetic pixel"]')).toBeVisible();
+  const cell = page.locator('.doc-page .code-cell');
+  await cell.getByRole('button', { name: 'Run cell' }).click();
+  await page.getByRole('dialog', { name: 'Run the code of this document?' }).getByRole('button', { name: 'Run' }).click();
+  await expect(cell.locator('.code-cell-output')).toHaveText('result 42\n', { timeout: 30_000 });
+  const saved = await saveAs(page, 'Markdown package (.mdz)');
+  await openFile(page, 'living.mdz', saved.data, 'application/zip');
+  await expect(page.locator('.doc-page .math[data-latex]')).toHaveAttribute('data-latex', 'E = P \\times t');
+  await expect(page.locator('.doc-page img[alt="Synthetic pixel"]')).toBeVisible();
+  const reopened = page.locator('.doc-page .code-cell');
+  await expect(reopened.locator('.code-cell-source')).toContainText('console.log("result", 6 * 7)');
+  await expect(reopened.locator('.code-cell-output')).toHaveText('result 42\n');
+  await reopened.getByRole('button', { name: 'Edit code' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit code cell' });
+  await editor.getByLabel('Code').fill('console.log("result", 6 * 8)');
+  await editor.getByRole('button', { name: 'Update' }).click();
+  await reopened.getByRole('button', { name: 'Run cell' }).click();
+  const trust = page.getByRole('dialog', { name: 'Run the code of this document?' });
+  if (await trust.isVisible()) await trust.getByRole('button', { name: 'Run' }).click();
+  await expect(reopened.locator('.code-cell-output')).toHaveText('result 48\n', { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test('a read-only code cell runs after creating a local editable copy (FILE-017)', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'readonly.md', '```javascript {run}\nconsole.log(42)\n```\n');
+  const cell = page.locator('.doc-page .code-cell');
+  await page.getByRole('button', { name: 'Read-only', exact: true }).click();
+  await cell.getByRole('button', { name: 'Run cell' }).click();
+  await expect(page.getByRole('dialog', { name: 'Run the code of this document?' })).toHaveCount(0);
+  await expect(cell.locator('.code-cell-output')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit a copy' }).click();
+  await cell.getByRole('button', { name: 'Run cell' }).click();
+  await page.getByRole('dialog', { name: 'Run the code of this document?' }).getByRole('button', { name: 'Run' }).click();
+  await expect(cell.locator('.code-cell-output')).toHaveText('42\n', { timeout: 30_000 });
+});
+
 test('runs Python and JavaScript cells in a sandbox and keeps their output (CODE-001..CODE-006)', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = await openApp(page);
