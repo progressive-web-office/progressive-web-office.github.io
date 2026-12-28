@@ -30,6 +30,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- A review of the questions and answer fractions before saving Moodle XML,
+  with a way to cancel and correct the document (TEACH-007).
+
 - Graph of the notes: the links by meaning take a colour of their own and are named in the legend (ATLAS-036). On request they pull the notes together, with a strength you set (ATLAS-037). A layout by meaning places the notes as the map does (ATLAS-038). Three group palettes stay distinct with colour-blindness (ATLAS-039).
 
 - Ardoisix visual notes share the native formatting bar and note menu. Local pictures, editable SVG scenes and timed InkML survive reopening and vault backup (MODULE-016).

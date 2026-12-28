@@ -728,6 +728,9 @@ them and saves:
 | **GIFT** (`.txt`) | Moodle and other platforms reading GIFT |
 | **AMC** (`.tex`) | [Auto Multiple Choice](https://www.auto-multiple-choice.net/): answer sheets printed, scanned and marked; the choice questions only, shuffled by heading |
 
+Before saving Moodle XML, review the questions, answers and fractions in the
+preview. Cancel to return to the document and correct it before exporting.
+
 For a Moodle XML question with several right answers, each right answer gets
 an equal positive share and each wrong answer gets an equal negative share.
 For example, with two right and two wrong answers, the fractions are +50%,

@@ -2115,7 +2115,12 @@ export class DocumentEditor implements EditorView {
     const stem = (doc.meta.title || this.ctx.fileName?.()?.replace(/\.[^.]+$/, '') || t('quiz.stem')).replace(/[\\/:*?"<>|]+/g, '-').trim();
     const { saveFile } = await import('../storage/file-io');
     const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
-    if (choice === formats[0]) await saveFile(enc(quiz.moodleXml(questions, stem)), `${stem}-moodle.xml`, 'text', { mimeType: 'application/xml', extension: 'xml' });
+    if (choice === formats[0]) {
+      const xml = quiz.moodleXml(questions, stem);
+      const { confirmMoodlePreview } = await import('../teach/quiz-preview');
+      if (!(await confirmMoodlePreview(this.element, xml))) return this.refocus();
+      await saveFile(enc(xml), `${stem}-moodle.xml`, 'text', { mimeType: 'application/xml', extension: 'xml' });
+    }
     else if (choice === formats[1]) await saveFile(enc(quiz.giftText(questions)), `${stem}.gift.txt`, 'text', { mimeType: 'text/plain', extension: 'txt' });
     else await saveFile(enc(quiz.amcLatex(questions, { title: doc.meta.title || stem, lang: this.lang() })), `${stem}-amc.tex`, 'text', { mimeType: 'application/x-tex', extension: 'tex' });
     this.refocus();

@@ -702,7 +702,15 @@ test('exports the questions of a document for Moodle and AMC (TEACH-003)', async
     '- [ ]{.checkbox name="a"} Lyon',
     '- [x]{.checkbox name="b"} Paris',
     '',
+    'Which are French rivers?',
+    '',
+    '- [x]{.checkbox name="c"} Loire',
+    '- [x]{.checkbox name="d"} Seine',
+    '- [ ]{.checkbox name="e"} Danube',
+    '',
     'The longest river of Europe is the [Volga]{.input name="r"}.',
+    '',
+    'Compute $5/2$: [2,5]{.input name="n"}.',
     '',
   ].join('\n');
   await openFile(page, 'quiz.md', md, 'text/markdown');
@@ -710,20 +718,48 @@ test('exports the questions of a document for Moodle and AMC (TEACH-003)', async
   const exportAs = async (label: string | RegExp): Promise<{ name: string; text: string }> => {
     await page.getByRole('button', { name: 'Export the quiz…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Export the quiz' });
-    await expect(dialog.getByText('2 questions found (1 with a short answer).')).toBeVisible();
+    await expect(dialog.getByText('4 questions found (2 with a short answer).')).toBeVisible();
     await dialog.getByLabel(label).check();
-    const download = page.waitForEvent('download');
+    const otherDownload = label === 'Moodle XML (.xml)' ? null : page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Open' }).click();
-    const d = await download;
+    if (label === 'Moodle XML (.xml)') {
+      const preview = page.getByRole('dialog', { name: 'Review Moodle questions' });
+      await expect(preview.locator('.quiz-preview-question')).toHaveCount(4);
+      await expect(preview).toContainText('Loire (50%)');
+      await expect(preview).toContainText('Seine (50%)');
+      await expect(preview).toContainText('Danube (-100%)');
+      await expect(preview).toContainText('2.5 (100%)');
+      await expect(preview).toContainText('numerical answers have zero tolerance');
+      const download = page.waitForEvent('download');
+      await preview.getByRole('button', { name: 'Save Moodle XML' }).click();
+      const d = await download;
+      const chunks: Buffer[] = [];
+      for await (const c of await d.createReadStream()) chunks.push(c as Buffer);
+      return { name: d.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };
+    }
+    const d = await otherDownload!;
     const chunks: Buffer[] = [];
     for await (const c of await d.createReadStream()) chunks.push(c as Buffer);
     return { name: d.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };
   };
+  // TEACH-007: cancelling the preview returns to the editor without saving.
+  await page.getByRole('button', { name: 'Export the quiz…' }).click();
+  await page.getByRole('dialog', { name: 'Export the quiz' }).getByRole('button', { name: 'Open' }).click();
+  const preview = page.getByRole('dialog', { name: 'Review Moodle questions' });
+  await expect(preview).toBeVisible();
+  let downloaded = false;
+  page.once('download', () => { downloaded = true; });
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(preview).toBeHidden();
+  expect(downloaded).toBe(false);
   const moodle = await exportAs('Moodle XML (.xml)');
   expect(moodle.name).toMatch(/moodle\.xml$/);
   expect(moodle.text).toContain('<question type="multichoice">');
   expect(moodle.text).toMatch(/<text>\$course\$\/[^<]*\/Geography<\/text>/);
   expect(moodle.text).toContain('<question type="shortanswer">');
+  expect(moodle.text).toContain('<question type="numerical">');
+  expect(moodle.text).toContain('<text>2.5</text><tolerance>0</tolerance>');
+  expect(moodle.text).toContain('<answer fraction="-100"');
   const amc = await exportAs(/AMC, Auto Multiple Choice/);
   expect(amc.text).toContain('\\correctchoice{Paris}');
   expect(errors).toEqual([]);

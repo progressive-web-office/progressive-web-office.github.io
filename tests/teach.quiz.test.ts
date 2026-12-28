@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { amcLatex, giftText, moodleXml, quizQuestions } from '../src/teach/quiz';
 import type { Block, Paragraph, RichDocument, Run } from '../src/document/model';
+import { confirmMoodlePreview, moodlePreview } from '../src/teach/quiz-preview';
 
 const p = (runs: Run[] | string, extra: Partial<Paragraph> = {}): Paragraph => ({ type: 'paragraph', style: 'normal', runs: typeof runs === 'string' ? [{ text: runs }] : runs, ...extra });
 const box = (checked: boolean): Run => ({ input: 'checkbox', name: 'c', checked }) as Run;
@@ -77,6 +78,28 @@ describe('TEACH-003 quiz export', () => {
     expect(entries[5]!.querySelector('questiontext > text')?.textContent).toContain('\\(\\frac{5}{2}\\)');
     expect(entries[5]!.querySelector('answer > text')?.textContent).toBe('2.5');
     expect(entries[5]!.querySelector('answer > tolerance')?.textContent).toBe('0');
+  });
+
+  it('TEACH-007 previews the actual Moodle XML answers and grading as text', () => {
+    const questions = quizQuestions(sample);
+    const preview = moodlePreview(moodleXml(questions, 'Test'));
+    expect(preview.textContent).toContain('$course$/Test/Geography');
+    expect(preview.textContent).toContain('The Loire');
+    expect(preview.textContent).toContain('50%');
+    expect(preview.textContent).toContain('-100%');
+    expect(preview.textContent).toContain('42');
+    expect(preview.textContent).toContain('Volga');
+    expect(preview.querySelectorAll('.quiz-preview-question')).toHaveLength(5);
+  });
+
+  it('TEACH-007 lets the teacher cancel the Moodle export', async () => {
+    const host = document.createElement('div');
+    const result = confirmMoodlePreview(host, moodleXml(quizQuestions(sample), 'Test'));
+    const dialog = host.querySelector('dialog')!;
+    dialog.close = () => {};
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(await result).toBe(false);
+    expect(host.querySelector('dialog')).toBeNull();
   });
 
   it('writes GIFT, escaping its special characters', () => {
