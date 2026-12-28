@@ -728,8 +728,29 @@ them and saves:
 | **GIFT** (`.txt`) | Moodle and other platforms reading GIFT |
 | **AMC** (`.tex`) | [Auto Multiple Choice](https://www.auto-multiple-choice.net/): answer sheets printed, scanned and marked; the choice questions only, shuffled by heading |
 
-With several right answers, each is worth an equal share and each wrong one
-takes the same share off. Equations are kept as LaTeX (`\(…\)`).
+For a Moodle XML question with several right answers, each right answer gets
+an equal positive share and each wrong answer gets an equal negative share.
+For example, with two right and two wrong answers, the fractions are +50%,
++50%, −50% and −50%. Check the imported fractions and the Test settings in
+Moodle before giving the quiz to students. A checkbox list with no checked
+answer is not exported as a question.
+
+For Moodle XML, numerical answers have zero tolerance; PWO converts a decimal
+comma in the expected answer to a point in the file. The decimal separator a
+student must type depends on the Moodle session's language and settings. Short
+answers are exported without case sensitivity: for example, `m` and `M` are
+not distinguished. If case matters, review the imported question in Moodle.
+The export does not include per-answer feedback or images and tables from the
+document. Equations are kept as LaTeX (`\(…\)`); Moodle needs a suitable maths
+filter to render them.
+
+To use Moodle XML, import it into the question bank, choosing whether to take
+the categories and contexts from the file, then add the questions to a Test.
+Preview and try the Test with a test student, including a partial answer and a
+decimal, and check its result in the gradebook. The file contains questions,
+not a ready-made Test or student attempts. GIFT is a separate export: check
+the destination's supported question types and grading before using it. Neither
+format creates a live activity or synchronises later changes with Moodle.
 
 ## Mail merge
 

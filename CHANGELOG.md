@@ -62,6 +62,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Changed
 
+- Clarify Moodle quiz import, grading, decimal separators, case sensitivity
+  and export limitations for teachers (TEACH-003).
+
 - Semantic atlas: `@semanticatlas/core` 0.26.1 and the PWO adapter 0.9.0, with a single copy of the core shared by the web elements and the adapter. The graph and the views keep their size when resized during a camera move (core 0.26.1).
 
 - Semantic atlas: `@semanticatlas/core` 0.27.0 (meaning-link colour and forces, given layout, group palettes).

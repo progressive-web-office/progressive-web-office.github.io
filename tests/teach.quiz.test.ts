@@ -53,6 +53,32 @@ describe('TEACH-003 quiz export', () => {
     expect(new DOMParser().parseFromString(out, 'application/xml').querySelector('parsererror')).toBeNull();
   });
 
+  it('TEACH-003 preserves the Moodle pilot categories, fractions and decimal answer', () => {
+    const pilot = doc(
+      p('Géométrie', { style: 'h1' }),
+      p('Combien de côtés possède un triangle ?'),
+      item(true, 'Trois'), item(false, 'Quatre'), item(false, 'Cinq'),
+      p('Quels polygones ont quatre côtés ?'),
+      item(true, 'Carré'), item(true, 'Rectangle'), item(false, 'Triangle'), item(false, 'Pentagone'),
+      p('Mesures', { style: 'h1' }),
+      p([{ text: 'Quel est le symbole du mètre ? ' }, { input: 'text', name: 'symbole', value: 'm' } as Run]),
+      p([{ text: 'Calculer ' }, { math: '\\frac{5}{2}' } as Run, { text: ' : ' }, { input: 'text', name: 'mesure', value: '2,5' } as Run]),
+    );
+    const xml = new DOMParser().parseFromString(moodleXml(quizQuestions(pilot), 'PWO pilote'), 'application/xml');
+    expect(xml.querySelector('parsererror')).toBeNull();
+    const entries = Array.from(xml.querySelectorAll('quiz > question'));
+    expect(entries.map((entry) => entry.getAttribute('type'))).toEqual(['category', 'multichoice', 'multichoice', 'category', 'shortanswer', 'numerical']);
+    expect(entries[0]!.querySelector('category > text')?.textContent).toBe('$course$/PWO pilote/Géométrie');
+    expect(entries[3]!.querySelector('category > text')?.textContent).toBe('$course$/PWO pilote/Mesures');
+    expect(Array.from(entries[2]!.querySelectorAll('answer'), (answer) => [answer.querySelector('text')?.textContent, answer.getAttribute('fraction')])).toEqual([
+      ['Carré', '50'], ['Rectangle', '50'], ['Triangle', '-50'], ['Pentagone', '-50'],
+    ]);
+    expect(entries[4]!.querySelector('usecase')?.textContent).toBe('0');
+    expect(entries[5]!.querySelector('questiontext > text')?.textContent).toContain('\\(\\frac{5}{2}\\)');
+    expect(entries[5]!.querySelector('answer > text')?.textContent).toBe('2.5');
+    expect(entries[5]!.querySelector('answer > tolerance')?.textContent).toBe('0');
+  });
+
   it('writes GIFT, escaping its special characters', () => {
     const out = giftText(quizQuestions(sample));
     expect(out).toContain('$CATEGORY: Geography');
