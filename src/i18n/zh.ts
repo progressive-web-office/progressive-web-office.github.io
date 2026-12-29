@@ -2,6 +2,7 @@
 import type { MessageKey } from './en';
 
 export const zh: Record<MessageKey, string> = {
+  'ink.handwritingInput': '手写输入',
   'canvas.showPreview': "显示预览",
   'canvas.hidePreview': "隐藏预览",
   'canvas.previewLimit': "已有四个预览已打开或正在加载。",

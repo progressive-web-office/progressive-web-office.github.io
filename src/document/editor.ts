@@ -184,6 +184,8 @@ export interface AttachmentOccurrence {
 export class DocumentEditor implements EditorView {
   readonly element: HTMLElement;
   private attachmentRevision = 0;
+  private handwritingSelectionRevision = 0;
+  private closeHandwriting?: () => void;
   private deletingAttachment = false;
   private readonly page: HTMLElement;
   readonly view: PmView;
@@ -890,7 +892,10 @@ export class DocumentEditor implements EditorView {
     if (this.tracking && tr.docChanged && !tr.getMeta(REMOTE) && !tr.getMeta(UNTRACKED) && !isHistoryTransaction(tr)) {
       tr = trackTransaction(this.view.state, tr, { ...this.tracking, date: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') });
     }
-    const state = this.view.state.apply(tr);
+    const previous = this.view.state;
+    const state = previous.apply(tr);
+    if (this.closeHandwriting && (!state.selection.eq(previous.selection) || state.doc !== previous.doc))
+      this.handwritingSelectionRevision++;
     this.view.updateState(state);
     if (tr.docChanged && tr.getMeta(REMOTE)) this.attachmentRevision++;
     if (tr.docChanged && !tr.getMeta(REMOTE)) this.changed();
@@ -959,6 +964,64 @@ export class DocumentEditor implements EditorView {
     const { state } = this.view;
     this.view.dispatch(state.tr.replaceSelectionWith(schema.nodes.hard_break!.create()).scrollIntoView());
     this.view.focus();
+  }
+
+  /** EMBED-039: keep the target private while the recognition panel owns focus. */
+  private canOpenHandwriting(): boolean {
+    const selection = this.view.state.selection;
+    return this.editing && this.view.editable && !this.readOnly && !this.reviewing && !this.tracking &&
+      selection instanceof TextSelection && selection.$from.sameParent(selection.$to) &&
+      selection.$from.parent.type === schema.nodes.paragraph;
+  }
+
+  private openHandwriting(): void {
+    const input = this.ctx.handwritingInput;
+    if (!input || this.closeHandwriting || !this.canOpenHandwriting() || !this.element.isConnected) return;
+    const {view} = this;
+    const {doc, selection} = view.state;
+    const revision = this.attachmentRevision, selectionRevision = this.handwritingSelectionRevision;
+    const file = this.ctx.fileName?.();
+    const label = t('ink.handwritingInput');
+    const dialog = h('dialog', { class: 'dialog', 'aria-label': label });
+    const panel = h('div');
+    let mounted: { dispose(): void } | undefined;
+    let consumed = false;
+    const close = () => {
+      if (this.closeHandwriting !== close) return;
+      this.closeHandwriting = undefined;
+      try { mounted?.dispose(); } finally { dialog.remove(); }
+    };
+    this.closeHandwriting = close;
+    dialog.addEventListener('close', close, {once:true});
+    const dismiss = button(t('common.close'), close);
+    dialog.append(panel, dismiss);
+    this.element.append(dialog);
+    try {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      mounted = input.mountHandwriting(panel, {
+        resources: {manifestUrl: input.manifestUrl},
+        onCommit: candidate => {
+          if (consumed || this.closeHandwriting !== close || !dialog.open || !dialog.isConnected ||
+              view.isDestroyed || view.state.doc !== doc || !view.state.selection.eq(selection) ||
+              this.handwritingSelectionRevision !== selectionRevision || this.attachmentRevision !== revision ||
+              this.ctx.fileName?.() !== file) return 'stale';
+          if (!this.canOpenHandwriting() || candidate?.outputType !== 'text' ||
+              typeof candidate.text !== 'string' || !candidate.text.length || /[\r\n]/.test(candidate.text)) return 'unavailable';
+          consumed = true;
+          const before = view.state;
+          const tr = closeHistory(before.tr).insertText(candidate.text);
+          view.dispatch(tr);
+          if (view.isDestroyed || view.state === before || !view.state.doc.eq(tr.doc)) return 'unavailable';
+          view.dispatch(closeHistory(view.state.tr));
+          return 'inserted';
+        },
+      });
+      if (this.closeHandwriting !== close) mounted.dispose();
+    } catch (error) {
+      close();
+      this.ctx.notify?.(error instanceof Error ? error.message : String(error));
+    }
   }
 
   /** A special character — superscripts, degrees, signs, Greek letters, arrows… — typed at the cursor. */
@@ -2434,7 +2497,9 @@ export class DocumentEditor implements EditorView {
       { label: t(columnsAt(state) ? 'cols.change' : 'cols.button'), category: t('cols.title'), where, keywords: COLUMNS_KEYWORDS, run: () => void this.editColumns() },
       { label: t('doc.columnBreak'), category: t('cols.title'), where, keys: ['Ctrl+Shift+Enter'], run: () => this.command(insertRule(false, true)) },
     ];
-    return [toggle, ...modes, ...this.review.commands(), ...fields, ...formInputs, ...springs, ...table, ...columns, menu, compare];
+    const handwriting = this.ctx.handwritingInput && this.canOpenHandwriting()
+      ? [{label: t('ink.handwritingInput'), where, run: () => this.openHandwriting()}] : [];
+    return [toggle, ...handwriting, ...modes, ...this.review.commands(), ...fields, ...formInputs, ...springs, ...table, ...columns, menu, compare];
   }
 
   /** FOLDER-023: the colours of the tags changed. */
@@ -2647,6 +2712,7 @@ export class DocumentEditor implements EditorView {
   }
 
   destroy(): void {
+    this.closeHandwriting?.();
     removeEventListener('resize', this.onResize);
     removeEventListener(RULERS_EVENT, this.onRulerSides);
     removeEventListener(UNIT_EVENT, this.onUnit);

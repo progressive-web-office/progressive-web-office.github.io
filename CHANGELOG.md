@@ -8,6 +8,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Embedding API 1.20 adds an optional handwriting text panel for editable notes. A confirmed reading replaces the selected text in one Undo step (EMBED-039).
+
 - Text composed with an input method between `*`, `_`, `**` or `__` takes its formatting once the composition ends, without a delimiter left behind (DOC-060).
 
 - `**bold**` or `__bold__`, and `*italic*` or `_italic_`, typed in the visual editor take their formatting as the closing delimiter is typed; Undo right after brings the delimiters back (DOC-060).
