@@ -88,11 +88,30 @@ views:
     name: Terrain
 ```
 
+### Templates, properties and recent notes
+
+In a visual note, place the caret and choose **Actions de la note → Insérer
+un modèle…**. Pick a note from the vault. The notebook fills `{{title}}` with
+the current note's name and adds any missing properties. Existing values win.
+For example, if the template specifies room B and the note already specifies
+room A, the note keeps room A.
+
+Choose **Panneaux → Toutes les propriétés** to explore the saved notes.
+Expand a property to see its values, then a value to open a matching note.
+To try the experimental tree for tags and links, turn on **Panneaux ManyUI**
+under **Paramètres → Mots-clés**. The regular panels remain available if
+the experimental ones cannot load.
+
+Open a new tab with **+** to find **Modifiées récemment**. The most recently
+edited note comes first. The list belongs to the vault and stays encrypted
+in an encrypted vault. **Paramètres → Fichiers et liens → Notes récentes**
+lets you change the number shown (20 by default) or clear the list.
+
 ### Formatting and drawings in Ardoisix
 
-In Visual mode, the formatting bar provides note links, lists, tables, equations,
-images and drawing tools. Use Settings → Editor to choose or reorder its tools.
-“Actions de la note” opens the current note's menu.
+In Visual mode, use **Paramètres → Éditeur → Outils de la barre** to add
+**Insérer une image** or rearrange the formatting tools. On a phone, tap
+**Insérer** above the keyboard and choose **Insérer une image**.
 
 The image button imports a local PNG, JPEG, GIF or WebP (up to 2 MiB per file)
 into the Markdown. It also accepts SVG and InkML as drawing sources. On a clear

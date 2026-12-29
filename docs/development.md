@@ -150,6 +150,20 @@ as permitted by the license. The network source-offer provision applies to
 modified versions used interactively over a network. The full terms are in
 `LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.
 
+## Bundled Ardoisix panels
+
+The notebook frame keeps `connect-src 'none'` even when the experimental
+ManyUI panels are enabled (MODULE-028). At build time, `scripts/ardoisix-shell.ts`
+checks the panel assets against Ardoisix's `SHARED-UI-SHA256SUMS` and packs
+their bytes in a module loaded on demand. Only the ManyUI loader reads
+these bytes through a module-local `fetch` binding. The loader still checks
+its pinned digests. The service worker caches the versioned module and the
+JavaScript and CSS used by the panels, avoiding duplicate WebAssembly downloads.
+
+When changing the Ardoisix revision, run the two `e2e/ardoisix-*.spec.ts`
+suites against a production build. They exercise the notebook in PWO's
+frame, including the offline panel and the linked InkML controls.
+
 ## Embedding in a host application
 
 `npm run build` writes two files at the root of `dist/` for an application

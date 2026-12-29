@@ -762,6 +762,14 @@ test('MODULE-016 shared format bar edits a note and keeps the selected local pic
   await ui.locator('#create-note').click();
   const bar=ui.getByRole('toolbar',{name:'Barre de mise en forme',exact:true});
   await expect(bar).toBeVisible({timeout:4000});
+  // The shared toolbar now starts with a compact selection of tools.
+  await ui.locator('#view .doc-editor .ProseMirror').press('ControlOrMeta+,');
+  const settings = ui.getByRole('dialog', {name: 'Paramètres', exact: true});
+  await settings.locator('nav').getByText('Éditeur', {exact: true}).click();
+  for (const name of ['Insérer une image', 'Effacer la mise en forme', 'Ligne de séparation', 'Rechercher dans la note']) {
+    await settings.getByRole('checkbox', {name, exact: true}).check();
+  }
+  await settings.getByRole('button', {name: 'Fermer les paramètres'}).click();
   for(const name of ['Barré','Lien vers une note [[ ]]','Équation','Croquis à main levée','Insérer une image','Code en ligne','Insérer un lien','Insérer un tableau','Effacer la mise en forme','Insérer une ligne horizontale','Rechercher et remplacer'])
     await expect(bar.getByRole('button',{name,exact:true})).toBeVisible();
   await ui.getByRole('button',{name:'Actions de la note',exact:true}).click();
@@ -820,7 +828,12 @@ for(const place of ['note','fichier']) test(`MODULE-019 freehand capture in ${pl
   await ui.locator('#tree button.fs-file').filter({hasText:'Trajectoire'}).click();
   await ui.locator('#note-modes [data-mode=reading]').click();
   await ui.getByRole('button',{name:'Lire le tracé'}).click();
-  await expect(ui.getByText('Temps enregistré',{exact:true})).toBeVisible();
+  if (place === 'fichier') {
+    await expect(ui.getByRole('slider', {name: 'Position du tracé'})).toBeEnabled();
+    await expect(ui.locator('.inkcommons-replay-time')).toHaveAttribute('aria-label', /, Temps enregistré$/);
+  } else {
+    await expect(ui.getByText('Temps enregistré', {exact: true})).toBeVisible();
+  }
   await ui.locator('#note-modes [data-mode=code]').click();
   const source=await ui.locator('textarea.note-source').inputValue();
   if (place==='note') {
@@ -894,8 +907,13 @@ test('MODULE-016 encrypted phone note retains an imported InkML source and expos
     await ui.getByLabel('Titre de la note').fill('Trace');
     await ui.locator('#create-note').tap();
     await expect(ui.getByRole('button',{name:'Où mettre ce croquis'})).toHaveCount(0);
+    // Shrink the viewport as the phone keyboard would when editing the note.
+    await ui.locator('#view .doc-editor .ProseMirror').tap();
+    await page.setViewportSize({width: 393, height: 530});
+    await ui.getByRole('toolbar', {name: 'Saisie sur téléphone'}).getByRole('button', {name: 'Insérer', exact: true}).tap();
     const choose=page.waitForEvent('filechooser');
-    await ui.getByRole('button',{name:'Insérer une image'}).tap();
+    await ui.getByRole('menuitem', {name: 'Insérer une image'}).tap();
+    await page.setViewportSize({width: 393, height: 860});
     const xml='<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="description">Calque original</annotation><trace xml:id="t1">0 0,10 10</trace></ink>';
     await (await choose).setFiles({name:'exemple.inkml',mimeType:'application/inkml+xml',buffer:Buffer.from(xml)});
     await expect(ui.locator('.ardoisix-drawing-preview img')).toBeVisible();
@@ -909,4 +927,103 @@ test('MODULE-016 encrypted phone note retains an imported InkML source and expos
     await ui.locator('#note-modes [data-mode=code]').tap();
     await expect(ui.locator('textarea.note-source')).toHaveValue(new RegExp('Calque original.*xml:id="t1"'));
   } finally {await context.close();}
+});
+
+async function createMarkdownNote(ui: FrameLocator, title: string, source: string) {
+  await ui.locator('#new').click();
+  await ui.getByLabel('Titre de la note').fill(title);
+  await ui.locator('#create-note').click();
+  await ui.locator('#note-modes [data-mode=code]').click();
+  await ui.getByRole('textbox', {name: 'Code Markdown de la note'}).fill(source);
+  await ui.locator('#save').click();
+  await expect(ui.locator('#status')).toHaveText('Enregistré dans le coffre');
+  await ui.locator('#note-modes [data-mode=visual]').click();
+}
+
+test('MODULE-025 inserts a vault template without replacing the note’s own properties', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Cours');
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await createMarkdownNote(ui, 'Modèle', '---\ntype: cours\nsalle: B\n---\n## {{title}}\n');
+  await createMarkdownNote(ui, 'Optique', '---\nsalle: A\n---\nIntroduction.\n');
+  await ui.locator('#view .doc-editor .ProseMirror').click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await ui.getByRole('button', {name: 'Actions de la note', exact: true}).click();
+  await ui.getByRole('menuitem', {name: /Insérer un modèle/}).click();
+  await ui.getByRole('dialog', {name: 'Insérer un modèle'}).getByRole('option', {name: /Modèle/}).click();
+  await expect(ui.locator('#view .doc-editor .ProseMirror h2')).toHaveText('Optique');
+  await expect(ui.getByRole('combobox', {name: 'type', exact: true})).toHaveValue('cours');
+  await expect(ui.getByRole('combobox', {name: 'salle', exact: true})).toHaveValue('A');
+});
+
+test('MODULE-026 opens a saved note from a property value in the vault panel', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Bibliothèque');
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await createMarkdownNote(ui, 'Optique', '---\ntype: cours\n---\nLumière.\n');
+  await createMarkdownNote(ui, 'Pendule', '---\ntype: exercice\n---\nPériode.\n');
+  await ui.locator('summary[aria-label="Panneaux"]').click();
+  await ui.locator('.browser-panel-picker').getByRole('button', {name: /Toutes les propriétés/}).click();
+  const panel = ui.locator('section[aria-label="Toutes les propriétés"]');
+  await panel.getByRole('button', {name: /^type/}).click();
+  await panel.getByRole('button', {name: /^cours/}).click();
+  await panel.getByRole('button', {name: /Optique/}).click();
+  await expect(ui.locator('.note-file-title')).toHaveText('Optique');
+  await expect(ui.locator('#view .doc-editor .ProseMirror')).toContainText('Lumière.');
+});
+
+test('MODULE-027 reopens recent notes in edit order in an encrypted browser vault', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Privé');
+  await page.getByLabel('Chiffré', {exact: true}).check();
+  const password = 'synthetic-recent-notes';
+  await page.getByLabel('Mot de passe', {exact: true}).fill(password);
+  await page.getByLabel('Confirmer le mot de passe').fill(password);
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await createMarkdownNote(ui, 'Alpha', 'Premier texte.\n');
+  await createMarkdownNote(ui, 'Beta', 'Deuxième texte.\n');
+  await page.reload();
+  await page.getByLabel('Mot de passe', {exact: true}).fill(password);
+  await page.getByRole('button', {name: 'Ouvrir le carnet'}).click();
+  await ui.getByRole('button', {name: 'Ouvrir un onglet'}).click();
+  await expect(ui.locator('.ardoisix-recent-heading').first()).toHaveText('Modifiées récemment');
+  const notes = ui.locator('.note-tabs-options > button');
+  await expect(notes).toHaveText(['Beta.md', 'Alpha.md']);
+  await notes.first().click();
+  await expect(ui.locator('#view .doc-editor .ProseMirror')).toContainText('Deuxième texte.');
+  await ui.locator('#tree button.fs-file').filter({hasText: 'Alpha.md'}).click();
+  await ui.locator('#view .doc-editor .ProseMirror').press('ControlOrMeta+End');
+  await page.keyboard.type(' Suite.');
+  await ui.locator('#save').click();
+  await expect(ui.locator('#status')).toHaveText('Enregistré dans le coffre');
+  await ui.getByRole('button', {name: 'Ouvrir un onglet'}).click();
+  await expect(notes).toHaveText(['Alpha.md', 'Beta.md']);
+});
+
+test('MODULE-028 / PLT-004 renders opt-in ManyUI tags with the notebook offline', async ({page, context}) => {
+  test.setTimeout(60_000);
+  await page.goto('./');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await context.setOffline(true);
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Recherche');
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await createMarkdownNote(ui, 'Spectre', 'Mesures #optique.\n');
+  await expect(ui.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /connect-src 'none';/);
+  await ui.locator('summary[aria-label="Panneaux"]').click();
+  await ui.locator('.browser-panel-picker').getByRole('button', {name: /Mots-clés/}).click();
+  const tags = ui.locator('section[aria-label="Mots-clés"]');
+  await expect(tags.locator('.ardoisix-vault-name')).toHaveText('#optique');
+  await ui.locator('#view .doc-editor .ProseMirror').press('ControlOrMeta+,');
+  const settings = ui.getByRole('dialog', {name: 'Paramètres', exact: true});
+  await settings.locator('nav').getByText('Mots-clés', {exact: true}).click();
+  await settings.getByRole('switch', {name: 'Panneaux ManyUI (expérimental)'}).check();
+  await settings.getByRole('button', {name: 'Fermer les paramètres'}).click();
+  const grid = tags.getByRole('treegrid');
+  await grid.getByText('#optique', {exact: true}).click();
+  await expect(grid).toContainText('Spectre');
 });

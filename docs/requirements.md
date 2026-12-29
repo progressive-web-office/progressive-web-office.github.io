@@ -1084,6 +1084,10 @@ files.
 | MODULE-022 | M | Next | When the user confirms a file selection between two clear browser vaults, the notebook shall copy the selected saved files with unchanged paths and contents, retain the source, and refuse the entire copy if paths collide or either confirmed generation changed. |
 | MODULE-023 | M | Next | When a linked drawing renders, the notebook shall hide its generated link caption and open accessible drawing actions on activation, preserve the file when removing one reference, and require confirmation before deleting the file. |
 | MODULE-024 | M | Next | When the user follows a local raster image, audio or video link in an imported clear Ardoisix folder, the browser notebook shall open a read-only tab or download a copy according to the Files and links setting. An unresolved link shall keep the current note open. |
+| MODULE-025 | S | Next | When the user inserts a template from a browser vault into a visual note, the notebook shall fill the title with the target note's name and add missing template properties without replacing existing values. |
+| MODULE-026 | S | Next | When the user selects a property of the open browser vault, the notebook shall list its saved values and let the user open a matching note from a value. |
+| MODULE-027 | S | Next | When the user reopens a browser vault, the tab chooser shall offer its recently edited notes in most recent first order, keeping this list inside the vault even when encrypted. |
+| MODULE-028 | S | Next | When the user enables the experimental ManyUI panels in a browser vault, the notebook shall render tags from the verified bundled panel assets while keeping the frame's network connections disabled. |
 
 ## 10. Out of scope (Won't, this time)
 

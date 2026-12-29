@@ -1330,8 +1330,8 @@ nav.toc .toc-empty { margin: 0; color: #6b7686; font-style: italic; font-size: 0
   :root:not([data-theme='light']):not([data-paper='light']) { --paper-filter: invert(1) hue-rotate(180deg); --paper-white: #e9e9e9; }
 }
 .doc-page, .doc-furniture, .doc-notes { filter: var(--paper-filter); }
-:is(.doc-page, .doc-furniture, .doc-notes) :is(img, video, canvas, iframe) { filter: var(--paper-filter); }
-@media print { .doc-page, .doc-furniture, .doc-notes, :is(.doc-page, .doc-furniture, .doc-notes) :is(img, video, canvas, iframe) { filter: none !important; } }
+:is(.doc-page, .doc-furniture, .doc-notes) :is(img, video, canvas, iframe, :where(.inkcommons-picture) svg) { filter: var(--paper-filter); }
+@media print { .doc-page, .doc-furniture, .doc-notes, :is(.doc-page, .doc-furniture, .doc-notes) :is(img, video, canvas, iframe, :where(.inkcommons-picture) svg) { filter: none !important; } }
 
 /* DOC-047: rulers around the page. */
 .doc-sheet { width: var(--page-w, 816px); max-width: 100%; margin: 0 auto; }
