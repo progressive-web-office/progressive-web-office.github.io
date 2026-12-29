@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
@@ -5,6 +6,29 @@ import type { Plugin } from 'vite';
 const root = new URL('../node_modules/@progressive-web-office/ardoisix-web/ardoisix-shell/', import.meta.url);
 const policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; worker-src 'self' blob:; form-action 'none'; base-uri 'none'";
 
+// MODULE-028: the notebook's connect-src is 'none'. Package the bytes checked by
+// the optional panel loader in a lazy module, leaving the frame's fetch untouched.
+function bundlePanelAssets(files: Map<string, Buffer | string>) {
+  const assets: Record<string, string> = {};
+  const manifest = new Set(files.get('SHARED-UI-SHA256SUMS')!.toString().split(/\r?\n/));
+  for (const [file, bytes] of files) {
+    if (file !== 'panel-view.wasm' && !/^vendor\/manyui-web\/[^/]+\.(js|css|wasm)$/.test(file)) continue;
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    if (!manifest.has(digest + '  ' + file)) throw new Error('Unverified panel asset: ' + file);
+    assets[file] = Buffer.from(bytes).toString('base64');
+  }
+  files.set('pwo-panel-assets.js', 'export default ' + JSON.stringify(assets) + ';');
+  const loader = 'ardoisix-manyui-tags.mjs';
+  // This binding is local to the loader. Its own digest checks still run.
+  files.set(loader, files.get(loader)!.toString() + `
+async function fetch(url) {
+  const {default: assets} = await import('./pwo-panel-assets.js');
+  const file = Object.keys(assets).find(name => new URL(name, import.meta.url).href === url.href);
+  if (!file) throw new Error('Unknown panel asset');
+  return new Response(Uint8Array.from(atob(assets[file]), char => char.charCodeAt(0)));
+}
+`);
+}
 
 export function notebookFiles(styles: string[], development = false) {
   const files = new Map<string, Buffer | string>();
@@ -17,6 +41,7 @@ export function notebookFiles(styles: string[], development = false) {
     }
   }
   visit('');
+  bundlePanelAssets(files);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', root), 'utf8'));
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
   const resolved = lock.packages['node_modules/@progressive-web-office/ardoisix-web']?.resolved ?? '';
