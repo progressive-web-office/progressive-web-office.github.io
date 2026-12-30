@@ -3,6 +3,17 @@
 Issues found in third-party dependencies. Always include exact versions for
 reproducibility.
 
+## Ardoisix Web 0.15.0 at 79ef3a3 — expanded properties collapse after a save
+
+In PWO at `46fb91c`, save a Markdown note, immediately open **Toutes les
+propriétés** and expand a property and a value (MODULE-026). The first poll
+reads the updated vault within 700 ms. At 800 ms the delayed refresh replaces
+the list, hiding the note before it can be opened.
+
+[Ardoisix Web #64](https://github.com/progressive-web-office/ardoisix-web/pull/64)
+skips the redundant refresh for panels that have already read the change.
+Its WEB-019 regression test advances the browser clock across both events.
+
 ## vitepress 1.6.4 — bundles vulnerable vite 5 / esbuild (dev-only)
 
 - Packages: `vitepress@1.6.4` → `vite@5.4.x` → `esbuild@<=0.24.2`
