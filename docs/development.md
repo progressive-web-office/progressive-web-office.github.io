@@ -107,10 +107,27 @@ and `*` list markers into `-` markers in the synthetic test.
 experimental activity, with same-origin credentials and no redirects. Each JSON
 response is limited to 12,000,000 bytes. The base64 payload may represent up to
 8 MiB after decoding. The adapter returns untrusted bytes and a revision.
-It never opens the archive, runs cells, publishes or registers a service
-worker. Its tests use a simulated request function. Archive validation before
-decompression, the experimental launch UI, sandbox/runtime restrictions and
-the Moodle content security policy remain required before integration.
+Use `readActivityDocument` in `src/moodle/activity-document.ts` to obtain a
+document and revision. The reader accepts native MDZ packages only. It checks
+the entire directory, unambiguous relative names, contiguous local headers
+and data ranges before inflating a file. The limits are 512 entries, 8 MiB
+per entry, 32 MiB total and a 100-fold expansion above 1 MiB per entry.
+Entries must be stored or deflated with complete local sizes. Directory
+entries, encryption, spanning, ZIP64 and data descriptors are unsupported.
+It verifies the actual lengths and CRC-32, checks the manifest and its assets
+and requires UTF-8 text in `manifest.json` and `index.md`. A checksum detects
+corruption. It does not authenticate the publisher.
+
+The reader never runs cells, publishes or registers a service worker. Its
+automated tests use an injected request function. For a local integration
+check, store a native MDZ in a disposable Moodle course as a File resource.
+Use the Moodle file API to read the stored content in the module context
+after checking the view capability. Supply it to the test adapter as base64
+with a revision. Verify the title, text, revision and the two actions
+`context` and `read`. Repeat with a changed local header and expect refusal.
+This exercises Moodle file storage separately from the experimental activity
+endpoint. Its launch UI, sandbox, runtime restrictions and content security
+policy still need integration testing.
 
 The normal read-only editor also disables running cells. A living document
 therefore needs an explicitly created local working copy while the server

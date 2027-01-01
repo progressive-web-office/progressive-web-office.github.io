@@ -94,21 +94,37 @@ function imageKeysByPath(zip: ZipEntries, imagePaths: Set<string>, prefix = ''):
   return Object.fromEntries([...imagePaths].map(path => [prefix + path, hashBytes(zip[path]!)]));
 }
 
-function readNative(zip: ZipEntries): RichDocument {
+export function readNative(zip: ZipEntries, strict = false): RichDocument {
+  const decode = (bytes: Uint8Array): string => {
+    if (!strict) return strFromU8(bytes);
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (text.includes('\0')) throw new Error('Invalid MDZ package: binary text.');
+    return text;
+  };
+  if (!zip['manifest.json']) throw new Error('Invalid MDZ package: manifest.json is missing.');
   let raw: unknown;
   try {
-    raw = JSON.parse(strFromU8(zip['manifest.json']!));
+    raw = JSON.parse(decode(zip['manifest.json']));
   } catch (err) {
     throw new Error(`Invalid MDZ package: manifest.json is not valid JSON (${(err as Error).message}).`);
   }
   const result = validateManifest(raw);
   if (!result.ok) throw new Error(`Invalid MDZ package: ${result.errors.join('; ')}.`);
   const manifest = result.manifest;
+  if (strict) {
+    const ids = new Set<string>();
+    for (const { id, path } of manifest.assets ?? []) {
+      if (ids.has(id) || !Object.hasOwn(zip, path) || path === 'manifest.json' || path === 'index.md') {
+        throw new Error('Invalid MDZ package: duplicate or missing asset.');
+      }
+      ids.add(id);
+    }
+  }
   const index = zip['index.md'];
   if (!index) throw new Error('Invalid MDZ package: index.md is missing.');
 
   const images = new Set<string>();
-  const doc = readMarkdown(strFromU8(index), {
+  const doc = readMarkdown(decode(index), {
     resolveImage: (src) => {
       const path = resolveArchivePath('', src);
       const data = path ? zip[path] : undefined;
