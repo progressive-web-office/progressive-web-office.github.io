@@ -40,7 +40,9 @@ export class MoodleDocument {
   }
 
   static async open(adapter: MoodleDocumentAdapter, id: string): Promise<MoodleDocument> {
-    return new MoodleDocument(adapter, await adapter.read(id));
+    const snapshot = await adapter.read(id);
+    if (snapshot.id !== id || !snapshot.revision) throw new Error('Invalid document read response');
+    return new MoodleDocument(adapter, snapshot);
   }
 
   get revision(): string { return this.currentRevision; }
@@ -55,7 +57,9 @@ export class MoodleDocument {
     const sentContent = this.currentContent;
     try {
       const saved = await this.adapter.update(this.id, this.currentRevision, sentContent);
-      if (saved.id !== this.id || saved.name !== this.name || !saved.revision) throw new Error('Invalid document update response');
+      if (saved.id !== this.id || saved.name !== this.name || !saved.revision || saved.revision === this.currentRevision) {
+        throw new Error('Invalid document update response');
+      }
       this.currentRevision = saved.revision;
       this.savedContent = sentContent;
     } finally {

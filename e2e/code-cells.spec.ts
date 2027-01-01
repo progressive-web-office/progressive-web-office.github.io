@@ -24,7 +24,7 @@ const NOTEBOOK = [
   '',
 ].join('\n');
 
-test('keeps a living document runnable after an MDZ round trip', async ({ page }) => {
+test('keeps a living document runnable after an MDZ round trip (CODE-004, CODE-005, CODE-006)', async ({ page }) => {
   test.setTimeout(60_000);
   const errors = await openApp(page);
   const source = [
@@ -59,7 +59,7 @@ test('keeps a living document runnable after an MDZ round trip', async ({ page }
   await editor.getByRole('button', { name: 'Update' }).click();
   await reopened.getByRole('button', { name: 'Run cell' }).click();
   const trust = page.getByRole('dialog', { name: 'Run the code of this document?' });
-  if (await trust.isVisible()) await trust.getByRole('button', { name: 'Run' }).click();
+  await trust.getByRole('button', { name: 'Run' }).click();
   await expect(reopened.locator('.code-cell-output')).toHaveText('result 48\n', { timeout: 30_000 });
   expect(errors).toEqual([]);
 });

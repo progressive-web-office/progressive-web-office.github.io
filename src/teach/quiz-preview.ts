@@ -2,20 +2,26 @@
 import { button, h } from '../app/dom';
 import { t } from '../i18n';
 
+// Undo only the markup produced by moodleXml. The result stays a text node.
+function previewText(field: Element | null): string {
+  const text = field?.querySelector('text')?.textContent ?? '';
+  if (field?.getAttribute('format') !== 'html') return text;
+  return text.replaceAll('<br>', '\n').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+}
+
 export function moodlePreview(xml: string): HTMLElement {
   const parsed = new DOMParser().parseFromString(xml, 'application/xml');
   const content = h('div', { class: 'quiz-preview' });
   for (const question of parsed.querySelectorAll('quiz > question')) {
-    const type = question.getAttribute('type');
-    if (type === 'category') {
+    if (question.getAttribute('type') === 'category') {
       content.append(h('h3', {}, question.querySelector('category > text')?.textContent ?? ''));
       continue;
     }
     const section = h('section', { class: 'quiz-preview-question' });
-    section.append(h('p', {}, question.querySelector('questiontext > text')?.textContent ?? ''));
+    section.append(h('p', {}, previewText(question.querySelector('questiontext'))));
     const answers = h('ul');
     for (const answer of question.querySelectorAll('answer')) {
-      const value = answer.querySelector('text')?.textContent ?? '';
+      const value = previewText(answer);
       const fraction = answer.getAttribute('fraction') ?? '0';
       answers.append(h('li', {}, `${value} (${fraction}%)`));
     }
@@ -34,8 +40,6 @@ export function confirmMoodlePreview(host: HTMLElement, xml: string): Promise<bo
       resolve(accepted);
     };
     const preview = moodlePreview(xml);
-    preview.style.maxHeight = '50vh';
-    preview.style.overflowY = 'auto';
     dialog.append(
       h('h2', { id: 'quiz-preview-title' }, t('quiz.previewTitle')),
       h('p', { class: 'hint' }, t('quiz.previewHint')),

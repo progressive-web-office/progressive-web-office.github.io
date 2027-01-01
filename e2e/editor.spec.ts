@@ -692,7 +692,7 @@ test('compares with another version: the differences become tracked changes (DOC
   expect(errors).toEqual([]);
 });
 
-test('exports the questions of a document for Moodle and AMC (TEACH-003)', async ({ page }) => {
+test('reviews Moodle XML and exports the questions for Moodle and AMC (TEACH-003, TEACH-007)', async ({ page }) => {
   const errors = await openApp(page);
   const md = [
     '# Geography',
@@ -720,7 +720,7 @@ test('exports the questions of a document for Moodle and AMC (TEACH-003)', async
     const dialog = page.getByRole('dialog', { name: 'Export the quiz' });
     await expect(dialog.getByText('4 questions found (2 with a short answer).')).toBeVisible();
     await dialog.getByLabel(label).check();
-    const otherDownload = label === 'Moodle XML (.xml)' ? null : page.waitForEvent('download');
+    const download = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Open' }).click();
     if (label === 'Moodle XML (.xml)') {
       const preview = page.getByRole('dialog', { name: 'Review Moodle questions' });
@@ -730,14 +730,9 @@ test('exports the questions of a document for Moodle and AMC (TEACH-003)', async
       await expect(preview).toContainText('Danube (-100%)');
       await expect(preview).toContainText('2.5 (100%)');
       await expect(preview).toContainText('numerical answers have zero tolerance');
-      const download = page.waitForEvent('download');
       await preview.getByRole('button', { name: 'Save Moodle XML' }).click();
-      const d = await download;
-      const chunks: Buffer[] = [];
-      for await (const c of await d.createReadStream()) chunks.push(c as Buffer);
-      return { name: d.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };
     }
-    const d = await otherDownload!;
+    const d = await download;
     const chunks: Buffer[] = [];
     for await (const c of await d.createReadStream()) chunks.push(c as Buffer);
     return { name: d.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };

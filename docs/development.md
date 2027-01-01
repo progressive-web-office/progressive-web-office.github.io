@@ -74,7 +74,8 @@ changing anything, so that giving up leaves everything as it was.
 private Markdown document. An adapter creates a named document, reads a snapshot
 containing an opaque document ID, revision and UTF-8 text, and updates it only
 against the supplied revision. A successful update returns its ID, name and a
-fresh revision. The session keeps edits made during a request and retains its
+fresh revision. The session rejects a read for another ID or an update that
+returns the previous revision. It keeps edits made during a request and retains its
 local text and last known revision after an error. It rejects overlapping saves.
 
 This is not yet a Moodle connection or an editor command. The only adapter in
@@ -103,9 +104,10 @@ and `*` list markers into `-` markers in the synthetic test.
 ## Experimental Moodle activity read
 
 `src/moodle/activity-read.ts` prepares context and read calls for the
-experimental activity, with same-origin credentials, no redirects and limits
-on the JSON response and decoded package. It returns untrusted bytes and a
-revision; it does not open the archive, run cells, publish or register a service
+experimental activity, with same-origin credentials and no redirects. Each JSON
+response is limited to 12,000,000 bytes. The base64 payload may represent up to
+8 MiB after decoding. The adapter returns untrusted bytes and a revision.
+It never opens the archive, runs cells, publishes or registers a service
 worker. Its tests use a simulated request function. Archive validation before
 decompression, the experimental launch UI, sandbox/runtime restrictions and
 the Moodle content security policy remain required before integration.

@@ -49,9 +49,14 @@ export async function readActivityPackage(cmid: number, request: Request): Promi
   const result = await post({ action: 'read', cmid, sesskey: context.sesskey });
   if (typeof result.revision !== 'string' || !/^[0-9a-f]{32}$/.test(result.revision) ||
       typeof result.content !== 'string' || result.content.length > Math.ceil(MAX_PACKAGE / 3) * 4 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(result.content)) throw new Error('Invalid Moodle document response');
+      result.content.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(result.content)) throw new Error('Invalid Moodle document response');
+  // Two packages can have the same encoded length but differ in padding.
+  const padding = result.content.endsWith('==') ? 2 : result.content.endsWith('=') ? 1 : 0;
+  const length = result.content.length / 4 * 3 - padding;
+  if (length > MAX_PACKAGE) throw new Error('Moodle package exceeds size limit');
   let binary: string;
   try { binary = atob(result.content); } catch { throw new Error('Invalid Moodle document response'); }
-  if (binary.length > MAX_PACKAGE) throw new Error('Moodle package exceeds size limit');
-  return { revision: result.revision, bytes: Uint8Array.from(binary, (c) => c.charCodeAt(0)) };
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i++) bytes[i] = binary.charCodeAt(i);
+  return { revision: result.revision, bytes };
 }

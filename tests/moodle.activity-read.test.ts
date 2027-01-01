@@ -30,6 +30,28 @@ describe('TEACH-009 experimental Moodle activity read', () => {
       : { revision: 'a'.repeat(32), content: 'not base64!' }))).rejects.toThrow();
   });
 
+  it('accepts 8 MiB but rejects one more decoded byte even with the same base64 length', async () => {
+    // Both encodings have the same number of quartets. Only the padding differs.
+    const prefix = 'AAAA'.repeat(Math.floor(8_388_608 / 3));
+    const read = (suffix: string) => readActivityPackage(1, async (_, init) =>
+      Response.json(JSON.parse(String(init?.body)).action === 'context'
+        ? { sesskey: 'fake-key', canPublish: false }
+        : { revision: 'a'.repeat(32), content: prefix + suffix }));
+    const { bytes } = await read('AP8=');
+    expect(bytes.length).toBe(8_388_608);
+    expect(bytes.at(-1)).toBe(255);
+    await expect(read('AP8A')).rejects.toThrow(/size limit/i);
+  });
+
+  it('rejects incomplete quartets, misplaced padding and whitespace', async () => {
+    for (const content of ['AA', 'A===', 'AA=A', 'AA\nA']) {
+      let step = 0;
+      await expect(readActivityPackage(1, async () => Response.json(++step === 1
+        ? { sesskey: 'fake-key', canPublish: false }
+        : { revision: 'a'.repeat(32), content }))).rejects.toThrow(/invalid/i);
+    }
+  });
+
   it('rejects a response exceeding the JSON size limit', async () => {
     const huge = new Response('', { headers: { 'content-length': '12000001' } });
     await expect(readActivityPackage(1, async () => huge)).rejects.toThrow(/size/i);

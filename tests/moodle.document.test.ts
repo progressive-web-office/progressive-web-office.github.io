@@ -43,6 +43,26 @@ describe('TEACH-008 private Moodle Markdown adapter contract', () => {
     expect((await store.read(first.id)).content).toBe(reopened.content);
   });
 
+  it('rejects a snapshot for a different document even with a custom adapter', async () => {
+    const store = new FakeStore();
+    const other = await store.create('other.md', 'Another document');
+    const read = store.read.bind(store);
+    store.read = () => read(other.id);
+    await expect(MoodleDocument.open(store, 'requested-id')).rejects.toThrow(/invalid/i);
+  });
+
+  it('keeps the previous revision and edits if an update returns a stale acknowledgement', async () => {
+    const store = new FakeStore();
+    const doc = await MoodleDocument.create(store, 'test.md', 'First version');
+    const before = doc.revision;
+    store.update = async (id, revision) => ({ id, revision, name: doc.name });
+    doc.edit('Next version');
+    await expect(doc.save()).rejects.toThrow(/invalid/i);
+    expect(doc.revision).toBe(before);
+    expect(doc.dirty).toBe(true);
+    expect(doc.content).toBe('Next version');
+  });
+
   it('keeps unsaved local edits and the last known revision on conflict', async () => {
     const store = new FakeStore();
     const a = await MoodleDocument.create(store, 'test.md', 'Original');

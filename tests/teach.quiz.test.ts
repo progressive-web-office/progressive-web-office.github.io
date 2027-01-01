@@ -92,6 +92,20 @@ describe('TEACH-003 quiz export', () => {
     expect(preview.querySelectorAll('.quiz-preview-question')).toHaveLength(5);
   });
 
+  it('TEACH-007 shows line breaks and literal markup as the teacher wrote them', () => {
+    const preview = moodlePreview(moodleXml([
+      { kind: 'choice', category: 'A & B', text: '1 < 2 & 3 > 2\nPick <br>', answers: [
+        { text: '<img src="example"> &amp;', right: true }, { text: 'A & B', right: false },
+      ] },
+      { kind: 'short', category: 'A & B', text: 'Literal text', answer: '&lt;<br>', numeric: false },
+    ]));
+    expect(preview.querySelector('p')?.textContent).toBe('1 < 2 & 3 > 2\nPick <br>');
+    expect(Array.from(preview.querySelectorAll('li'), (item) => item.textContent)).toEqual([
+      '<img src="example"> &amp; (100%)', 'A & B (0%)', '&lt;<br> (100%)',
+    ]);
+    expect(preview.querySelector('img, br')).toBeNull();
+  });
+
   it('TEACH-007 lets the teacher cancel the Moodle export', async () => {
     const host = document.createElement('div');
     const result = confirmMoodlePreview(host, moodleXml(quizQuestions(sample), 'Test'));
