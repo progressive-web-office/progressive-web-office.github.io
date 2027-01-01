@@ -940,6 +940,33 @@ async function createMarkdownNote(ui: FrameLocator, title: string, source: strin
   await ui.locator('#note-modes [data-mode=visual]').click();
 }
 
+test('MODULE-029 navigates the outline in visual, Markdown and reading modes', async ({page}) => {
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Cours');
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  const markdown = '## Début\n\n' + 'Un paragraphe.\n\n'.repeat(60) + '### Fin\n';
+  await createMarkdownNote(ui, 'Plan', markdown);
+  await ui.locator('summary[aria-label="Panneaux"]').click();
+  await ui.locator('.browser-panel-picker').getByRole('button', {name: 'Plan de la note'}).click();
+  const headings = ui.locator('#ardoisix-outline').getByRole('button');
+  await expect(headings).toHaveText(['Début', 'Fin']);
+  await headings.last().click();
+  await expect(ui.locator('#view .ProseMirror h3')).toBeInViewport();
+  await ui.locator('#note-modes [data-mode=code]').click();
+  const source = ui.locator('#view textarea.note-source');
+  await source.fill(markdown + '\n## Conclusion\n');
+  await expect(headings).toHaveText(['Début', 'Fin', 'Conclusion']);
+  await headings.nth(1).click();
+  await expect(source).toBeFocused();
+  await expect(source).toHaveJSProperty('selectionStart', markdown.indexOf('### Fin'));
+  await ui.locator('#note-modes [data-mode=reading]').click();
+  const end = ui.locator('.note-reading h2', {hasText: 'Conclusion'});
+  await expect(end).toBeVisible();
+  await headings.last().click();
+  await expect(end).toBeInViewport();
+});
+
 test('MODULE-025 inserts a vault template without replacing the note’s own properties', async ({page}) => {
   await page.goto('./?module=ardoisix');
   await page.getByLabel('Nom du coffre', {exact: true}).fill('Cours');

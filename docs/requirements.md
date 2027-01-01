@@ -1091,6 +1091,7 @@ files.
 | MODULE-026 | S | Next | When the user selects a property of the open browser vault, the notebook shall list its saved values and let the user open a matching note from a value. |
 | MODULE-027 | S | Next | When the user reopens a browser vault, the tab chooser shall offer its recently edited notes in most recent first order, keeping this list inside the vault even when encrypted. |
 | MODULE-028 | S | Next | When the user enables the experimental ManyUI panels in a browser vault, the notebook shall render tags from the verified bundled panel assets while keeping the frame's network connections disabled. |
+| MODULE-029 | S | Next | When a user opens the outline of a browser note, the notebook shall list its headings in order and navigate to the selected heading in visual, Markdown and reading modes. |
 
 ## 10. Out of scope (Won't, this time)
 

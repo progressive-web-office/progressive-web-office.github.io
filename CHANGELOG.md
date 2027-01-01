@@ -8,6 +8,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Navigate the active Ardoisix note by heading in visual, Markdown and
+  reading modes with **Plan de la note** (MODULE-029).
+
 - Ardoisix browser vaults now offer templates, a property browser, recent
   notes and optional offline ManyUI panels for tags and links (MODULE-025
   to MODULE-028).
