@@ -19,6 +19,8 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
   to MODULE-028).
 - Opening a property and its values just after saving a note now keeps them
   expanded so the matching note can be opened (MODULE-026).
+- Ardoisix now calculates property counts and values with the desktop Rust
+  engine, including offline (MODULE-026, PLT-004).
 - Import pictures from the phone keyboard toolbar, replay linked InkML
   sketches with InkCommons and keep their original colours on dark paper.
   The drawing menu asks before deleting a file and removes only the chosen

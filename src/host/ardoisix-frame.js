@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {mountSharedNotebook} from './ardoisix-shared-shell.mjs';
 import {mountBrowserExtensions} from './ardoisix-extensions.js';
-window.mountArdoisixWorkspace = async ({host, name, protection, openExternal}) => {
+window.mountArdoisixWorkspace = async ({host, name, protection, openExternal, loadPropertyEngine}) => {
   let extensions;
-  const capabilities={protection,openExternal};
+  const capabilities={protection,openExternal,loadPropertyEngine};
   if (typeof host.listIndexable === 'function') capabilities.openTitleFilter=()=>extensions?.open();
   const pane = await mountSharedNotebook({host, name, capabilities});
   try {

@@ -102,6 +102,8 @@ cursor moves to the start of the heading line. The outline follows edits.
 
 Choose **Panneaux → Toutes les propriétés** to explore the saved notes.
 Expand a property to see its values, then a value to open a matching note.
+The notebook reads properties locally with the same engine as the desktop
+application. After the first online load, the panel also works offline.
 To try the experimental tree for tags and links, turn on **Panneaux ManyUI**
 under **Paramètres → Mots-clés**. The regular panels remain available if
 the experimental ones cannot load.
