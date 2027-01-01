@@ -8,6 +8,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Validate native MDZ archives before returning a document from the experimental
+  Moodle activity reader (TEACH-010).
+
 - Navigate the active Ardoisix note by heading in visual, Markdown and
   reading modes with **Plan de la note** (MODULE-029).
 

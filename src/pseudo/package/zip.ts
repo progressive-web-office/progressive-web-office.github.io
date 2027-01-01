@@ -5,6 +5,7 @@
  * is refused before it fills the memory.
  */
 import { Inflate, zipSync, type Zippable } from 'fflate';
+import { crc32 } from '../../images/meta/bytes';
 import { LIMITS, Refusal } from '../limits';
 
 export interface PackageEntry {
@@ -26,6 +27,7 @@ interface CentralEntry {
   compressedSize: number;
   size: number;
   localOffset: number;
+  checksum: number;
 }
 
 const EOCD = 0x06054b50;
@@ -44,7 +46,14 @@ export function safeEntryName(name: string): boolean {
   return !name.split('/').some((seg) => seg === '..');
 }
 
-function centralDirectory(bytes: Uint8Array): CentralEntry[] {
+/** Strict packages are single-disk archives with complete local headers (TEACH-010). */
+export interface StrictPackageLimits {
+  entries: number;
+  entryBytes: number;
+  totalBytes: number;
+}
+
+function centralDirectory(bytes: Uint8Array, strict?: StrictPackageLimits) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // The end of central directory record is in the last 64 KiB + 22 bytes.
   let eocd = -1;
@@ -58,9 +67,13 @@ function centralDirectory(bytes: Uint8Array): CentralEntry[] {
   const count = view.getUint16(eocd + 10, true);
   const offset = view.getUint32(eocd + 16, true);
   if (count === 0xffff || offset === 0xffffffff) throw new Refusal('not-a-package', 'ZIP64 is not supported');
-  if (count > LIMITS.entries) throw new Refusal('too-many-entries', String(count));
+  if (strict && (view.getUint32(eocd + 4, true) !== 0 || view.getUint16(eocd + 8, true) !== count ||
+      offset + view.getUint32(eocd + 12, true) !== eocd || eocd + 22 + view.getUint16(eocd + 20, true) !== bytes.length)) {
+    throw new Refusal('not-a-package', 'inconsistent central directory');
+  }
+  if (count > (strict ?? LIMITS).entries) throw new Refusal('too-many-entries', String(count));
   const entries: CentralEntry[] = [];
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal: !!strict, ignoreBOM: !!strict });
   let at = offset;
   for (let n = 0; n < count; n++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== CENTRAL) throw new Refusal('not-a-package', 'bad central directory');
@@ -73,14 +86,19 @@ function centralDirectory(bytes: Uint8Array): CentralEntry[] {
     const commentLength = view.getUint16(at + 32, true);
     const localOffset = view.getUint32(at + 42, true);
     if (compressedSize === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff) throw new Refusal('not-a-package', 'ZIP64 is not supported');
+    if (strict && (view.getUint16(at + 34, true) !== 0 || at + 46 + nameLength + extraLength + commentLength > eocd)) {
+      throw new Refusal('not-a-package', 'invalid central entry');
+    }
+    const checksum = view.getUint32(at + 16, true);
     const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
-    entries.push({ name, flags, method, compressedSize, size, localOffset });
+    entries.push({ name, checksum, flags, method, compressedSize, size, localOffset });
     at += 46 + nameLength + extraLength + commentLength;
   }
-  return entries;
+  if (strict && at !== eocd) throw new Refusal('not-a-package', 'invalid central directory size');
+  return { entries, offset };
 }
 
-function inflateCounted(data: Uint8Array, name: string, declared: number, budget: Budget): Uint8Array {
+function inflateCounted(data: Uint8Array, name: string, declared: number, budget: Budget, chunkSize: number): Uint8Array {
   const chunks: Uint8Array[] = [];
   let total = 0;
   const inflate = new Inflate((chunk) => {
@@ -92,7 +110,7 @@ function inflateCounted(data: Uint8Array, name: string, declared: number, budget
     if (total > LIMITS.ratioFrom && total > LIMITS.ratio * Math.max(1, data.length)) throw new Refusal('ratio', name);
     chunks.push(chunk);
   });
-  for (let i = 0; i < data.length; i += CHUNK) inflate.push(data.subarray(i, i + CHUNK), i + CHUNK >= data.length);
+  for (let i = 0; i < data.length; i += chunkSize) inflate.push(data.subarray(i, i + chunkSize), i + chunkSize >= data.length);
   if (data.length === 0) inflate.push(new Uint8Array(0), true);
   const out = new Uint8Array(total);
   let at = 0;
@@ -103,37 +121,69 @@ function inflateCounted(data: Uint8Array, name: string, declared: number, budget
   return out;
 }
 
-/** Read a package, refusing it (Refusal) when it breaks a limit of PSEUDO-032. */
-export function readPackage(bytes: Uint8Array, budget: Budget = { used: 0 }): PackageEntry[] {
+// Check the complete directory and all data ranges before inflating even the first file.
+function preflight(bytes: Uint8Array, strict?: StrictPackageLimits) {
   if (!isZip(bytes)) throw new Refusal('not-a-package');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const seen = new Set<string>();
-  const out: PackageEntry[] = [];
-  for (const e of centralDirectory(bytes)) {
-    if (!safeEntryName(e.name)) throw new Refusal('unsafe-name', e.name);
-    if (seen.has(e.name)) throw new Refusal('duplicate', e.name);
-    seen.add(e.name);
+  const { entries, offset } = centralDirectory(bytes, strict);
+  const files: (CentralEntry & { raw: Uint8Array })[] = [];
+  let total = 0;
+  let next = 0;
+  if (strict) entries.sort((a, b) => a.localOffset - b.localOffset);
+  for (const e of entries) {
+    if (!safeEntryName(e.name) || (strict && e.name.split('/').some(part =>
+      !part || part === '.' || part === '__proto__' || /[\x00-\x1f\x7f:]/.test(part)))) throw new Refusal('unsafe-name', e.name);
+    const key = strict ? e.name.normalize('NFC').toLowerCase() : e.name;
+    if (seen.has(key)) throw new Refusal('duplicate', e.name);
+    seen.add(key);
     if (e.flags & 1) throw new Refusal('encrypted', e.name);
     if (e.name.endsWith('/')) continue;
-    if (e.size > LIMITS.entryBytes) throw new Refusal('entry-too-large', e.name);
+    if (e.size > (strict ?? LIMITS).entryBytes) throw new Refusal('entry-too-large', e.name);
+    if (e.method !== 0 && e.method !== 8) throw new Refusal('unsupported-compression', e.name);
+    if (e.method === 0 && e.compressedSize !== e.size) throw new Refusal('size-mismatch', e.name);
     const at = e.localOffset;
     if (at + 30 > bytes.length || view.getUint32(at, true) !== LOCAL) throw new Refusal('not-a-package', `bad local header for ${e.name}`);
     if (view.getUint16(at + 6, true) & 1) throw new Refusal('encrypted', e.name);
-    const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
+    const length = view.getUint16(at + 26, true);
+    const start = at + 30 + length + view.getUint16(at + 28, true);
     const raw = bytes.subarray(start, start + e.compressedSize);
     if (raw.length !== e.compressedSize) throw new Refusal('not-a-package', `truncated ${e.name}`);
+    if (strict) {
+      total += e.size;
+      if (total > strict.totalBytes) throw new Refusal('too-large-uncompressed', e.name);
+      if (e.size > LIMITS.ratioFrom && e.size > LIMITS.ratio * Math.max(1, raw.length)) throw new Refusal('ratio', e.name);
+      // Permit UTF-8 and deflate speed flags. Reject encryption and data descriptors.
+      if ((e.flags & ~(e.method === 8 ? 0x806 : 0x800)) || at !== next || start + raw.length > offset ||
+          view.getUint16(at + 6, true) !== e.flags || view.getUint16(at + 8, true) !== e.method ||
+          view.getUint32(at + 14, true) !== e.checksum || view.getUint32(at + 18, true) !== e.compressedSize ||
+          view.getUint32(at + 22, true) !== e.size ||
+          new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(at + 30, at + 30 + length)) !== e.name) {
+        throw new Refusal('not-a-package', 'inconsistent local header');
+      }
+      next = start + raw.length;
+    }
+    files.push({ ...e, raw });
+  }
+  if (strict && next !== offset) throw new Refusal('not-a-package', 'unlisted data');
+  return files;
+}
+
+/** Read a package, refusing it (Refusal) when it breaks a limit of PSEUDO-032. */
+export function readPackage(bytes: Uint8Array, budget: Budget = { used: 0 }, strict?: StrictPackageLimits): PackageEntry[] {
+  const out: PackageEntry[] = [];
+  for (const e of preflight(bytes, strict)) {
+    const { raw } = e;
     let data: Uint8Array;
     if (e.method === 0) {
-      if (e.compressedSize !== e.size) throw new Refusal('size-mismatch', e.name);
       budget.used += e.size;
       if (budget.used > LIMITS.totalBytes) throw new Refusal('too-large-uncompressed', e.name);
       data = raw.slice();
-    } else if (e.method === 8) {
-      data = inflateCounted(raw, e.name, e.size, budget);
-      if (data.length !== e.size) throw new Refusal('size-mismatch', e.name);
     } else {
-      throw new Refusal('unsupported-compression', e.name);
+      data = inflateCounted(raw, e.name, e.size, budget, strict ? 4096 : CHUNK);
+      if (data.length !== e.size) throw new Refusal('size-mismatch', e.name);
     }
+    if (strict && crc32(data) !== e.checksum) throw new Refusal('not-a-package', 'checksum mismatch');
     out.push({ name: e.name, data, stored: e.method === 0 });
   }
   return out;

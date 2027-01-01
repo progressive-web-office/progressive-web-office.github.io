@@ -3,8 +3,8 @@
  */
 const ENDPOINT = '/mod/pwolive/api.php';
 const MAX_JSON = 12_000_000;
-const MAX_PACKAGE = 8_388_608;
-type Request = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export const MAX_PACKAGE = 8_388_608;
+export type ActivityRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 async function boundedJson(response: Response): Promise<unknown> {
   const declared = response.headers.get('content-length');
@@ -34,7 +34,7 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export async function readActivityPackage(cmid: number, request: Request): Promise<{ revision: string; bytes: Uint8Array }> {
+export async function readActivityPackage(cmid: number, request: ActivityRequest): Promise<{ revision: string; bytes: Uint8Array }> {
   if (!Number.isSafeInteger(cmid) || cmid < 1) throw new Error('Invalid Moodle activity');
   const post = async (body: Record<string, string | number>): Promise<Record<string, unknown>> => {
     let response: Response;
