@@ -96,6 +96,10 @@ the current note's name and adds any missing properties. Existing values win.
 For example, if the template specifies room B and the note already specifies
 room A, the note keeps room A.
 
+Choose **Panneaux → Plan de la note** to see headings in the active note.
+Select one to scroll to it in visual or reading mode. In Markdown mode the
+cursor moves to the start of the heading line. The outline follows edits.
+
 Choose **Panneaux → Toutes les propriétés** to explore the saved notes.
 Expand a property to see its values, then a value to open a matching note.
 To try the experimental tree for tags and links, turn on **Panneaux ManyUI**
