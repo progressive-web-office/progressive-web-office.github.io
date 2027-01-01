@@ -1001,6 +1001,29 @@ test('MODULE-026 opens a saved note from a property value in the vault panel', a
   await expect(ui.locator('#view .doc-editor .ProseMirror')).toContainText('Lumière.');
 });
 
+test('MODULE-026 / PLT-004 loads the shared property engine from the offline cache', async ({page, context}) => {
+  test.setTimeout(60_000);
+  await page.goto('./');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await context.setOffline(true);
+  const loaded: string[] = [];
+  page.on('response', response => {
+    if (response.fromServiceWorker() && /\/base-view-[\w-]+\.wasm$/.test(response.url())) loaded.push(response.url());
+  });
+  await page.goto('./?module=ardoisix');
+  await page.getByLabel('Nom du coffre', {exact: true}).fill('Hors ligne');
+  await page.getByRole('button', {name: 'Créer le carnet'}).click();
+  const ui = page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
+  await expect(ui.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /connect-src 'none';/);
+  await createMarkdownNote(ui, 'Atelier', '---\nprojet: &s Optique\nsujet: *s\n---\nMesures.\n');
+  await ui.locator('summary[aria-label="Panneaux"]').click();
+  await ui.locator('.browser-panel-picker').getByRole('button', {name: /Toutes les propriétés/}).click();
+  const panel = ui.locator('section[aria-label="Toutes les propriétés"]');
+  await panel.getByRole('button', {name: /^sujet/}).click();
+  await expect(panel.getByRole('button', {name: /^Optique/})).toBeVisible();
+  expect(loaded).toHaveLength(1);
+});
+
 test('MODULE-027 reopens recent notes in edit order in an encrypted browser vault', async ({page}) => {
   await page.goto('./?module=ardoisix');
   await page.getByLabel('Nom du coffre', {exact: true}).fill('Privé');

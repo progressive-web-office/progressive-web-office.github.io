@@ -1,10 +1,29 @@
 import { BUILD } from '../app/build-info';
 import type { MountWorkspace, WorkspacePane } from '@progressive-web-office/ardoisix-web';
+import engineUrl from '@progressive-web-office/ardoisix-web/base-engine.wasm?url';
 
 declare const __ARDOISIX_SHELL_DIRECTORY__: string;
 
+// MODULE-026 / PLT-004. The frame cannot fetch. Share only compiled code from
+// the pinned offline asset. The notebook owns each snapshot's memory.
+let propertyEngine: Promise<WebAssembly.Module> | undefined;
+function loadPropertyEngine(): Promise<WebAssembly.Module> {
+  return propertyEngine ??= fetch(engineUrl, { mode: 'same-origin', redirect: 'error' })
+    .then(async response => {
+      if (!response.ok) throw new Error('Notebook engine unavailable');
+      return WebAssembly.compile(await response.arrayBuffer());
+    })
+    .catch(error => {
+      propertyEngine = undefined;
+      throw error;
+    });
+}
+
 interface NotebookWindow extends Window {
-  mountArdoisixWorkspace?: (options: Parameters<MountWorkspace>[1] & {openExternal:(href:string)=>void}) => Promise<WorkspacePane>;
+  mountArdoisixWorkspace?: (options: Parameters<MountWorkspace>[1] & {
+    openExternal: (href: string) => void;
+    loadPropertyEngine: typeof loadPropertyEngine;
+  }) => Promise<WorkspacePane>;
 }
 
 /** Each instance owns a fresh document because the shared desktop editor uses document-wide listeners. */
@@ -36,7 +55,7 @@ export const mountDesktopWorkspace: MountWorkspace = async (container, options) 
       if (url.protocol === 'https:' && !url.username && !url.password && window.navigator.userActivation?.isActive)
         window.open(url.href, '_blank', 'noopener,noreferrer');
     };
-    const pane = await child.mountArdoisixWorkspace({...options,openExternal});
+    const pane = await child.mountArdoisixWorkspace({...options,openExternal,loadPropertyEngine});
     const lifetime = new AbortController();
     document.addEventListener('keydown', event => {
       if (!frame.isConnected || document.querySelector('dialog[open], .aw-notebook details[open]')) return;

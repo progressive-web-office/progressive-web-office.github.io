@@ -211,6 +211,12 @@ these bytes through a module-local `fetch` binding. The loader still checks
 its pinned digests. The service worker caches the versioned module and the
 JavaScript and CSS used by the panels, avoiding duplicate WebAssembly downloads.
 
+For the properties panel (MODULE-026), the parent compiles the same local
+`base-view.wasm` asset used by Bases. The frame receives a compiled module
+through `loadPropertyEngine()`. It cannot choose a URL. Each saved snapshot
+has its own instance and memory. To check the offline path, load PWO once,
+disconnect, then open a notebook and expand a property and a value.
+
 When changing the Ardoisix revision, run the two `e2e/ardoisix-*.spec.ts`
 suites against a production build. They exercise the notebook in PWO's
 frame, including the offline panel and the linked InkML controls.
