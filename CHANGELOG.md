@@ -42,6 +42,15 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ### Added
 
+- An experimental, unconnected read-only Moodle activity transport with
+  bounded responses and simulated tests; archives are not opened (TEACH-009).
+
+- An experimental, transport-independent private Moodle Markdown document
+  contract with revision-aware saving and simulated adapter tests (TEACH-008).
+
+- A review of the questions and answer fractions before saving Moodle XML,
+  with a way to cancel and correct the document (TEACH-007).
+
 - Graph of the notes: the links by meaning take a colour of their own and are named in the legend (ATLAS-036). On request they pull the notes together, with a strength you set (ATLAS-037). A layout by meaning places the notes as the map does (ATLAS-038). Three group palettes stay distinct with colour-blindness (ATLAS-039).
 
 - Ardoisix visual notes share the native formatting bar and note menu. Local pictures, editable SVG scenes and timed InkML survive reopening and vault backup (MODULE-016).
@@ -73,6 +82,9 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 - Open Ardoisix from the PWO start screen to create, edit and reopen Markdown notes in a password-protected browser notebook (MODULE-001).
 
 ### Changed
+
+- Clarify Moodle quiz import, grading, decimal separators, case sensitivity
+  and export limitations for teachers (TEACH-003).
 
 - Semantic atlas: `@semanticatlas/core` 0.26.1 and the PWO adapter 0.9.0, with a single copy of the core shared by the web elements and the adapter. The graph and the views keep their size when resized during a camera move (core 0.26.1).
 

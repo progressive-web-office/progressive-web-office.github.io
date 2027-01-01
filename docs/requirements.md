@@ -681,6 +681,9 @@ place, so that the eyes do not move.
 | TEACH-004 | S | 0.2.0 | The system shall draw the Bode diagram (gain in dB, continuous phase in degrees, log frequency) and the Nyquist diagram of a transfer function written as a rational expression in s or p with named values, over decades chosen from its poles and zeros or by the user, work out the gain and phase margins, and insert the plots as described SVG pictures. |
 | TEACH-005 | S | 0.2.0 | Where the exam mode is on (started with a teacher's code of at least 4 characters, kept hashed), the system shall reach no network but its own files (no AI, collaboration, synchronisation, repositories, servers or downloads), refuse pastes of what was not copied in the application and files dropped from outside, log with their time the window or full screen left, the pastes and connections refused and wrong codes, show a banner, and end only with the code, showing the log. |
 | TEACH-006 | S | 0.2.0 | The system shall draw the step response of a transfer function or of its closed loop with unity feedback (final value, overshoot, 10–90 % rise time, 5 % settling time) and its poles and zeros, and insert them as described SVG pictures. |
+| TEACH-007 | S | 0.2.0 | When a teacher exports a quiz as Moodle XML, the system shall show the recognised questions, their answers and exported grading, and the applicable correction limitations before saving, and let the teacher cancel. |
+| TEACH-008 | S | 0.2.0 | When a private Markdown document is opened or saved through a Moodle adapter, the system shall keep its identifier and revision, send the revision on update, and preserve local content if the write fails or conflicts. |
+| TEACH-009 | S | 0.2.0 | When the experimental Moodle activity is loaded, the system shall request only its context and published package, limit received data, keep the revision, and make no publication request; it shall not open the package before validation. |
 
 ## 9o. Colour (COLOR)
 

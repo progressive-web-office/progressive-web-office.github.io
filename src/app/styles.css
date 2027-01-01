@@ -195,6 +195,8 @@ button.doc-name:hover { border-color: var(--border); background: var(--sel); }
 }
 .dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .dialog h2 { margin-top: 0; font-size: 1.2rem; }
+.quiz-preview { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
+.quiz-preview-question { white-space: pre-wrap; }
 .choices { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 12px 0; }
 .choice { display: flex; gap: 8px; align-items: center; font-family: ui-monospace, monospace; }
 .choices.prose .choice { font-family: inherit; }
