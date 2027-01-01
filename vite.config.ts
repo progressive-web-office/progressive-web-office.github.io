@@ -287,7 +287,13 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The Python runtime (~13 MB) and the TypeScript language service (~4 MB)
         // are cached on first use instead (CODE-002, CODE-008).
-        globIgnores: ['ardoisix-shell/*.*', 'ardoisix-shell/vendor/**', 'docs/**', 'pwo-shell-*.js', 'pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**', 'assets/ts.worker-*.js', 'assets/lib.*.d-*.js'],
+        globIgnores: [
+          // Cache only the versioned notebook. Its panel module already carries both Wasm files.
+          'ardoisix-shell/*.*', 'ardoisix-shell/vendor/**', 'ardoisix-shell/inkcommons/**',
+          'ardoisix-shell/*/panel-view.wasm', 'ardoisix-shell/*/vendor/manyui-web/*.wasm',
+          'docs/**', 'pwo-shell-*.js', 'pyodide/**', 'python/**', 'brand/**', 'screenshots/**', 'progressive-web-office/**',
+          'assets/ts.worker-*.js', 'assets/lib.*.d-*.js',
+        ],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('/pyodide/') && url.origin === self.location.origin,

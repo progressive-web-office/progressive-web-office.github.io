@@ -2,6 +2,7 @@
 import type { MessageKey } from './en';
 
 export const fr: Record<MessageKey, string> = {
+  'ink.handwritingInput': 'Saisie manuscrite',
   'canvas.showPreview': "Afficher l’aperçu",
   'canvas.hidePreview': "Masquer l’aperçu",
   'canvas.previewLimit': "Quatre aperçus sont déjà ouverts ou en cours de chargement.",

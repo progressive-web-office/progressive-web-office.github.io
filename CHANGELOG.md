@@ -8,6 +8,18 @@ Roadmap phases are `0.0.x` milestones (see `ROADMAP.md`).
 
 ## [Unreleased]
 
+- Ardoisix browser vaults now offer templates, a property browser, recent
+  notes and optional offline ManyUI panels for tags and links (MODULE-025
+  to MODULE-028).
+- Opening a property and its values just after saving a note now keeps them
+  expanded so the matching note can be opened (MODULE-026).
+- Import pictures from the phone keyboard toolbar, replay linked InkML
+  sketches with InkCommons and keep their original colours on dark paper.
+  The drawing menu asks before deleting a file and removes only the chosen
+  reference (MODULE-016, MODULE-019, MODULE-023, UI-023).
+
+- Embedding API 1.20 adds an optional handwriting text panel for editable notes. A confirmed reading replaces the selected text in one Undo step (EMBED-039).
+
 - Text composed with an input method between `*`, `_`, `**` or `__` takes its formatting once the composition ends, without a delimiter left behind (DOC-060).
 
 - `**bold**` or `__bold__`, and `*italic*` or `_italic_`, typed in the visual editor take their formatting as the closing delimiter is typed; Undo right after brings the delimiters back (DOC-060).

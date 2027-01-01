@@ -712,4 +712,13 @@ For public repositories, use **Ouvrir un dépôt GitHub ou GitLab** and choose a
 
 From **Mes coffres → Copier des fichiers entre coffres**, choose two clear browser vaults and select the files to copy. Include referenced images and other attachments, or select all files. The confirmation copies saved versions to their original relative paths. A path collision or concurrent vault modification rejects the entire selection. The originals stay available.
 
-Click a linked sketch or SVG drawing, tap it, or focus it and press Enter to open its actions. The preview hides automatic captions after it loads. The underlying Markdown still contains the original link. Use **Retirer le lien** in the visual editor to remove just that occurrence; Undo restores it. **Supprimer le fichier** asks for confirmation before removing the file from the vault. Its links remain visible in the notes.
+The preview of a linked drawing hides its automatic caption and keeps the
+Markdown link. For an InkML sketch, tap **Actions du dessin** or focus the
+menu and press Enter. In Visual mode, **Retirer de la note** removes one
+occurrence. Undo restores it. **Retirer de la note et supprimer le fichier**
+asks for confirmation before deleting the file and removing that occurrence.
+Other links to the deleted file stay in the notes.
+
+For an SVG drawing, click or tap the preview to open its actions. **Retirer
+le lien** removes one occurrence. **Supprimer le fichier** asks for confirmation
+before deleting the file and leaves its links visible.

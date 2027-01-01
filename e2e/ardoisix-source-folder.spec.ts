@@ -92,7 +92,7 @@ test('MODULE-022 copies a note to a second vault and opens it after reload',asyn
   await expect(ui.locator('#view .ProseMirror').last()).toContainText('Copie de contrôle');
 });
 
-test('MODULE-023 touch and keyboard actions target one linked drawing and confirm file deletion',async ({browser})=>{
+test('MODULE-023 / UI-023 touch and keyboard actions target one linked drawing and confirm file deletion',async ({browser})=>{
   const name='Dessin 2026-12-15 092331.inkml';
   const address=encodeURIComponent(name);
   const source='Avant\n\n[Ma légende]('+address+')\n\nMilieu\n\n[Croquis]('+address+')\n\nAprès';
@@ -120,11 +120,12 @@ test('MODULE-023 touch and keyboard actions target one linked drawing and confir
     await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
     const ui=page.frameLocator('iframe[title="Espace de notes Ardoisix"]');
     await expect(ui.locator('.note-file-title')).toHaveText('Note');
-    const drawing=ui.getByRole('button',{name:'Actions du dessin',exact:true});
+    const widgets = ui.locator('.ardoisix-linked-drawing .inkcommons-widget');
+    const drawing = widgets.locator('summary[aria-label="Actions du dessin"]');
     await expect(drawing).toHaveCount(2);
     // Sample the composited preview. CSS filters on the page and the image
     // can otherwise make black ink disappear even when image decoding succeeds.
-    const picture=await drawing.first().locator('img').screenshot();
+    const picture = await widgets.first().locator('.inkcommons-picture svg').screenshot();
     const paper=await page.evaluate(async png=>{
       const image=new Image();
       image.src='data:image/png;base64,'+png;
@@ -142,29 +143,37 @@ test('MODULE-023 touch and keyboard actions target one linked drawing and confir
     await expect(ui.locator('.ProseMirror a:visible').filter({hasText:'Croquis'})).toHaveCount(0);
     await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
     await drawing.last().tap();
-    const panel=ui.getByRole('dialog',{name:'Actions du dessin'});
-    await panel.getByRole('button',{name:'Copier l’adresse'}).click();
+    const panel = widgets.getByRole('menu');
+    await panel.getByRole('menuitem', {name: 'Copier l’adresse'}).click();
     await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(address);
     await drawing.last().focus();
     await page.keyboard.press('Enter');
-    await panel.getByRole('button',{name:'Retirer le lien'}).click();
+    await panel.getByRole('menuitem', {name: 'Retirer de la note', exact: true}).click();
     await expect(drawing).toHaveCount(1);
     await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
     await expect(ui.locator('.ProseMirror')).toContainText('Milieu');
     await page.keyboard.press('ControlOrMeta+z');
     await expect(drawing).toHaveCount(2);
+    const removeFile = panel.getByRole('menuitem', {name: 'Retirer de la note et supprimer le fichier'});
+    const confirm = ui.getByRole('dialog', {name: 'Supprimer le fichier'});
     await drawing.first().tap();
-    await panel.getByRole('button',{name:'Supprimer le fichier',exact:true}).click();
-    await panel.getByRole('button',{name:'Annuler'}).click();
+    await removeFile.click();
+    await expect(confirm).toContainText(name);
+    await confirm.getByRole('button', {name: 'Annuler'}).click();
     await expect(drawing).toHaveCount(2);
     await drawing.first().tap();
-    await panel.getByRole('button',{name:'Supprimer le fichier',exact:true}).click();
-    await panel.getByRole('button',{name:'Confirmer la suppression'}).click();
+    await removeFile.click();
+    await confirm.getByRole('button', {name: 'Supprimer le fichier'}).click();
     await expect(drawing).toHaveCount(0);
     await expect(ui.getByRole('link',{name:'Croquis',exact:true})).toBeVisible();
-    await expect(ui.getByRole('link',{name:'Ma légende'})).toBeVisible();
+    // The confirmed action removes only the chosen reference along with the file.
+    await expect(ui.getByRole('link', {name: 'Ma légende'})).toHaveCount(0);
+    await ui.locator('#save').click();
+    await expect(ui.locator('#status')).toHaveText('Enregistré dans le coffre');
     await page.reload();
     await page.getByRole('button',{name:'Ouvrir le carnet'}).click();
+    await expect(ui.getByRole('link', {name: 'Croquis', exact: true})).toBeVisible();
+    await expect(ui.getByRole('link', {name: 'Ma légende'})).toHaveCount(0);
     await expect(ui.locator('#tree button.fs-file').filter({hasText:name})).toHaveCount(0);
   } finally {await ctx.close();}
 });

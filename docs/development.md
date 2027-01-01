@@ -199,6 +199,20 @@ as permitted by the license. The network source-offer provision applies to
 modified versions used interactively over a network. The full terms are in
 `LICENSES/AGPL-3.0-or-later.txt` at the root of PWO.
 
+## Bundled Ardoisix panels
+
+The notebook frame keeps `connect-src 'none'` even when the experimental
+ManyUI panels are enabled (MODULE-028). At build time, `scripts/ardoisix-shell.ts`
+checks the panel assets against Ardoisix's `SHARED-UI-SHA256SUMS` and packs
+their bytes in a module loaded on demand. Only the ManyUI loader reads
+these bytes through a module-local `fetch` binding. The loader still checks
+its pinned digests. The service worker caches the versioned module and the
+JavaScript and CSS used by the panels, avoiding duplicate WebAssembly downloads.
+
+When changing the Ardoisix revision, run the two `e2e/ardoisix-*.spec.ts`
+suites against a production build. They exercise the notebook in PWO's
+frame, including the offline panel and the linked InkML controls.
+
 ## Embedding in a host application
 
 `npm run build` writes two files at the root of `dist/` for an application
@@ -212,7 +226,7 @@ those of the chunks, which carry a hash:
 
   ```json
   {
-    "api": "1.19.0",
+    "api": "1.20.0",
     "version": "0.2.0",
     "commit": "…",
     "module": "embed.js",
@@ -230,7 +244,7 @@ those of the chunks, which carry a hash:
   whole of `dist/assets/`, because the module loads its other chunks from
   there.
 
-The embedding API version is `1.19.0`. It follows
+The embedding API version is `1.20.0`. It follows
 [Semantic Versioning](https://semver.org/) (EMBED-003):
 - a new export raises the minor number;
 - a removed or changed export raises the major number.
@@ -287,6 +301,30 @@ A test checks that `embed.js` exports exactly the names of this table.
 A host's plugins, decorations and selections must be made with these
 ProseMirror classes, not with another copy of ProseMirror. Another copy's
 classes are not recognised by the editor.
+
+### Handwriting text input (EMBED-039)
+
+A host with a trusted local recognition bundle can supply the optional
+`handwritingInput` in the context passed to `new DocumentEditor(document, context)`.
+Pass the panel's mount function and the absolute URL of its immutable manifest:
+
+```ts
+const handwritingInput = { manifestUrl, mountHandwriting };
+const editor = new DocumentEditor(documentModel, { ...context, handwritingInput });
+```
+
+In an editable paragraph, select text or place the cursor, open **Handwriting
+input** in the command palette and confirm a reading. Undo restores the previous
+selection's text. Closing the panel discards the pending insertion. If the note,
+selection or editing mode changes, close and reopen the panel to choose a new
+target. The host should destroy the editor when its note session ends.
+
+The panel receives a container and `{ resources: { manifestUrl }, onCommit }`
+and returns an object with `dispose()`. On explicit confirmation it calls
+`onCommit({text, outputType: 'text'})` synchronously. The result is `inserted`,
+`stale` or `unavailable`. Only a successful commit is acknowledged as inserted.
+PWO ships no recognition code or weights through this hook. The host selects
+and licenses the bundle and must permit its worker and resource loads in its CSP.
 
 ### Rebuilding an embedding distribution
 
